@@ -1153,6 +1153,84 @@ and its `best_real_macro_median` round is step 3000 with `real_macro` 2.51
 (§ "Easy setup"). The test split is not scored for either seed. Checkpoints are
 under `r2://ml-data/artifacts/rp_harmof0_l2_easyv4_ft_lr5e4_s1/`.
 
+## Marcoux–Grondin baseline in the grid (2026-11-27)
+
+The Marcoux & Grondin CRNN (four-track activity-gated adaptation
+`marcoux_grondin_rps4`; `paper-real-protocol.md` § "Marcoux–Grondin baseline
+rows") through the same grid as the other baselines: easy and hard
+pretraining, easy and hard mixed training, and three fine-tuning seeds after
+each pretraining (seeds 1 and 2 with stream seeds 20261015/20261016, as the
+chain rows). Configs `rp_marcoux_grondin_{easyv4,priorv4}{,_mixlab,_ft_lr5e4}`
+copy the `rp_scv2_*` ones with the model and loss swapped; max LR 1e-3, batch
+128 × 1. Preflight: all six compose and pass `validate_config` with the panel
+renders skipped (panels unchanged).
+
+All on `isambard` at `20bf47d0`: pretraining and mixed jobs one GH200, 16 CPUs
+(12 workers), 96 GB, 24 h; fine-tunes 8 CPUs, 48 GB, 8 h. `omnirun submit
+--after` with `--backend isambard` fails with "unknown backend" (the laptop's
+omnirun config has no isambard entry, and `--dry-run` fails the same way), so
+a laptop watcher (`omnirun wait`, then submit; `/tmp/mg_ft_chain.sh`) queues
+each setup's three fine-tunes once its pretraining succeeds.
+
+| setup | pretraining | mixed | fine-tune seeds 0 / 1 / 2 |
+|---|---|---|---|
+| hard | `mg-hard-resume-c044b7` (continues `mg-hard-pre-f6830e`) | `mg-hard-mix-89f9e2` | `mg-hard-ft-s0-df994e` / `mg-hard-ft-s1-52dd5a` / `mg-hard-ft-s2-d957f5` |
+| easy | `mg-easy-pre-9e5a42` | `mg-easy-mix-f23842` | `mg-easy-ft-s0-673158` / `mg-easy-ft-s1-2bce4e` / `mg-easy-ft-s2-930e9f` |
+
+**Status (2026-11-27).** The first hard pretraining attempt failed on a GitHub
+fetch. Its retry published round 8 at 4 500 steps (`uniform` 6.36 rev/s),
+but a subsequent restart failed because the run directory already existed.
+`mg-hard-resume-c044b7` explicitly uses `resume=true` in the original Isambard
+results directory to retain its weights, optimizer, history and checkpoint
+index. Easy pretraining,
+both mixed arms, and all three easy fine-tunes completed. The easy
+fine-tunes reached 20 000 steps from the same `best_near_macro_median`
+checkpoint (step 21 000, real macro 9.50 rev/s).
+
+Hard pretraining stopped by saturation at step 60 000. Its selected
+`best_uniform_median` checkpoint is step 45 000 (uniform 3.42 rev/s, real
+macro 8.39 rev/s). The daemon recorded success, but the laptop's long-lived
+`omnirun wait` did not return; a fresh wait returned success immediately.
+Stopped the watcher and submitted all three hard fine-tunes directly to
+Isambard. The `--after` rejection is in Omnirun 0.6.3 `cli.py`: that path
+validates the backend against the local config before sending the job to the
+daemon, unlike ordinary submission.
+
+| run | final step | real macro at lowest five-round median (rev/s) | selected step |
+|---|---:|---:|---:|
+| hard pretraining | 60 000 | 8.03 | 39 500 |
+| easy pretraining | 36 000 | 7.37 | 17 000 |
+| easy mixed | 86 000 | 2.93 | 61 000 |
+| hard mixed | 49 000 | 3.90 | 34 000 |
+| easy fine-tune seed 0 | 20 000 | 2.66 | 19 000 |
+| easy fine-tune seed 1 | 20 000 | 2.69 | 16 000 |
+| easy fine-tune seed 2 | 20 000 | 2.68 | 18 000 |
+| hard fine-tune seed 0 | 20 000 | 2.68 | 19 000 |
+| hard fine-tune seed 1 | 20 000 | 2.70 | 20 000 |
+| hard fine-tune seed 2 | 20 000 | 2.73 | 12 000 |
+
+All six fine-tunes completed. Hard seed 1 ([W&B `i104nlj7`](https://wandb.ai/flyingleafe/harmonic-noise-suppression/runs/i104nlj7))
+finished on 2026-11-28; its minimum raw validation macro was 2.6875 rev/s at step 19 500.
+Across seeds 0–2, the raw minima give 2.666 ± 0.018 rev/s for easy pretraining and
+2.662 ± 0.035 for hard (mean ± sample SD). The table instead gives each seed's raw
+score at the round selected by the five-round median. Source: synced R2 validation
+histories under `rp_marcoux_grondin_{easyv4,priorv4}_ft_lr5e4{,_s1,_s2}/checkpoints/`.
+
+**Held-out test (Table VII).** `mg-table7-test-1fdb48` ran `scripts/rp_panel_eval.py` on
+`rp_real_test` (`rp-real-test-v1@63df3585`) and rescored the same nine checkpoints on
+`rp_real` (GH200, fp16). The selectors were fixed from validation. The real-only and
+hard-tuned rows use `best_real_source_median` to recover the exact rounds of Table VI.
+Only the easy fine-tune lacks its table-round weights: the stored `best_real_macro_median`
+is step 9 500 rather than 19 000; both yield 2.66 rev/s on validation. The validation
+rescore of each stored checkpoint agrees with its training history within 0.002 rev/s
+in every table column. Full test and validation scores: `results/rp_test_eval/marcoux_grondin/{test,valid}.json`
+(same path under `r2://ml-data/artifacts/`, without `results/`).
+
+Test macro PIT-MAE (rev/s): real only 15.82; easy / hard synthetic-selected 5.68 / 6.59
+(real-selected 4.72 / 6.16); easy / hard fine-tuned, seed 0, 9.51 / 11.38; easy / hard
+mixed 3.86 / 5.40. The real-only model scores 3.73 on DREGON and 27.91 on MD2. Easy
+mixed training gives the lowest test error for BPF-CRNN; hard-tuned HRSPNet scores 2.46.
+
 ## Frequency-scaling probe of the grid (2026-10-26)
 
 `scripts/rps_cue_probe.py freq` (six DREGON cruise clips, alpha 0.70-1.30) on the

@@ -734,6 +734,56 @@ Configs which the rewrite leaves out of the paper are kept but not run:
 
 The synthetic pretraining grid is in `rp-synthetic.md`, § "Paper grid".
 
+### Marcoux–Grondin baseline rows (2026-11-26)
+
+Two new Table IV rows for the BPF estimator of Marcoux & Grondin (ICRA 2026,
+arXiv:2602.09991; no reference code or weights published), the CRNN of its
+§II-A: log-mel + power cepstrum, four parallel CNN blocks, separate
+3-layer BiGRU speed and activity branches, 26.6M parameters. The paper
+predicts the two fastest BPFs sorted per frame, which the four-rotor panel
+cannot score, so both runs train the adaptation `marcoux_grondin_rps4`: four
+unsorted tracks with clip-level PIT in BPF Hz, activity BCE with target 1
+where any rotor turns, and speeds multiplied by the 0/1 decision
+`activity_logit > 0` (off frames are exactly 0 rev/s). Code and the
+reconstruction choices: `src/tasks/rps-prediction/AGENTS.md`.
+
+| run | stream | config |
+|---|---|---|
+| `rp_marcoux_grondin_all` | `all` | batch 128 × 1, max LR 1e-3 (the paper states none; the regressor rows' value), `rps` metrics |
+| `rp_marcoux_grondin_alllab` | `alllab` | same |
+
+First submission 2026-11-26 at `83ee20d3` (`rp-marcoux-grondin-all-15e39d`,
+`rp-marcoux-grondin-allla-43fd03`): both stopped non-finite at step 500,
+before any checkpoint. Training audio reaches 1.1e5 STFT bin power (2 of 512
+`rp_all` items), past fp16's 65504, so the autocast mel matmul returned inf and
+NaN entered the BatchNorm running stats. Fixed in `ecbd0179` (front end in
+fp32). Second submission at `ecbd0179` (`rp-marcoux-grondin-all-1741a6`,
+`rp-marcoux-grondin-allla-7f7596`): validation non-finite at step 2000 / 1500,
+training loss finite. Linear mel power is heavy-tailed: on the `all`
+step-1500 checkpoint the first conv reaches 3.2e3 on training audio against a
+BatchNorm std of 6–13. Inferred path (no step-2000 weights were saved): a
+loud batch overflows that conv under fp16; `GradScaler` skips the step
+without a log line (the non-finite-loss warning fires only with the scaler
+disabled), but the BatchNorm running stats keep the NaN.
+Fixed in `4dca0314`: log-mel (floor 1e-10; on 1024 training items it spans
+[-18.8, 8.8], max |z| 5.6). The paper says only "mel spectrogram".
+Third submission at `4dca0314` to `isambard` (one GH200, 16 cores, 96 GB):
+`rp-marcoux-grondin-all-ccff5a` and `rp-marcoux-grondin-allla-12960f`.
+Everything else as the other `rp_*` rows; the Table IV cells are read at the
+lowest five-round median of `real_macro` (`scripts/rp_history.py --best`).
+
+**Results.** Both runs stopped by saturation (`all`: 60 000 steps; `alllab`:
+64 500). Raw values (rev/s) at the lowest five-round median of `real_macro`
+(step 54 500 / 60 000):
+
+| run | Macro | DREGON all | Z | S | R | C | MD2 all | Z | S | R | C |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `rp_marcoux_grondin_all` | 2.54 | 3.29 | 0.00 | 12.23 | 7.28 | 2.32 | 1.80 | 1.67 | 2.43 | 7.69 | 1.24 |
+| `rp_marcoux_grondin_alllab` | 2.79 | 3.82 | 0.66 | 11.53 | 11.36 | 2.81 | 1.76 | 2.42 | 1.76 | 4.40 | 1.54 |
+
+Lowest macro of the no-augmentation rows (HarmoF0-L2 2.62, Conv+BiGRU 2.65).
+DREGON zero frames score exactly 0 for the no-augmentation run.
+
 ## Implementation notes (for the cutover)
 
 - `conf/validation/`: new panel config (datasets = the new derived split;
