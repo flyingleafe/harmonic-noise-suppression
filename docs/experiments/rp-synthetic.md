@@ -1205,11 +1205,31 @@ daemon, unlike ordinary submission.
 | easy fine-tune seed 0 | 20 000 | 2.66 | 19 000 |
 | easy fine-tune seed 1 | 20 000 | 2.69 | 16 000 |
 | easy fine-tune seed 2 | 20 000 | 2.68 | 18 000 |
+| hard fine-tune seed 0 | 20 000 | 2.68 | 19 000 |
+| hard fine-tune seed 1 | 20 000 | 2.70 | 20 000 |
+| hard fine-tune seed 2 | 20 000 | 2.73 | 12 000 |
 
-Easy fine-tuning raw-best validation macro: 2.666 ± 0.018 rev/s (mean ±
-sample SD); the better real-only run scored 2.54 rev/s at its
-median-selected round. Source: synced R2 validation histories and the easy
-pretraining checkpoint index.
+All six fine-tunes completed. Hard seed 1 ([W&B `i104nlj7`](https://wandb.ai/flyingleafe/harmonic-noise-suppression/runs/i104nlj7))
+finished on 2026-11-28; its minimum raw validation macro was 2.6875 rev/s at step 19 500.
+Across seeds 0–2, the raw minima give 2.666 ± 0.018 rev/s for easy pretraining and
+2.662 ± 0.035 for hard (mean ± sample SD). The table instead gives each seed's raw
+score at the round selected by the five-round median. Source: synced R2 validation
+histories under `rp_marcoux_grondin_{easyv4,priorv4}_ft_lr5e4{,_s1,_s2}/checkpoints/`.
+
+**Held-out test (Table VII).** `mg-table7-test-1fdb48` ran `scripts/rp_panel_eval.py` on
+`rp_real_test` (`rp-real-test-v1@63df3585`) and rescored the same nine checkpoints on
+`rp_real` (GH200, fp16). The selectors were fixed from validation. The real-only and
+hard-tuned rows use `best_real_source_median` to recover the exact rounds of Table VI.
+Only the easy fine-tune lacks its table-round weights: the stored `best_real_macro_median`
+is step 9 500 rather than 19 000; both yield 2.66 rev/s on validation. The validation
+rescore of each stored checkpoint agrees with its training history within 0.002 rev/s
+in every table column. Full test and validation scores: `results/rp_test_eval/marcoux_grondin/{test,valid}.json`
+(same path under `r2://ml-data/artifacts/`, without `results/`).
+
+Test macro PIT-MAE (rev/s): real only 15.82; easy / hard synthetic-selected 5.68 / 6.59
+(real-selected 4.72 / 6.16); easy / hard fine-tuned, seed 0, 9.51 / 11.38; easy / hard
+mixed 3.86 / 5.40. The real-only model scores 3.73 on DREGON and 27.91 on MD2. Easy
+mixed training gives the lowest test error for BPF-CRNN; hard-tuned HRSPNet scores 2.46.
 
 ## Frequency-scaling probe of the grid (2026-10-26)
 
