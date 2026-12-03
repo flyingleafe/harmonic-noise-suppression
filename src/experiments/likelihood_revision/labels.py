@@ -80,12 +80,13 @@ __all__ = [
 
 #: Blade count of all three cases' rotors.
 BLADES = 2
-D3HOVER_RECORDING = "Flights/Distance test flights/24 avril vol 2"
+_HOVER = CASE_SPECS["d3hover"]
+D3HOVER_RECORDING = _HOVER.recording
 #: Steady supports of the hover flight (every rotor's command sd < 2 % of its mean).
-D3HOVER_FIT: tuple[float, ...] = (174.0, 200.0, 214.0, 273.0, 311.0, 331.0, 379.0, 435.0)
-D3HOVER_FIT_DUR = 4.0
-D3HOVER_HELDOUT: tuple[float, ...] = (282.0, 402.0)
-D3HOVER_HELDOUT_DUR = 8.0
+D3HOVER_FIT: tuple[float, ...] = _HOVER.fit_starts
+D3HOVER_FIT_DUR = _HOVER.fit_dur
+D3HOVER_HELDOUT: tuple[float, ...] = _HOVER.heldout_starts
+D3HOVER_HELDOUT_DUR = _HOVER.heldout_dur
 D3HOVER_BAND_HZ = 3600.0
 LABELS_ASSET = ASSETS / "d3hover_labels.npz"
 #: Refined-track grid (``scripts/refine_dregon_rps.HOP_S``, the BEATVK frame grid).

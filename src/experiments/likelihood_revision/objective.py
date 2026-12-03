@@ -889,7 +889,7 @@ class Fit:
         with torch.no_grad():
             pay = FV.payload(m, record, channel_gains=self.case.gains)
         cs_rig = self.case.meta.get("rig", "michaels")
-        if self.case.case == "d3set":
+        if self.case.case in ("d3set", "d3hover"):
             pay.update(rig=cs_rig, rotor_order=["MOTOR_1", "MOTOR_2", "MOTOR_3", "MOTOR_4"],
                        motor_poles="unknown; no separate electromagnetic line family")  # fmt: skip
         elif self.case.case in ("nov18", "nov22"):

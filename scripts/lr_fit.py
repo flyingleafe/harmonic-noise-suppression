@@ -1307,7 +1307,8 @@ def _summarize_group(
 def _design(case: str) -> dict[str, Any] | None:
     """Rotor-speed design of the case's fit windows from the locally staged inputs;
     ``None`` when they are not cached (this never downloads); ``md2`` is skipped
-    (its audio streams from ``michaels-frames``)."""
+    (its audio streams from ``michaels-frames``); ``d3hover`` reads its committed
+    refined labels (no audio needed)."""
     import numpy as np
 
     from experiments.likelihood_revision import data as D
@@ -1316,23 +1317,29 @@ def _design(case: str) -> dict[str, Any] | None:
         return dict(
             skipped="md2 not loaded: its fit audio streams from michaels-frames (large download)"
         )
-    if case == "d3set":
-        names = ("drone.wav", "actuator.csv", "isflying.csv", "StartTimestamp.csv")
-        need = [D.INPUTS_ROOT / "d3set" / "source" / n for n in names]
+    if case == "d3hover":
+        speeds = [(t0, rps) for _, t0, _, rps in D.d3hover_speeds("fit")]
+        source = "refined labels of the fit windows (assets/d3hover_labels.npz)"
     else:
-        need = [D.INPUTS_ROOT / "november" / D.CASE_SPECS[case].recording / "fit.npz"]
-    if not all(p.is_file() for p in need):
-        return None
-    wins = D.load_windows(case, "fit")
-    logs = [np.log(np.maximum(w.rps, 1.0)) for w in wins]
+        if case == "d3set":
+            names = ("drone.wav", "actuator.csv", "isflying.csv", "StartTimestamp.csv")
+            need = [D.INPUTS_ROOT / "d3set" / "source" / n for n in names]
+        else:
+            need = [D.INPUTS_ROOT / "november" / D.CASE_SPECS[case].recording / "fit.npz"]
+        if not all(p.is_file() for p in need):
+            return None
+        speeds = [(w.t0, w.rps) for w in D.load_windows(case, "fit")]
+        source = "fit windows of the staged inputs"
+    logs = [np.log(np.maximum(rps, 1.0)) for _, rps in speeds]
     within = [float(np.sqrt(np.mean(np.var(lg, axis=1)))) for lg in logs]
     means = [float(lg.mean()) for lg in logs]
     return dict(
-        t0_s=[w.t0 for w in wins],
-        mean_rps=[float(w.rps.mean()) for w in wins],
+        t0_s=[t0 for t0, _ in speeds],
+        mean_rps=[float(rps.mean()) for _, rps in speeds],
         sd_log_within=within,
         sd_log_within_pooled=float(np.sqrt(np.mean(np.square(within)))),
         sd_log_between=float(np.std(means, ddof=1)) if len(means) > 1 else None,
+        speed_source=source,
     )
 
 
@@ -1343,7 +1350,7 @@ def _f_op(
     import numpy as np
 
     if design and "mean_rps" in design:
-        return float(np.mean(design["mean_rps"])), "fit windows of the staged inputs"
+        return float(np.mean(design["mean_rps"])), design["speed_source"]
     import data_processing
     from experiments.likelihood_revision.data import CASE_SPECS
 

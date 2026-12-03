@@ -69,7 +69,7 @@ from typing import Any
 
 import numpy as np
 
-from .data import CASE_SPECS, Window, fetch_input
+from .data import CASE_SPECS, Window, fetch_input, inputs_manifest
 
 __all__ = [
     "COMPONENTS",
@@ -113,10 +113,14 @@ class TwinSpec:
 
 
 def incumbent_payload(case: str) -> dict[str, Any]:
-    """The incumbent cruise payload of ``case`` (R2, sha256-checked)."""
+    """The incumbent cruise payload of ``case`` (R2, sha256-checked). ``d3hover``
+    has none: its fits start from the builder's data-driven start only."""
     if case not in CASE_SPECS:
         raise ValueError(f"unknown case {case!r}")
-    pay = json.loads(fetch_input(f"incumbents/{case}.json").read_text())
+    rel = f"incumbents/{case}.json"
+    if rel not in inputs_manifest()["r2_files"]:
+        raise ValueError(f"case {case!r} has no incumbent payload")
+    pay = json.loads(fetch_input(rel).read_text())
     if pay.get("pole_pairs") is None:  # older D3SET export (flight_stage render_d3 fixes it)
         pay["pole_pairs"] = 0
     return pay

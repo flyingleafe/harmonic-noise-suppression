@@ -63,7 +63,107 @@
    "file": "michaels_wander.json",
    "source": "results/noise_v3/wander/michaels.json",
    "sha256": "2140c8e46387e49ecec4c65df66cdc17d5956285f89c6864e67bd39c37928e88"
+  },
+  "d3hover_labels": {
+   "file": "d3hover_labels.npz",
+   "source": "scripts/lr_labels.py refine (experiments.likelihood_revision.labels)",
+   "sha256": "89aa8d4b75de4ba9359a79800e5536b295b6c46f86fbc5dd76476bd573fd3cbb"
   }
+ },
+ "d3hover_stage": {
+  "source": "data.d3hover_speeds / data._d3hover_windows: pcm = float32 PCM of the pinned drone.wav (1, n_samples); rates = float64 (4, n_samples), the refined tracks of d3hover_labels on the audio grid",
+  "windows": [
+   {
+    "name": "d3set_24_avril_vol_2_fit1@174.000+4",
+    "split": "fit",
+    "start_s": 174.0,
+    "dur_s": 4.0,
+    "n_samples": 64000,
+    "pcm_sha256": "de02d8975e7ea474fc7432a7aa1393c7a0eb4374b8d6d36bab4416b9c09e2464",
+    "rates_sha256": "a1c5a6e4dcc6f12895fbcab945343774ca3486acf0ac56fdf9c55ce2d4b10678"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_fit2@200.000+4",
+    "split": "fit",
+    "start_s": 200.0,
+    "dur_s": 4.0,
+    "n_samples": 64000,
+    "pcm_sha256": "5f53c7c1e6ec19a124f948c815472d2e6a71429019ceeec46a38705a10beff43",
+    "rates_sha256": "f0b831ac5b072134b567f6d817521c490f75c58e42ed20fdcac3b791761178d9"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_fit3@214.000+4",
+    "split": "fit",
+    "start_s": 214.0,
+    "dur_s": 4.0,
+    "n_samples": 64000,
+    "pcm_sha256": "19afe8a74e2788442b5273a07be0633cc032b59208c6e819eca5b7e5d65cc825",
+    "rates_sha256": "d52dcbac2bf45aa041fec06868c52a2a543ce301f517ee2a7a0597debfa4fb84"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_fit4@273.000+4",
+    "split": "fit",
+    "start_s": 273.0,
+    "dur_s": 4.0,
+    "n_samples": 64000,
+    "pcm_sha256": "0b231f965ee4adcd816a2849a50afdb7c568450c2515461251db9028f3276a31",
+    "rates_sha256": "e1537ea651ede16e5fd49978c311a522af840f34a955087d3f6a1187fe81e1e5"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_fit5@311.000+4",
+    "split": "fit",
+    "start_s": 311.0,
+    "dur_s": 4.0,
+    "n_samples": 64000,
+    "pcm_sha256": "f7f207e491140e2dd11f44a793c3e39f940bf11c16bf1462f7a27a00dc67cf02",
+    "rates_sha256": "3bdf02eac46498510d0b1eeaf87b70da63f4562b90955f1931b92e1149d09c7b"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_fit6@331.000+4",
+    "split": "fit",
+    "start_s": 331.0,
+    "dur_s": 4.0,
+    "n_samples": 64000,
+    "pcm_sha256": "a75617d39ee1151376c9d11ae35f0beff2af508a4639c1e1700c7cda26f3e36d",
+    "rates_sha256": "785d20eb1cfd3e716a86cebb6a044e48b40915f5c362ede5661cf4e4f00b6ead"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_fit7@379.000+4",
+    "split": "fit",
+    "start_s": 379.0,
+    "dur_s": 4.0,
+    "n_samples": 64000,
+    "pcm_sha256": "c2edc3a6d6b34e3759cdb015340a9fc2d04b24ce6318e020b798218d5ed0c570",
+    "rates_sha256": "b7fd4c667e4c4e8300ec2b9937c818086afd2fadd78558c943416ffae6f6444b"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_fit8@435.000+4",
+    "split": "fit",
+    "start_s": 435.0,
+    "dur_s": 4.0,
+    "n_samples": 64000,
+    "pcm_sha256": "161cc955beba6bffcbf907c01f1ce74dd30034cd9485205ca8578750bcfd29d3",
+    "rates_sha256": "da09222bdcbd7b7f99b9be5c6d3ca5e8cb659ca40bbc8991ef38521148f53f47"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_holdout1@282.000+8",
+    "split": "heldout",
+    "start_s": 282.0,
+    "dur_s": 8.0,
+    "n_samples": 128000,
+    "pcm_sha256": "152416c519cd8f1165f2d744dea024fbcff99d99a99cacafba637df92bc9e30e",
+    "rates_sha256": "7439e666db154d8d32d18267f904c0fd1e3ac1777f0a4da326eac8f3fda3bcbe"
+   },
+   {
+    "name": "d3set_24_avril_vol_2_holdout2@402.000+8",
+    "split": "heldout",
+    "start_s": 402.0,
+    "dur_s": 8.0,
+    "n_samples": 128000,
+    "pcm_sha256": "aed0146f98593a2b421439f97aa5723dd86149399efd724c9866235d0347204d",
+    "rates_sha256": "3549499db0e9ec7ede6460bcdda3011a471e4de0c6c3f668208d7465df8552aa"
+   }
+  ]
  },
  "d3set_stage": {
   "source": "r2 artifacts/freeflight_generator_comparison/d3set_25_oct/stage/manifest.json",

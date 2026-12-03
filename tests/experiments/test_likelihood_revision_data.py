@@ -132,3 +132,29 @@ def test_m_eff_limits() -> None:
     assert np.allclose(D.m_eff_spectrum([same], 2048, 512)[5:-5], 1.0)
     me = D.m_eff_spectrum([indep], 2048, 512)[5:-5]
     assert 2.6 < float(np.median(me)) <= 3.0
+
+
+def test_d3hover_fit_windows() -> None:
+    """``d3hover``: 8 x 4 s at 16 kHz on the refined labels, the pinned hashes,
+    and rotors 0/1 window means as in the label report (runs only where the
+    hover flight's pinned files are cached; never downloads)."""
+    import json
+
+    from experiments.likelihood_revision import labels as L
+
+    src = L._source_dir(D.CASE_SPECS["d3hover"].recording)
+    if not all((src / n).is_file() for n in L._D3_FILES):
+        pytest.skip("D3SET hover flight not cached")
+    wins = D.load_windows("d3hover", "fit")
+    assert len(wins) == 8
+    pins = {(r["split"], r["start_s"]): r for r in D.inputs_manifest()["d3hover_stage"]["windows"]}
+    report = json.loads((D.ASSETS / "d3hover_labels.report.json").read_text())
+    after = {w["name"]: w["gate_after"]["f_mean"] for w in report["windows"]}
+    for w, t0 in zip(wins, D.CASE_SPECS["d3hover"].fit_starts, strict=True):
+        assert (w.case, w.split, w.t0, w.dur, w.sr) == ("d3hover", "fit", t0, 4.0, 16000)
+        assert w.audio.shape == (1, 64000) and w.rps.shape == (4, 64000)
+        pin = pins[("fit", t0)]
+        pcm = np.ascontiguousarray(w.audio, dtype=np.float32)
+        assert hashlib.sha256(pcm).hexdigest() == pin["pcm_sha256"]
+        assert hashlib.sha256(w.rps).hexdigest() == pin["rates_sha256"]
+        np.testing.assert_allclose(w.rps[:2].mean(axis=1), after[w.name][:2], atol=1e-3)

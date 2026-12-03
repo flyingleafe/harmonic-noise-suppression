@@ -58,7 +58,9 @@ __all__ = [
 
 OPTIMISERS = ("adam", "lbfgs")
 #: Deadline per fit (spec: on an A100-class GPU).
-DEADLINE_S = dict(d3set=20 * 60.0, nov18=40 * 60.0, nov22=40 * 60.0, md2=90 * 60.0)
+DEADLINE_S = dict(
+    d3set=20 * 60.0, d3hover=20 * 60.0, nov18=40 * 60.0, nov22=40 * 60.0, md2=90 * 60.0
+)
 ADAM_STEPS, ADAM_LR0, ADAM_LR1 = 4000, 0.02, 0.001
 LBFGS_MAX_ITER, LBFGS_HISTORY, LBFGS_WINDOW, LBFGS_RTOL = 2000, 20, 20, 1e-10
 CONV_RTOL = 1e-9

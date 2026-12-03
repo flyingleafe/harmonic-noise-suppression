@@ -1,4 +1,4 @@
-"""The four cruise cases of the likelihood-revision campaign, built exactly as
+"""The cruise cases of the likelihood-revision campaign, built exactly as
 their incumbent fits were built (spec § Data, supports, model).
 
 * ``md2``: ``scripts/noise_v4_flight.py fit --sets michaels-cruise
@@ -22,13 +22,21 @@ their incumbent fits were built (spec § Data, supports, model).
   likelihood band cut at 3600 Hz; audio staged from the pinned GitHub LFS
   objects of ``introlab/d3set`` (8 kHz mono, polyphase x2 to 16 kHz), labels
   the released actuator BPF / 2 (:func:`_d3_source`, :func:`_d3_windows`).
+* ``d3hover`` (amendment 11; no incumbent fit): the steady D3SET hover flight
+  ``Flights/Distance test flights/24 avril vol 2`` (16 kHz mono, used as is)
+  built exactly as ``d3set``; speeds = the refined tracks of the committed
+  ``assets/d3hover_labels.npz`` (``scripts/lr_labels.py refine``) on the audio
+  grid (:func:`d3hover_speeds`, :func:`_d3hover_windows`); the audio is the
+  pinned LFS object (:func:`.labels.d3_recording`). Every window's PCM and
+  speed array is checked against ``inputs.json`` ``d3hover_stage``.
 
 Inputs a clean checkout cannot rebuild are fetched from R2
 (``artifacts/likelihood_revision/inputs/``, sha256-checked against
 ``assets/inputs.json``) into ``results/likelihood_revision/inputs/``; the MD2
 channel response and wander are committed assets; MD2 audio streams from the
 pinned ``michaels-frames`` through dload; D3SET audio from GitHub, checked
-against the incumbent's staged PCM hashes.
+against the incumbent's staged PCM hashes (``d3set``) or the committed
+``d3hover_stage`` hashes (``d3hover``).
 """
 
 from __future__ import annotations
@@ -60,12 +68,13 @@ __all__ = [
     "CruiseCase",
     "Window",
     "build_case",
+    "d3hover_speeds",
     "fetch_input",
     "load_windows",
     "m_eff_spectrum",
 ]
 
-CASES = ("md2", "d3set", "nov18", "nov22")
+CASES = ("md2", "d3set", "nov18", "nov22", "d3hover")
 SPLITS = ("fit", "heldout")
 ASSETS = Path(__file__).with_name("assets")
 #: Local mirror of ``r2://ml-data/artifacts/likelihood_revision/inputs`` (cwd-relative).
@@ -145,6 +154,17 @@ CASE_SPECS: dict[str, CaseSpec] = {
         8.0,
         2,
         "rps (measured DJI motor packets)",
+    ),
+    "d3hover": CaseSpec(
+        "d3set_24_avril_vol_2",
+        "Flights/Distance test flights/24 avril vol 2",
+        (174.0, 200.0, 214.0, 273.0, 311.0, 331.0, 379.0, 435.0),
+        4.0,
+        "Flights/Distance test flights/24 avril vol 2",
+        (282.0, 402.0),
+        8.0,
+        1,
+        "refined rotor-speed tracks (assets/d3hover_labels.npz, scripts/lr_labels.py refine)",
     ),
 }
 
@@ -416,6 +436,66 @@ def _d3_windows(split: str) -> list[Window]:
     return out
 
 
+def _d3hover_pin(split: str, start: float, fld: str, arr: np.ndarray) -> None:
+    """``arr`` (C-contiguous) against the ``fld`` sha256 pinned for window
+    ``split@start`` in ``inputs.json`` ``d3hover_stage``."""
+    pins = {
+        (r["split"], float(r["start_s"])): r for r in inputs_manifest()["d3hover_stage"]["windows"]
+    }
+    if hashlib.sha256(arr).hexdigest() != pins[(split, float(start))][fld]:
+        raise ValueError(f"d3hover {split}@{start}: {fld} differs from inputs.json d3hover_stage")
+
+
+def d3hover_speeds(split: str) -> list[tuple[str, float, float, np.ndarray]]:
+    """``(name, t0, dur, rps (4, T) rev/s)`` of the ``d3hover`` windows of ``split``:
+    the refined tracks of ``assets/d3hover_labels.npz`` (sha256-checked) put on
+    the 16 kHz audio grid exactly as ``scripts/lr_labels.py refine`` gated them
+    (``tracking.fitness_vk.to_audio_grid`` from the ``labels.HOP_S`` frame grid),
+    each checked against its pinned ``rates_sha256``. Reads no audio."""
+    from tracking.decompose import frame_grid
+    from tracking.fitness_vk import to_audio_grid
+
+    from . import labels as L
+
+    cs = CASE_SPECS["d3hover"]
+    starts, length = (
+        (cs.fit_starts, cs.fit_dur) if split == "fit" else (cs.heldout_starts, cs.heldout_dur)
+    )
+    rows = {(r["split"], r["t0"]): r for r in L.load_hover_labels(asset_path("d3hover_labels"))}
+    n_t = int(round(length * SR))
+    out = []
+    for start in starts:
+        row = rows[(split, float(start))]
+        ft = frame_grid(n_t, SR, L.HOP_S)
+        if (
+            row["dur"] != length
+            or row["rate_hz"] != 1.0 / L.HOP_S
+            or ft.size != row["rps"].shape[1]
+        ):
+            raise ValueError(f"d3hover {split}@{start}: label row does not match the window grid")
+        rates = np.ascontiguousarray(to_audio_grid(row["rps"], ft, n_t, SR))
+        _d3hover_pin(split, start, "rates_sha256", rates)
+        out.append((row["name"], float(start), float(length), rates))
+    return out
+
+
+def _d3hover_windows(split: str) -> list[Window]:
+    """The hover flight's windows (:func:`.labels.d3hover_windows`: pinned LFS
+    audio, airborne and label-clock checks) with the refined speeds
+    (:func:`d3hover_speeds`) in place of the commands; PCM hash-checked."""
+    from . import labels as L
+
+    out = []
+    for w, (name, t0, dur, rates) in zip(
+        L.d3hover_windows(split), d3hover_speeds(split), strict=True
+    ):
+        if (w.name, w.t0, w.dur, w.sr) != (name, t0, dur, SR):
+            raise ValueError(f"d3hover window {w.name} does not match its label row {name}")
+        _d3hover_pin(split, t0, "pcm_sha256", np.ascontiguousarray(w.audio, dtype=np.float32))
+        out.append(replace(w, rps=rates))
+    return out
+
+
 def load_windows(case: str, split: str, *, twin: TwinSpec | None = None) -> list[Window]:
     """The case's support windows of ``split``; with ``twin`` the same windows
     with audio rendered from the incumbent payload (:mod:`.twin`)."""
@@ -425,6 +505,8 @@ def load_windows(case: str, split: str, *, twin: TwinSpec | None = None) -> list
         wins = _md2_windows(split)
     elif case == "d3set":
         wins = _d3_windows(split)
+    elif case == "d3hover":
+        wins = _d3hover_windows(split)
     else:
         wins = _nov_windows(case, split)
     if twin is not None:
@@ -682,7 +764,7 @@ def _constants(case: str, sups: list[Support], device: Any) -> _FitConstants:
         wpath = asset_path("michaels_wander")
         data = FV.prepare(batch, k_cap=K_CAP, mics=None, wander_path=str(wpath))
         return _FitConstants(data, gains, json.loads(wpath.read_text()), None)
-    if case == "d3set":
+    if case in ("d3set", "d3hover"):
         band_sups = [
             replace(s, power=s.power[..., s.freqs_hz <= D3_BAND_MAX_HZ],
                     freqs_hz=s.freqs_hz[s.freqs_hz <= D3_BAND_MAX_HZ])
@@ -691,7 +773,7 @@ def _constants(case: str, sups: list[Support], device: Any) -> _FitConstants:
         wander = _measure_wander(band_sups)
         gains = None
         blades, motor, pole_pairs, band_max = 2, np.zeros(0, dtype=np.int64), 0, D3_BAND_MAX_HZ
-        wander_note = "measured on D3SET fit windows only"
+        wander_note = f"measured on {'D3SET' if case == 'd3set' else case} fit windows only"
     else:
         gains = _channel_response(sups, cs.rig)
         wander = _measure_wander(sups)
