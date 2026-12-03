@@ -1,6 +1,6 @@
 ---
 title: "From rotor speed to sound"
-subtitle: "An idea tree for fitting the paper’s generator · snapshot 3 December 2026, 10:13 UTC · later update 13:20 UTC"
+subtitle: "An idea tree for fitting the paper’s generator · snapshot 3 December 2026, 10:13 UTC · later updates 13:20 and 14:16 UTC"
 lang: en
 format:
   html:
@@ -14,9 +14,11 @@ execute:
 ---
 
 ::: {.status-lead}
-**We can reproduce a cruise spectrum without recovering the parameters that produced it.** No single objective has passed on D3SET, MD2 and the November flights. At the 10:13 UTC snapshot, none of 186 real-data fits with plain Adam or L-BFGS met the convergence test. This tests a replacement for the paper’s staged calibration, not that calibration itself.
+**We can reproduce a cruise spectrum without recovering the parameters that produced it.** No objective has yet passed acceptance on D3SET, MD2 and the November flights. This tests a replacement for the paper’s staged calibration, not that calibration itself.
 
-**Later update, 13:20 UTC:** 239 real-data fits, still none converged. The held-width screen passed its per-start checks, which is not an acceptance. [What changed ↓](#update) · [External baselines, same test ↓](#external)
+**Latest, 14:16 UTC: first strict convergence.** A bounded solve of the held-width arm passed our stationarity test from both D3SET hover starts and from one MD2 start, on one conditional objective. It is not evidence of identifiability, and it is not an acceptance. [Bounded fit ↓](#n-qslpw-b) · [What changed ↓](#update-1416)
+
+Earlier counts with plain Adam/L-BFGS: none of 186 fits converged at 10:13 UTC, and none of 239 at 13:20 UTC. [13:20 update ↓](#update) · [External baselines, same test ↓](#external)
 :::
 
 ::: {.column-screen-inset}
@@ -254,16 +256,40 @@ execute:
 </details>
 </li>
 <li>
-<details class="node s-proposed" id="n-qslpw">
+<details class="node s-partial" id="n-qslpw">
 <summary>
   <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Hold widths at a bench template (<code>QSLpw</code>)</span></span>
-  <span class="badge-row"><span class="st st-proposed">proposed</span></span>
-  <span class="gist">Optional screen. Not run</span>
+  <span class="badge-row"><span class="st st-partial">screen passed · 13:20</span></span>
+  <span class="gist">Per-start checks pass on three supports; 0/6 converged. Not full acceptance</span>
 </summary>
 <div class="body">
-<p>This would hold <i>W</i><sub>φ</sub> at the bench median of 4.68 Hz and fit everything else. The screen would use L-BFGS starts 0 and 1 on MD2, FLY018 and D3SET hover. A held width is an assumption, not a recovered parameter.</p>
+<p>Holds <i>W</i><sub>φ</sub> at the bench median of 4.681 Hz on top of the held speed laws and the fixed <code>QSL</code> weights, and fits everything else. It was proposed only at 10:13 UTC.</p>
+<p><b>Screen, 13:20 UTC.</b> L-BFGS starts 0 and 1 on D3SET hover, MD2 and FLY018: all 6 pass the per-start physical-and-agreement check and the held-out margins, but none converged. Acceptance still needs four starts under both optimisers. A held width is an assumption, not a recovered parameter. <a href="#update">Details ↓</a></p>
 </div>
 </details>
+<ul class="kids">
+<li>
+<details class="node s-supported" id="n-qslpw-b">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Same target, bounded solver (<code>QSLpw</code>, L-BFGS-B)</span></span>
+  <span class="badge-row"><span class="st st-supported">converged · 14:16</span></span>
+  <span class="gist">First strict convergence: D3SET hover 2/2 starts, MD2 1/1. Stationary, not identified</span>
+</summary>
+<div class="body">
+<p><b>What changed.</b> The physical objective and priors are those of <code>QSLpw</code>. Only the solve differs:</p>
+<ul>
+<li>The hierarchical level means and per-rotor offsets enter only a quadratic prior, so they are eliminated exactly at every evaluation.</li>
+<li>Phase variance is bounded in its natural coordinate, ln σ²<sub>φ</sub> ≤ ln 3, instead of approaching the bound through a logit.</li>
+<li>Stock L-BFGS-B runs with a diagonal scaling.</li>
+</ul>
+<p><b>D3SET April hover, starts 0 and 1.</b> Both converged (615 and 632 iterations). Their objectives differ by 9.1×10⁻⁸ nats and their held-out spectra by 1.8×10⁻⁵ dB. Held-out error against <code>O0</code> is +0.04 / −0.31 dB (V3/V4). Both pass the per-start amended checks, not the full two-optimiser A1c test. Seven phase variances sit at their upper bound, so the original no-bounds A1 fails.</p>
+<p><b>MD2 FLY125 cruise, start 0.</b> Converged in 1,112 iterations, with an objective window of 3.5×10⁻¹² and a largest floor move of 0.0013 dB. Held-out margins pass, ΔV3 narrowly (+0.27 dB against 0.30). It passes the amended physical flags. One start cannot show restart consistency. The original flags fail: 10 variances at their cap, and the floor outside clean gaps. No November endpoint was verified by 14:16.</p>
+<p><b>Why this is not identifiability.</b> Converging starts that reproduce the measured spectrum show that the optimiser finds a repeatable point of this objective. They do not show that cruise audio determines the generator's parameters. The speed laws and widths are held. AM is fixed to a separate measurement, while the phase variance is fitted and can hit its bound. A stable fit does not identify AM and PM independently. Only the dispersion weights come from the un-converged <code>O0p</code> pilot; L-BFGS-B itself starts from the data-driven guess or its independently perturbed restart, not the pilot endpoint. No claim is made of a global minimum, truth recovery, A3, A4 or agreement across datasets.</p>
+<p class="more"><a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/7857c7e12e2635b639667f83a0a7a492f2ee5c3b/docs/experiments/likelihood-revision.md?plain=1#L877-L909">Campaign writeup</a> · artifact <code>profiled-verdict/summary.md</code> · <a href="#update-1416">14:16 update ↓</a></p>
+</div>
+</details>
+</li>
+</ul>
 </li>
 </ul>
 </li>
@@ -406,7 +432,7 @@ Stable spectra
 : Different starts predict nearly the same held-out mean spectrum: 0.13–0.32 dB in the table. This concerns predictions.
 
 Stationarity (convergence)
-: The recorded test requires both small changes in every parameter group and a small relative objective change over the last 10% of iterations. None of the fits in this snapshot met both conditions. On MD2, an `SL2` Adam endpoint finished 164.5 nats below the best L-BFGS endpoint but had worse held-out third-octave error (2.28 vs 1.88 dB). These are different endpoints, not two proven minima. [Two external baselines under the same test ↓](#external)
+: The recorded test requires both small changes in every parameter group and a small relative objective change over the last 10% of iterations. None of the fits in this snapshot met both conditions; the first that did came at 14:16 UTC ([bounded `QSLpw` ↓](#n-qslpw-b)). On MD2, an `SL2` Adam endpoint finished 164.5 nats below the best L-BFGS endpoint but had worse held-out third-octave error (2.28 vs 1.88 dB). These are different endpoints, not two proven minima. [Two external baselines under the same test ↓](#external)
 
 `A1c` is not a stationarity test
 : It counts starts that agree within 0.5 dB, have no fitted bound or edge, and pass the physical sense checks. Those checks are the clean-gap floor, phase-pedestal limits at visible orders, and plausible exponents and shaft size. A pedestal *variance* at its cap is exempt. A1c can fail while spectra are stable, and it can pass for fits that never converged: FLY022 `SL2p` passes 4/4.
@@ -461,6 +487,11 @@ The snapshot above is kept as it was. Since then:
 - **Fit count:** 239 real-data fits, up from 186. Still none meets the strict convergence test. All 28 eligible `SL2zp` mean-power readouts are re-scored and match; none is pending.
 - **Width held at the bench template (`QSLpw`), screen only:** *W*~φ~ is held at 4.681 Hz. On D3SET hover, MD2 and FLY018, all 6 L-BFGS starts (two per support) pass the per-start physical-and-agreement check and the 0.3 dB held-out margins. MD2's third-octave margin is close (+0.27 dB). **0/6** starts met the strict convergence test; all stopped at 2,000 iterations. Passing the screen calls for the full four-start, two-optimiser test; it is not an acceptance. A held width is an assumption, not a recovered parameter. [Record](https://github.com/flyingleafe/harmonic-noise-suppression/blob/6bd305544660b78d9c8293cd8f69c32d40b5498d/docs/experiments/likelihood-revision.md?plain=1#L728-L746)
 - **Matched-modulation test, conditional:** renders share one mean spectrum (orders 1–20, σ^2^~A~ + σ^2^~φ~ = 0.06, both rates 0.18 Hz) and differ only in the AM share. The lag-one covariance of log cluster power classifies that share in **6/9** predeclared case × order-class cells. D3SET hover orders 1–3 have no visible chains; D3SET hover 4–8 and FLY018 4–8 fail. The rates and the total variance were given, so the observable carries the split only under those assumptions. This is not AM/PM recovery on real audio. [Pre-registration](https://github.com/flyingleafe/harmonic-noise-suppression/blob/2b46e38f7488f90a5cdf2710634c317e61399d1a/docs/experiments/likelihood-revision.md?plain=1#L385-L402) · artifact `matched-modulation/summary.md`.
+
+## Later update, 14:16 UTC {#update-1416}
+
+- **First strict convergence:** the [bounded `QSLpw` solve](#n-qslpw-b) converged from D3SET hover starts 0 and 1 and from MD2 start 0. This is stationarity of one conditional objective, not acceptance and not identifiability. The 10:13 status table, the frozen `O0p` comparison and the 186/239 counts above concern the plain-optimiser fits and are unchanged.
+- **Evidence:** [campaign writeup at `7857c7e1`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/7857c7e12e2635b639667f83a0a7a492f2ee5c3b/docs/experiments/likelihood-revision.md?plain=1#L877-L909), `results/likelihood_revision/profiled-verdict/summary.md`. Reproduce with `python scripts/lr_profiled_summary.py`.
 
 ## Sources and reproduction {#sources}
 
