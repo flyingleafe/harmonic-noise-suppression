@@ -951,6 +951,12 @@ def _prior_z(pr: dict[str, Any]) -> dict[str, float]:
     return {k: (v - pri[k][0]) / pri[k][1] for k, v in _laws(pr).items()}
 
 
+def _pinned_laws(pay: dict[str, Any]) -> set[str]:
+    """The :data:`LAW_KEYS` the unit's arm pins (``payload.pinned.laws``; ``s`` is ``ln_s``)."""
+    laws = (pay.get("pinned") or {}).get("laws") or {}
+    return {"ln_s" if k == "s" else k for k in laws} & set(LAW_KEYS)
+
+
 def _sense(row: dict[str, Any], vis: Any) -> dict[str, Any]:
     """S1-S5 and S3c of one fit unit (``vis``: its visible orders on the fit frames).
 
@@ -970,15 +976,19 @@ def _sense(row: dict[str, Any], vis: Any) -> dict[str, Any]:
     s2 = np.asarray(pr["pedestal"]["sigma2_phase"], dtype=np.float64)
     w = np.asarray(pr["pedestal"]["width_phase_hz"], dtype=np.float64)
     b0, b1 = float(pr["floor"]["b0"]), float(pr["floor"]["b1"])
+    pinned = _pinned_laws(pay)
     law: dict[str, int] = {}
-    law["alpha_m"] = int(not unc and abs(am) >= 0.99 * V4.ALPHA_MOTOR_MAX)
-    edges = [b0 + b1 * math.log2(f / V4.B_F_REF_HZ) for f in V4.B_EDGES_HZ]
-    law["b_edge"] = sum(e < 0.01 for e in edges)
+    if "alpha_m" not in pinned:
+        law["alpha_m"] = int(not unc and abs(am) >= 0.99 * V4.ALPHA_MOTOR_MAX)
+    if not {"b0", "b1"} <= pinned:
+        edges = [b0 + b1 * math.log2(f / V4.B_F_REF_HZ) for f in V4.B_EDGES_HZ]
+        law["b_edge"] = sum(e < 0.01 for e in edges)
     for key, val in (
         ("log_s", math.log(float(pr["floor"]["static_rel"]))),
         ("log_sigma_nu", math.log(float(pr["shaft"]["sigma_nu_rad_s"]))),
     ):
-        law[key] = int(abs(val) >= 0.99 * FV.LOG_BOX)
+        if not (key == "log_s" and "ln_s" in pinned):
+            law[key] = int(abs(val) >= 0.99 * FV.LOG_BOX)
     for key, box, block in (
         ("log_nu", OB.LOG_NU_BOX, "nu"),
         ("log_sigma_c", OB.LOG_SIGMA_C_BOX, "sigma_c"),
@@ -1023,6 +1033,7 @@ def _sense(row: dict[str, Any], vis: Any) -> dict[str, Any]:
         all=all(flags.values()),
         S3c=s3c is not None and s3c <= S3_TOL_DB,
         law_ok=not law,
+        pinned_laws=sorted(pinned),
         s1_hits=hits,
         law_hits=law,
         n_law_caps=sum(law.values()),
@@ -1612,8 +1623,11 @@ def _prior_lines(c: dict[str, Any]) -> list[str]:
     for arm, by_opt in c["arms"].items():
         for opt, g in by_opt.items():
             rs = g["restarts"]
+            pinned = set(rs[0]["sense"]["pinned_laws"])
             cells = [
-                "/".join(_f(x["laws"][k]) for x in rs)
+                "pinned"
+                if k in pinned
+                else "/".join(_f(x["laws"][k]) for x in rs)
                 + " (z "
                 + "/".join(_f(x["prior_z"][k], ".1f") for x in rs)
                 + f") Δ{_f(g['prior_spread_sd'][k], '.2g')}"
