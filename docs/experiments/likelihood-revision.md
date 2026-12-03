@@ -24,6 +24,85 @@ The incumbent cruise fits of D3SET and November M100 did not converge
 **Goal.** One objective that plain L-BFGS or Adam drives to sensible values,
 consistently, by the same procedure on MD2, D3SET and November M100, cruise only.
 
+## Current decision: physical fit with Adam (2026-12-03)
+
+**What counts now.** Judge a fixed-budget Adam fit on separation of amplitude
+and phase noise, plausibility, agreement between fits and held-out sound.
+A small gradient, a particular minimum or the earlier last-10% stationarity
+test is **not** required. The earlier A1–A4 results remain as recorded; no
+stopped convergence or calibration job is part of this study.
+
+### Joint AM/PM window likelihood — registered before this screen
+
+- **Question.** Can we infer both log-amplitude variance `a` and angular
+  variance `p` rather than holding AM fixed or giving the fit their sum?
+  A line's expected spectrum depends only on `a+p` when the two OU rates
+  coincide. A symmetric prior or reproducibility across starts cannot
+  identify the split. Compare the new joint fit with the previous
+  lag-one-power measurement (amendment 17) and a radial-only ablation
+  of the new fit. The tested parameters are classwise values for orders
+  1–3, 4–8 and 9–20. Rates, higher orders, levels, receiver, floor and
+  shaft are conditional nuisance; they are not claimed as joint estimates.
+- **Observations.** On disjoint 128 ms Hann frames, measure lag-one
+  covariance of log cluster power and two circular dispersions of the
+  carrier-demodulated unit phasor (lags one and four frames). The fourth
+  observable is lag-one dispersion of `u_k conj(u_{k/2})²` for jointly
+  visible harmonic pairs on the same rotor. It cancels common shaft phase
+  on ideal envelopes; mixing and finite frame width need not cancel.
+  Form phase increments separately per channel/rotor/order, then average.
+  Freeze visibility using the **training** reference. No valid pairs means
+  no measurement. Never take the phase of a channel-averaged waveform.
+- **Measurement model.** Render the full mixture on the same trajectories,
+  apply the same receiver correction and measurement, and interpolate the
+  resulting summary response. Vary `(a,p)` independently on
+  `{.002,.06,.30} × {.002,.06,.35,3}` for each class with the others at
+  `(.06,.06)`. Use a bilinear response within class, add changes from
+  the common reference across classes, and retain their effects on all
+  observables. This is a conditional approximation, not an exact waveform
+  likelihood. Use three paired calibration seeds (0–2); no proposal
+  selection or calibration on evaluation draws or held-out audio.
+- **Prior and likelihood.** Fit all six log variances together. The default
+  prior is exchange-neutral: independent normals with centre `log(.05)`
+  and SD `1.5`, restricted to the calibration range. It is a stated weak
+  prior, not a flight measurement. Use the covariance of the **mean of
+  whole-window residuals**, not a count of mics, bins or adjacent frames.
+  Freeze it before fitting; shrink the window correlation halfway to the
+  identity and floor each marginal variance by the reference-render
+  variance including uncertainty in its three-replicate mean. Measurements
+  missing across the included windows contribute no precision. This gives
+  a generalized posterior for the summaries. Its local curvature is not
+  evidence of frequentist coverage.
+- **Adam and sensitivity.** 600 stock Adam updates (cosine learning rate
+  .04 to .004); central start `(.05,.05)` and opposing starts
+  `(.01,.18)` / `(.18,.01)`. Main estimate = central start, not the best
+  looking run. Repeat with prior centres `(.025,.10)` and `(.10,.025)`
+  at unchanged precision. Check disjoint alternating halves of the eight
+  training windows. Compatible starts require range of `f=a/(a+p)` ≤.10
+  and each variance within a factor of 1.5. Call a class data-informed
+  only with both radial and angular evidence, ≥50% contraction of local
+  variance of `log(a/p)` relative to its prior allowing the other
+  coordinates to vary, ≤.20 shift in `f` across prior tilts, and neither
+  variance in the outer 1% of its log range. Report disagreement between
+  halves separately; do not count prior-only agreement as recovery.
+- **Blind score on planted waveforms.** Use the original matched family
+  and nuisance from amendment 17 on D3SET hover, MD2 and FLY018. The
+  split and total are not optimizer inputs. On complementary `.2/.8`
+  worlds and independent seeds 4–7, require median absolute fraction
+  error ≤.20, correct side of .5 on ≥7/8 draws, and median absolute log
+  total error ≤`log 2`. Also test one new draw (seed 8) with class totals
+  `(.035,.10,.18)` and fractions `(.8,.2,.8)`, reported separately.
+  Report all classes, including failures and abstentions.
+- **Real recordings.** Use the same procedure on D3SET hover, MD2, FLY018
+  and the independent FLY022 recording; condition on the training-only
+  `O0p` plain Adam r0 nuisance fit (4,000 steps, no fitted L-BFGS pilot).
+  Keep the base per-order rates and recompute phase widths consistently.
+  Compare held-out third-octave and visible-order errors to that exact
+  Adam fit (same orders, +.30 dB margin). Report raw modulation estimates
+  even when not supported. A conservative update changes only
+  data-informed, restart-compatible classes; leaving everything unchanged
+  is not a success. Agreement between the two November recordings is a
+  separate replication check, not a prior that forces them together.
+
 ## Setup (pre-registered 2026-12-02, before any run)
 
 ### Hypotheses
