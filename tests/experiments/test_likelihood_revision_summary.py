@@ -60,6 +60,7 @@ def _unit(restart: int, objective: float, *, b0: float, b1: float, s2_cap_orders
                     b1=b1,
                     static_rel=math.exp(FV.STATIC_SHARE_LN[0] - 2.0),  # z = -2
                     ctrl_db=[-30.0] * len(CTRL_HZ),
+                    ctrl_hz=CTRL_HZ,
                 ),
                 shaft=dict(
                     sigma_nu_rad_s=math.exp(sum(V4.FLIGHT_SIGMA_NU_LN)),  # z = +1
@@ -104,6 +105,7 @@ def test_prior_z_and_a1c(lr_fit) -> None:
         rows[2]["uid"]: {"heldout": base + 2.0},
     }
     g = lr_fit._summarize_group(rows, spectra, np.arange(1, K + 1))
+    g = lr_fit._summarize_group(rows, spectra, np.arange(1, K + 1), f_op=40.0)
 
     z = g["restarts"][0]["prior_z"]
     assert z["alpha_a"] == pytest.approx(1.0)
@@ -128,3 +130,13 @@ def test_prior_z_and_a1c(lr_fit) -> None:
     assert g["restarts_within_0p5db_and_sensible"] == 0  # A1: r0 fails S1, r1 S1/S2
     assert g["a1c_restarts"] == 1  # A1c: r0 only
     assert g["compact"]["law_caps"] == 2 and g["compact"]["pedestal_caps_median"] == 0.0
+
+    # operating point f_op = 40 rev/s = f_ref / 2: one rotor at -60 dB, alpha_a 6.5,
+    # a_sigma 1, static share e^-8 < 1e-2 (left out)
+    op0, op1 = g["restarts"][0]["op"], g["restarts"][1]["op"]
+    assert op0["level_db"][0] == pytest.approx(-60.0 + 65.0 * math.log10(0.5))
+    assert op0["sigma_nu"] == pytest.approx(math.exp(sum(V4.FLIGHT_SIGMA_NU_LN)) / 2.0)
+    b30 = 4.0 + 0.5 * math.log2(30.0 / 2000.0)
+    assert op0["floor_db"][0] == pytest.approx(-30.0 + 10.0 * b30 * math.log10(0.5))
+    assert op1["floor_db"] == pytest.approx([-30.0] * len(CTRL_HZ))  # b = 0
+    assert g["op_consistency"]["level_median_db"] == pytest.approx(0.0)

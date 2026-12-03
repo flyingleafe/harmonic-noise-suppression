@@ -45,7 +45,10 @@ the top visible order); bound hits split into law caps and edges (alpha_m cap,
 b edges, the log s / log sigma_nu / dispersion boxes) and pedestal caps
 (sigma2_phi, W_phi); A1c counts restarts within 0.5 dB D_fn of the best with no
 law cap or edge, S2 and S5; the prior distance z = (value - centre) / sd of the
-shared laws; the rotor-speed design of the fit windows; nov18 vs nov22.
+shared laws; the rotor-speed design of the fit windows; nov18 vs nov22. The
+laws are referenced to 80 rev/s through the speed exponents, so restart,
+cross-arm and cross-flight agreement is also read at each case's operating speed
+f_op (sigma_nu, order-sum aerodynamic line levels, floor at the control points).
 """
 
 from __future__ import annotations
@@ -1080,7 +1083,77 @@ def _median(values: list[Any]) -> float | None:
     return float(np.median(a)) if a else None
 
 
-def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0: Any) -> dict:
+#: Operating-point order set: orders 1..OP_K_MAX within OP_RANGE_DB of the strongest.
+OP_K_MAX = 40
+OP_RANGE_DB = 30.0
+#: A static share below this is left out of the floor at the operating point.
+STATIC_OP_MIN = 1e-2
+
+
+def _op_point(pay: dict[str, Any], f_op: float) -> dict[str, Any]:
+    """The fit at rotor speed ``f_op``: ``sigma_nu(f_op)``, the order-sum aerodynamic
+    line level ``L_k`` (dB) and the floor at each control frequency (dB)."""
+    import numpy as np
+
+    pr = pay["params"]
+    sh, fl = pr["shaft"], pr["floor"]
+    lx = math.log10(f_op / float(sh.get("f_ref_rev_s", 80.0)))
+    p = np.asarray(pr["profile_aero_db"], dtype=np.float64) + 10.0 * float(pr["alpha_aero"]) * lx
+    level = 10.0 * np.log10(np.sum(10.0 ** (p / 10.0), axis=0))
+    f = np.maximum(np.asarray(fl["ctrl_hz"], dtype=np.float64), float(fl.get("b_f_lo_hz", 30.0)))
+    b = float(fl["b0"]) + float(fl["b1"]) * np.log2(f / float(fl.get("b_f_ref_hz", 2000.0)))
+    s = float(fl["static_rel"])
+    gain = 10.0 * np.log10(10.0 ** (b * lx) + s) if s >= STATIC_OP_MIN else 10.0 * b * lx
+    return dict(
+        sigma_nu=float(sh["sigma_nu_rad_s"]) * 10.0 ** (float(sh["a_sigma"]) * lx),
+        level_db=level.tolist(),
+        floor_db=(np.asarray(fl["ctrl_db"], dtype=np.float64) + gain).tolist(),
+    )
+
+
+def _op_orders(level_db: Any) -> Any:
+    """0-based indices of the orders ``1..OP_K_MAX`` within ``OP_RANGE_DB`` of the strongest."""
+    import numpy as np
+
+    lv = np.asarray(level_db, dtype=np.float64)[:OP_K_MAX]
+    return np.flatnonzero(lv >= lv.max() - OP_RANGE_DB)
+
+
+def _op_consistency(per: list[dict[str, Any]], best: dict[str, Any]) -> dict[str, Any]:
+    """Pairwise restart differences at the operating point: ``|dL_k|`` over the best
+    restart's operating-point orders, the floor over its S3c-clean control
+    frequencies and over all, and the spread of ``sigma_nu(f_op)``."""
+    from itertools import combinations
+
+    import numpy as np
+
+    ks = _op_orders(best["op"]["level_db"])
+    clean = np.asarray(best["sense"]["s3c_clean"], dtype=bool)
+    dl, dfc, dfa = [], [], []
+    for a, b in combinations(per, 2):
+        la, lb = np.asarray(a["op"]["level_db"]), np.asarray(b["op"]["level_db"])
+        df = np.abs(np.asarray(a["op"]["floor_db"]) - np.asarray(b["op"]["floor_db"]))
+        dl.append(np.abs(la[ks] - lb[ks]))
+        dfa.append(df)
+        dfc.append(df[clean])
+    sig = [x["op"]["sigma_nu"] for x in per]
+    out: dict[str, Any] = dict(
+        orders=(ks + 1).tolist(), sigma_nu_spread=max(sig) - min(sig), n_pairs=len(dl)
+    )
+    lv, fc, fa = (np.concatenate(p) if p else np.zeros(0) for p in (dl, dfc, dfa))
+    if lv.size:
+        out.update(level_median_db=float(np.median(lv)), level_p90_db=float(np.percentile(lv, 90)))
+    for key, v in (("floor_clean", fc), ("floor_all", fa)):
+        out[f"{key}_median_db"] = float(np.median(v)) if v.size else None
+        out[f"{key}_max_db"] = float(v.max()) if v.size else None
+    out.setdefault("level_median_db", None)
+    out.setdefault("level_p90_db", None)
+    return out
+
+
+def _summarize_group(
+    rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0: Any, f_op: float
+) -> dict:
     from collections import Counter
 
     import numpy as np
@@ -1147,6 +1220,7 @@ def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0
                 log_s=math.log(pr["floor"]["static_rel"]),
                 laws=_laws(pr),
                 prior_z=_prior_z(pr),
+                op=_op_point(r["payload"], f_op),
                 nu_classes=nu.get("classes"),
                 nu=nu.get("nu"),
                 sigma_c=[math.exp(x) for x in sc["log_sigma_c"]] if sc else None,
@@ -1188,7 +1262,11 @@ def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0
         v1_median=_median([x["v1"] for x in per]),
         v3_median=_median([x["v3"] for x in per]),
         v4_median=_median([x["v4"] for x in per]),
+        sigma_nu_op=_med_spread([x["op"]["sigma_nu"] for x in per]),
     )
+    best_x = next(x for x in per if x["uid"] == best["uid"])
+    op_cons = _op_consistency(per, best_x)
+    compact["op_level_spread_median_db"] = op_cons["level_median_db"]
     prior_spread_sd = {
         k: (max(x["laws"][k] for x in per) - min(x["laws"][k] for x in per)) / priors[k][1]
         for k in LAW_KEYS
@@ -1210,6 +1288,7 @@ def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0
         spreads=spreads,
         prior_spread_sd=prior_spread_sd,
         compact=compact,
+        op_consistency=op_cons,
         restarts=per,
     )
 
@@ -1246,44 +1325,106 @@ def _design(case: str) -> dict[str, Any] | None:
     )
 
 
-def _cross_flight(out: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """``nov22`` minus ``nov18`` at each shared arm's best fit: the laws and the rms
-    of the mean aerodynamic profile ``pbar_a`` over the orders visible in both."""
+def _f_op(
+    case: str, design: dict[str, Any] | None, rows: list[dict[str, Any]]
+) -> tuple[float, str]:
+    """The case's operating rotor speed (mean over rotors and fit frames) and its source."""
+    import numpy as np
+
+    if design and "mean_rps" in design:
+        return float(np.mean(design["mean_rps"])), "fit windows of the staged inputs"
+    import data_processing
+    from experiments.likelihood_revision.data import CASE_SPECS
+
+    cs = CASE_SPECS[case]
+    side = Path(data_processing.__file__).parent / "refined_labels" / f"{cs.recording}.npz"
+    if case == "md2" and side.is_file():
+        with np.load(side) as z:
+            ft, r = np.asarray(z["ft"]), np.asarray(z["r_refined"])
+        sel = np.zeros(ft.size, dtype=bool)
+        for s in cs.fit_starts:
+            sel |= (ft >= s) & (ft < s + cs.fit_dur)
+        return float(r[:, sel].mean()), (
+            f"rps_refined of the fit windows from the committed sidecar refined_labels/"
+            f"{cs.recording}.npz (the units store no per-frame speeds, only their range)"
+        )
+    b = rows[0]["payload"]["pool"]["batch"]
+    return math.sqrt(b["carrier_min_rev_s"] * b["carrier_max_rev_s"]), (
+        "geometric mean of the units' carrier speed range (fit windows not cached)"
+    )
+
+
+def _lbfgs_best(by_opt: dict[str, Any]) -> dict[str, Any] | None:
+    rs: list[dict[str, Any]] = by_opt.get("lbfgs", {}).get("restarts", [])
+    return min(rs, key=lambda x: x["final_objective"]) if rs else None
+
+
+def _op_diff(x: dict[str, Any], ref: dict[str, Any], ks: Any, clean: Any) -> dict[str, Any]:
+    """``x`` minus ``ref`` at the operating point over orders ``ks`` and the clean
+    control frequencies ``clean``."""
+    import numpy as np
+
+    lx, lr = np.asarray(x["op"]["level_db"]), np.asarray(ref["op"]["level_db"])
+    ks = ks[ks < min(lx.size, lr.size)]
+    d = lx[ks] - lr[ks]
+    df = (np.asarray(x["op"]["floor_db"]) - np.asarray(ref["op"]["floor_db"]))[clean]
+    return dict(
+        uid=x["uid"],
+        n_orders=int(ks.size),
+        level_rms_db=float(np.sqrt(np.mean(d**2))) if d.size else None,
+        level_max_abs_db=float(np.max(np.abs(d))) if d.size else None,
+        sigma_nu_diff=x["op"]["sigma_nu"] - ref["op"]["sigma_nu"],
+        floor_clean_mean_db=float(np.mean(df)) if df.size else None,
+        floor_clean_max_abs_db=float(np.max(np.abs(df))) if df.size else None,
+    )
+
+
+def _cross_arm_op(groups: dict[str, Any], ref_uid: str) -> list[dict[str, Any]]:
+    """Every arm's best L-BFGS restart against the case's best ``O0`` fit at the
+    operating point (that fit's orders and clean control frequencies)."""
+    import numpy as np
+
+    ref = next(
+        x
+        for by in groups.values()
+        for g in by.values()
+        for x in g["restarts"]
+        if x["uid"] == ref_uid
+    )
+    ks = _op_orders(ref["op"]["level_db"])
+    clean = np.asarray(ref["sense"]["s3c_clean"], dtype=bool)
+    res = []
+    for arm, by_opt in groups.items():
+        x = _lbfgs_best(by_opt)
+        if x is not None:
+            res.append(dict(arm=arm, **_op_diff(x, ref, ks, clean)))
+    return res
+
+
+def _cross_flight(out: dict[str, Any]) -> list[dict[str, Any]]:
+    """``nov22`` minus ``nov18`` at each shared arm's best L-BFGS restart, each at its
+    own operating speed: ``L_k`` over the orders of both, ``sigma_nu(f_op)``, the floor
+    over the control frequencies clean on both, and the laws side by side."""
     import numpy as np
 
     if "nov18" not in out or "nov22" not in out:
         return []
     res = []
     for arm in out["nov18"]["arms"]:
-        if arm not in out["nov22"]["arms"]:
+        a = _lbfgs_best(out["nov18"]["arms"][arm])
+        b = _lbfgs_best(out["nov22"]["arms"].get(arm, {}))
+        if a is None or b is None:
             continue
-        b, laws, vis, pbar = {}, {}, {}, {}
-        for c in ("nov18", "nov22"):
-            r = min(
-                (r for r in rows if r["case"] == c and r["arm"] == arm),
-                key=lambda r: r["final_objective"],
-            )
-            pay = r["payload"]
-            b[c], laws[c] = r["uid"], _laws(pay["params"])
-            fo = r["readouts"]["fit_orders"]
-            vis[c] = set(_visible(fo["exp"], fo["floor"], int(pay["pool"]["k_max"])).tolist())
-            hier = pay.get("hierarchy") or {}
-            pbar[c] = np.asarray(
-                hier["pbar_aero_db"]
-                if "pbar_aero_db" in hier
-                else np.mean(pay["params"]["profile_aero_db"], axis=0),
-                dtype=np.float64,
-            )
-        n = min(p.size for p in pbar.values())
-        idx = np.asarray(sorted(k for k in vis["nov18"] & vis["nov22"] if k <= n), dtype=np.int64)
-        d = pbar["nov22"][idx - 1] - pbar["nov18"][idx - 1]
+        ks = np.intersect1d(_op_orders(a["op"]["level_db"]), _op_orders(b["op"]["level_db"]))
+        clean = np.asarray(a["sense"]["s3c_clean"]) & np.asarray(b["sense"]["s3c_clean"])
         res.append(
             dict(
                 arm=arm,
-                best=b,
-                law_diff={k: laws["nov22"][k] - laws["nov18"][k] for k in LAW_KEYS},
-                pbar_a_rms_db=float(np.sqrt(np.mean(d**2))) if idx.size else None,
-                n_orders=int(idx.size),
+                best=dict(nov18=a["uid"], nov22=b["uid"]),
+                f_op=dict(nov18=out["nov18"]["f_op_rev_s"], nov22=out["nov22"]["f_op_rev_s"]),
+                sigma_nu_op=dict(nov18=a["op"]["sigma_nu"], nov22=b["op"]["sigma_nu"]),
+                laws=dict(nov18=a["laws"], nov22=b["laws"]),
+                **{k: v for k, v in _op_diff(b, a, ks, clean).items() if k != "uid"},
             )
         )
     return res
@@ -1311,13 +1452,16 @@ def cmd_summarize(args: argparse.Namespace) -> int:
         ref_fit = min(with_fit, key=lambda r: r["final_objective"]) if with_fit else None
         ho = ref["readouts"]["heldout"]
         vis_o0 = _visible(ho["order_exp"], ho["order_floor"], int(ref["payload"]["pool"]["k_max"]))
+        design = _design(case) or {}
+        f_op, f_src = _f_op(case, design, cr)
+        design.update(f_op_rev_s=f_op, f_op_source=f_src)
         groups: dict[str, Any] = {}
         cross = []
         for arm in sorted({r["arm"] for r in cr}, key=_arm_order):
             groups[arm] = {}
             for opt in sorted({r["optimiser"] for r in cr if r["arm"] == arm}):
                 g = [r for r in cr if r["arm"] == arm and r["optimiser"] == opt]
-                groups[arm][opt] = _summarize_group(g, spectra, vis_o0)
+                groups[arm][opt] = _summarize_group(g, spectra, vis_o0, f_op)
             b = min((r for r in cr if r["arm"] == arm), key=lambda r: r["final_objective"])
             bx = next(
                 x for g in groups[arm].values() for x in g["restarts"] if x["uid"] == b["uid"]
@@ -1342,11 +1486,13 @@ def cmd_summarize(args: argparse.Namespace) -> int:
             v4_visible_orders_from=ref["uid"],
             v4_visible_orders=vis_o0.tolist(),
             fit_frame_o0_ref=ref_fit["uid"] if ref_fit else None,
-            design=_design(case),
+            f_op_rev_s=f_op,
+            design=design,
             arms=groups,
             cross_arm=cross,
+            cross_arm_op=_cross_arm_op(groups, ref["uid"]),
         )
-    cross_flight = _cross_flight(out, rows)
+    cross_flight = _cross_flight(out)
     summary = dict(cases=out, cross_flight=cross_flight, law_priors=_law_priors())
     (fits / "summary.json").write_text(json.dumps(_finite(summary), indent=1))
     n_lines = _write_fits_md(fits, out, cross_flight)
@@ -1401,8 +1547,9 @@ def _compact_lines(c: dict[str, Any]) -> list[str]:
 
     lines = [
         "| arm | opt | n | termination | obj range nats | max D_fn dB | alpha_a | alpha_m | b0 | "
-        "a_sigma | sigma_nu(80) | max abs z | law caps | ped caps | V1 | V3 | V4 | A1 | A1c |",
-        "|---|---|--:|---|--:|--:|---|---|---|---|---|--:|---|--:|--:|--:|--:|--:|--:|",
+        "a_sigma | sigma_nu(80) | sigma_nu(f_op) | op-level spread dB | max abs z | law caps | "
+        "ped caps | V1 | V3 | V4 | A1 | A1c |",
+        "|---|---|--:|---|--:|--:|---|---|---|---|---|---|--:|--:|---|--:|--:|--:|--:|--:|--:|",
     ]
     for arm, by_opt in c["arms"].items():
         for opt, g in by_opt.items():
@@ -1412,13 +1559,48 @@ def _compact_lines(c: dict[str, Any]) -> list[str]:
                 f"| {arm} | {opt} | {g['n_fits']} | {_counts(g['terminations'])} | "
                 f"{_f(cp['objective_range_nats'], '.0f')} | {_f(cp['max_d_fn_db'], '.2f')} | "
                 f"{ms(lw['alpha_aero'])} | {ms(lw['alpha_motor'])} | {ms(lw['b0'])} | "
-                f"{ms(lw['a_sigma'])} | {ms(lw['sigma_nu_80'])} | "
+                f"{ms(lw['a_sigma'])} | {ms(lw['sigma_nu_80'])} | {ms(cp['sigma_nu_op'])} | "
+                f"{_f(cp['op_level_spread_median_db'], '.2f')} | "
                 f"{_f(cp['max_abs_z_median'], '.1f')} | "
                 f"{cp['law_caps']}{f' ({kinds})' if kinds else ''} | "
                 f"{_f(cp['pedestal_caps_median'], '.1f')} | {_f(cp['v1_median'], '.4f')} | "
                 f"{_f(cp['v3_median'], '.2f')} | {_f(cp['v4_median'], '.2f')} | "
                 f"{_a1(g)} | {_a1c(g)} |"
             )
+    return lines
+
+
+def _op_lines(c: dict[str, Any]) -> list[str]:
+    lines = [
+        "| arm | opt | orders | dL median dB | dL p90 dB | floor clean med / max dB | "
+        "floor all med / max dB | sigma_nu(f_op) spread |",
+        "|---|---|--:|--:|--:|---|---|--:|",
+    ]
+    for arm, by_opt in c["arms"].items():
+        for opt, g in by_opt.items():
+            o = g["op_consistency"]
+            lines.append(
+                f"| {arm} | {opt} | {len(o['orders'])} | {_f(o['level_median_db'], '.2f')} | "
+                f"{_f(o['level_p90_db'], '.2f')} | {_f(o['floor_clean_median_db'], '.2f')} / "
+                f"{_f(o['floor_clean_max_db'], '.2f')} | {_f(o['floor_all_median_db'], '.2f')} / "
+                f"{_f(o['floor_all_max_db'], '.2f')} | {_f(o['sigma_nu_spread'], '.2g')} |"
+            )
+    return lines
+
+
+def _cross_arm_op_lines(c: dict[str, Any]) -> list[str]:
+    lines = [
+        "| arm | best L-BFGS | orders | dL rms dB | dL max dB | d sigma_nu(f_op) | "
+        "d floor clean mean / max dB |",
+        "|---|---|--:|--:|--:|--:|---|",
+    ]
+    for x in c["cross_arm_op"]:
+        lines.append(
+            f"| {x['arm']} | {_short(x['uid'])} | {x['n_orders']} | "
+            f"{_f(x['level_rms_db'], '.2f')} | {_f(x['level_max_abs_db'], '.2f')} | "
+            f"{_f(x['sigma_nu_diff'], '.2g')} | {_f(x['floor_clean_mean_db'], '.2f')} / "
+            f"{_f(x['floor_clean_max_abs_db'], '.2f')} |"
+        )
     return lines
 
 
@@ -1464,12 +1646,12 @@ def _floor_lines(c: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _design_lines(d: dict[str, Any] | None) -> list[str]:
-    if d is None:
-        return []
-    if "skipped" in d:
-        return [f"Design: {d['skipped']}.", ""]
+def _design_lines(d: dict[str, Any]) -> list[str]:
+    op = f"Operating speed f_op = {d['f_op_rev_s']:.2f} rev/s ({d['f_op_source']})."
+    if "t0_s" not in d:
+        return [op + (f" Design: {d['skipped']}." if "skipped" in d else ""), ""]
     return [
+        op,
         f"Design (fit windows): between-window sd of ln f {_f(d['sd_log_between'], '.3f')}, "
         f"pooled within-window sd {_f(d['sd_log_within_pooled'], '.3f')}.",
         "",
@@ -1565,12 +1747,31 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
         "the window-mean ln f. Read from the staged fit inputs; cases whose inputs are not cached "
         "locally are left out.",
         "",
+        "**Operating point**: the laws are referenced to f_ref = 80 rev/s through the speed "
+        "exponents; at the case's operating speed f_op (mean rotor speed over rotors and fit "
+        "frames) sigma_nu(f_op) = sigma_ref (f_op/80)^a_sigma, the order-sum aerodynamic line "
+        "level L_k = 10 log10 sum_r 10^((p_rk + 10 alpha_a log10(f_op/80))/10) dB, and the floor "
+        "ctrl_db + 10 log10((f_op/80)^b(f) + s) at each control frequency, with the static share "
+        f"s left out when below {STATIC_OP_MIN:g} (then ctrl_db + 10 b(f) log10(f_op/80)). "
+        f"Orders: 1-{OP_K_MAX} with L_k within {OP_RANGE_DB:g} dB of the strongest (at the group's "
+        "best restart, the O0 reference, or both flights). Verdict columns: sigma_nu(f_op) "
+        "median [max - min]; op-level spread = median pairwise |dL_k| between restarts. Pairwise "
+        "restart tables in summary_detail.md. Cross-arm and cross-flight tables: clean = the "
+        "S3c-clean control frequencies of the reference (both flights).",
+        "",
     ]
     detail = ["# Fits: per-restart readouts (spec § Readouts)", ""]
     for case, c in out.items():
         units = [(arm, opt, g) for arm, by_opt in c["arms"].items() for opt, g in by_opt.items()]
-        lines += [f"## {case}", "", *_compact_lines(c), "", *_prior_lines(c), ""]
-        lines += [*_floor_lines(c), "", *_design_lines(c["design"])]
+        lines += [f"## {case}", "", *_design_lines(c["design"]), *_compact_lines(c), ""]
+        lines += [*_prior_lines(c), "", *_floor_lines(c), ""]
+        lines += [
+            "Operating point, each arm's best L-BFGS restart minus the best O0 fit "
+            f"({_short(c['v4_visible_orders_from'])}):",
+            "",
+            *_cross_arm_op_lines(c),
+            "",
+        ]
         lines += [
             f"Cross-arm: best fit of each arm against the best O0 fit "
             f"({c['v4_visible_orders_from']}; fit frames: "
@@ -1582,6 +1783,13 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
         ]
         detail += [
             f"## {case}",
+            "",
+            f"Restart consistency at f_op = {c['f_op_rev_s']:.2f} rev/s: pairwise |dL_k| over "
+            "the group best's operating-point orders (median, 90th percentile), pairwise floor "
+            "differences over the S3c-clean and over all control frequencies (median / max), "
+            "sigma_nu(f_op) max - min (rad/s).",
+            "",
+            *_op_lines(c),
             "",
             f"V4 orders: visible at {c['v4_visible_orders_from']} ({len(c['v4_visible_orders'])} "
             "orders). Per-restart values are r0/r1/...; D_fn r-r0 is each later restart against "
@@ -1625,16 +1833,24 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
         ]
     if cross_flight:
         lines += [
-            "## Cross-flight (nov22 - nov18, best fit of each)",
+            "## Cross-flight (nov22 - nov18, best L-BFGS restart of each, each at its own f_op)",
             "",
-            "| arm | " + " | ".join(f"Δ{k}" for k in LAW_KEYS) + " | pbar_a rms dB | orders |",
-            "|---|" + "--:|" * (len(LAW_KEYS) + 2),
+            "Laws as nov18 / nov22.",
+            "",
+            "| arm | f_op | orders | dL rms dB | dL max dB | sigma_nu(f_op) | d floor clean mean / "
+            "max dB | " + " | ".join(LAW_KEYS) + " |",
+            "|---|---|--:|--:|--:|---|---|" + "---|" * len(LAW_KEYS),
         ]
         for x in cross_flight:
+            two = [x["laws"]["nov18"], x["laws"]["nov22"]]
             lines.append(
-                f"| {x['arm']} | "
-                + " | ".join(_f(x["law_diff"][k]) for k in LAW_KEYS)
-                + f" | {_f(x['pbar_a_rms_db'], '.2f')} | {x['n_orders']} |"
+                f"| {x['arm']} | {x['f_op']['nov18']:.1f} / {x['f_op']['nov22']:.1f} | "
+                f"{x['n_orders']} | {_f(x['level_rms_db'], '.2f')} | "
+                f"{_f(x['level_max_abs_db'], '.2f')} | {x['sigma_nu_op']['nov18']:.3g} / "
+                f"{x['sigma_nu_op']['nov22']:.3g} | {_f(x['floor_clean_mean_db'], '.2f')} / "
+                f"{_f(x['floor_clean_max_abs_db'], '.2f')} | "
+                + " | ".join(f"{two[0][k]:.3g} / {two[1][k]:.3g}" for k in LAW_KEYS)
+                + " |"
             )
         lines.append("")
     (fits / "summary.md").write_text("\n".join(lines) + "\n")
