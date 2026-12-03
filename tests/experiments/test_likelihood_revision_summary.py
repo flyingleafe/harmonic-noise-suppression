@@ -104,7 +104,6 @@ def test_prior_z_and_a1c(lr_fit) -> None:
         rows[1]["uid"]: {"heldout": base + 0.3},
         rows[2]["uid"]: {"heldout": base + 2.0},
     }
-    g = lr_fit._summarize_group(rows, spectra, np.arange(1, K + 1))
     g = lr_fit._summarize_group(rows, spectra, np.arange(1, K + 1), f_op=40.0)
 
     z = g["restarts"][0]["prior_z"]
