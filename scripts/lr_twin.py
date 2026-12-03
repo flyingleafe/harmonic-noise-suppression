@@ -61,7 +61,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from utils.gridrun import Unit, add_gridrun_args, run_grid  # noqa: E402
+from utils.gridrun import Unit, add_gridrun_args, run_grid, unit_path  # noqa: E402
 
 OUT = Path("results/likelihood_revision/twins")
 FITS = Path("results/likelihood_revision/fits")
@@ -315,7 +315,15 @@ def cmd_fit(args: argparse.Namespace) -> int:
                         ),
                     )
                 )
-    return _run(_only(units, args.only), _fit_worker, args.out / "fit", args)
+    units = _only(units, args.only)
+    if args.redo_without_midpoint and not args.list:
+        # units fitted before the 50 % checkpoint existed run again (resume skips the rest)
+        for u in units:
+            p = unit_path(args.out / "fit", u.uid)
+            if p.exists() and "midpoint" not in json.loads(p.read_text()):
+                print(f"{u.uid}: no midpoint record; refitting", flush=True)
+                p.unlink()
+    return _run(units, _fit_worker, args.out / "fit", args)
 
 
 # ── Hessian + sandwich at an optimum ─────────────────────────────────────────
@@ -1374,6 +1382,11 @@ def main() -> int:
         )
         p.add_argument("--fits", type=Path, default=FITS)
         p.add_argument("--push", action="store_true", help="r2sync push after every unit")
+        p.add_argument(
+            "--redo-without-midpoint",
+            action="store_true",
+            help="fit: refit units whose JSON has no 50 %% midpoint record",
+        )
         p.add_argument("--list", action="store_true", help="print the unit ids and exit")
         add_gridrun_args(p, jobs=1)
     args = ap.parse_args()
