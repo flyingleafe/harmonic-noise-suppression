@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """Likelihood revision -- reduce the bounded-solver (L-BFGS-B, ``lr_profiled.py``)
 units of one target against the campaign's original fits. Reads only; writes its
-own ``summary.json`` / ``summary.md``. Targets (``--arm``): ``QSLpw`` (the QSL
-pilot dispersion of the fixed O0p r0 pilot; units ``profiled``) and ``O1pw``
-(amendment 22, counted Whittle, every level weight 1, no pilot; units
-``profiled-o1pw``); one target per run, its own default output.
+own ``summary.json`` / ``summary.md`` for one target per run: ``QSLpw`` uses
+the fixed O0p r0 pilot (``profiled``); ``O1pw`` uses unit level weights
+(``profiled-o1pw``); ``QSLrelpw`` uses normalized relative dispersions from
+one training forward at the unfitted O0p start (``profiled-relative``).
 
     python scripts/lr_profiled_summary.py --arm QSLpw \\
         --bounded results/likelihood_revision/profiled \\
@@ -12,6 +12,7 @@ pilot dispersion of the fixed O0p r0 pilot; units ``profiled``) and ``O1pw``
         --curvature results/likelihood_revision/profiled-curvature \\
         --out results/likelihood_revision/profiled-verdict
     python scripts/lr_profiled_summary.py --arm O1pw
+    python scripts/lr_profiled_summary.py --arm QSLrelpw
 
 Per case with bounded units (and every expected case/start, reported missing
 when absent; nothing passes on absent data):
@@ -28,6 +29,8 @@ when absent; nothing passes on absent data):
   accelerator is not assumed bitwise equal -- or differs), and the start
   objective's relative difference to the original unit's. Each bounded unit's
   own target is its recorded ``payload.qsl.phi``: its convergence refers to that;
+* ``QSLrelpw``: no fitted pilot, zero pilot optimiser evaluations, and a
+  separate receipt for the training forward and its normalized weights hash;
 * per bounded start (unchanged unit records): termination, the strict-window
   objective change and movement test, the natural and scaled projected and the
   raw gradient norms, ``D_fn`` to the group's best, the original (S1-S5) and
@@ -65,13 +68,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lr_fit as LF  # noqa: E402
 
 ROOT = LF.ROOT
-#: Bounded targets: default unit directory, default output, objective.
-TARGETS: dict[str, dict[str, Any]] = {
-    "QSLpw": dict(bounded=ROOT / "profiled", out=ROOT / "profiled-verdict",
-                  objective="QSL: level weights from the fixed O0p r0 pilot dispersion"),
-    "O1pw": dict(bounded=ROOT / "profiled-o1pw", out=ROOT / "profiled-o1pw-verdict",
-                 objective="counted Whittle (O1 kappa weights): every level weight 1; no pilot"),
-}  # fmt: skip
+#: Bounded targets: default unit directory and objective.
+TARGETS = {
+    "QSLpw": ("profiled", "QSL: level weights from the fixed O0p r0 pilot dispersion"),
+    "O1pw": (
+        "profiled-o1pw",
+        "counted Whittle (O1 kappa weights): every level weight 1; no pilot",
+    ),
+    "QSLrelpw": (
+        "profiled-relative",
+        "empirical shape–level: normalized relative dispersions from one training forward "
+        "at the unfitted O0p start; zero pilot optimiser evaluations",
+    ),
+}
 PILOT = "{case}__O0p__lbfgs__r0"
 ORIGINAL_UNIT = "{case}__QSLpw__lbfgs__r{restart}"
 #: Shared (non-held) laws of the pinned bounded targets with an amendment-20 SE.
@@ -88,6 +97,22 @@ def _sha(path: Path) -> str | None:
 
 def _rows(raw: Path, pattern: str) -> list[dict[str, Any]]:
     return [json.loads(p.read_text()) for p in sorted(raw.glob(pattern))]
+
+
+def _bounded_pattern(case: str, arm: str) -> str:
+    solver = "lbfgsb*" if arm == "QSLpw" else "lbfgsb"
+    return f"{case}__{arm}__{solver}__r*.json"
+
+
+def _bounded_rows(raw: Path, case: str, arm: str) -> list[dict[str, Any]]:
+    rows = []
+    for p in sorted(raw.glob(_bounded_pattern(case, arm))):
+        row = json.loads(p.read_text())
+        uid = f"{row['case']}__{row['arm']}__{row['optimiser']}__r{row['restart']}"
+        if (row["case"], row["arm"], row["uid"]) != (case, arm, p.stem) or uid != p.stem:
+            raise ValueError(f"{p}: bounded receipt does not match its case, target and UID")
+        rows.append(row)
+    return rows
 
 
 def _spectra(root: Path, uids: list[str]) -> dict[str, dict[str, Any]]:
@@ -160,10 +185,65 @@ def _pilot(case: str, fits: list[dict[str, Any]], bounded: list[dict[str, Any]])
     )
 
 
+def _relative_weights(row: dict[str, Any]) -> dict[str, Any]:
+    """Report one cached start-forward receipt, not a fitted-pilot comparison."""
+    import math
+
+    qsl = row["payload"].get("qsl") or {}
+    source = row.get("qsl_source") or {}
+    metric = row.get("metric") or {}
+    fields = (
+        "weights_sha256",
+        "training_forward_s",
+        "weight_source",
+        "pilot_optimizer_evaluations",
+    )
+    digest = qsl.get("weights_sha256")
+    seconds = qsl.get("training_forward_s")
+    metric_digest = metric.get("weights_sha256")
+    if metric_digest is None or any(p.get(k) is None for p in (qsl, source) for k in fields):
+        check = "missing weight receipt fields"
+    elif (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(c not in "0123456789abcdef" for c in digest)
+        or metric_digest != digest
+        or any(qsl[k] != source[k] for k in fields)
+        or qsl["weight_source"] != "normalized_start"
+        or qsl["pilot_optimizer_evaluations"] != 0
+        or qsl.get("fit_split") != "fit"
+        or qsl.get("fit_case") != row["case"]
+        or any(
+            p.get(k) is not None
+            for p in (qsl, source)
+            for k in ("pilot_unit", "pilot_payload_sha256")
+        )
+        or not isinstance(seconds, int | float)
+        or not math.isfinite(seconds)
+        or seconds < 0
+    ):
+        check = "inconsistent normalized-start receipt"
+    else:
+        check = "recorded (matching receipt hashes)"
+    return dict(
+        check=check,
+        weight_source=qsl.get("weight_source"),
+        weights_sha256=digest,
+        source_weights_sha256=source.get("weights_sha256"),
+        metric_weights_sha256=metric_digest,
+        training_forward_s=seconds,
+        training_record_reused=source.get("training_record_reused"),
+        pilot_optimizer_evaluations=qsl.get("pilot_optimizer_evaluations"),
+        fit_split=qsl.get("fit_split"),
+        fit_data_sha256=qsl.get("fit_data_sha256"),
+        start_sha256=qsl.get("start_sha256"),
+    )
+
+
 def _case(
     case: str, arm: str, bounded_dir: Path, fits_dir: Path, restarts: tuple[int, ...]
 ) -> dict[str, Any]:
-    bounded = _rows(bounded_dir / "raw", f"{case}__{arm}__lbfgsb*__r*.json")
+    bounded = _bounded_rows(bounded_dir / "raw", case, arm)
     fits = _rows(fits_dir / "raw", f"{case}__*.json")
     res: dict[str, Any] = dict(case=case, n_bounded=len(bounded))
     o0 = [r for r in fits if r["arm"] == "O0"]
@@ -198,7 +278,7 @@ def _case(
         ),  # fmt: skip
         pilot=_pilot(case, fits, bounded)
         if arm == "QSLpw"
-        else dict(uid=None, check=f"n/a (no pilot: {arm})", evaluations=0),
+        else dict(uid=None, check="n/a (no fitted pilot)", evaluations=0),
         groups={},
     )
     by_uid = {r["uid"]: r for r in bounded}
@@ -249,7 +329,8 @@ def _case(
                         r, originals.get(ORIGINAL_UNIT.format(case=case, restart=x["restart"]))
                     )
                     if arm == "QSLpw"
-                    else dict(check=f"n/a (no pilot weights: {arm})"),
+                    else dict(check="n/a (no fitted-pilot comparison)"),
+                    **({"relative_weights": _relative_weights(r)} if arm == "QSLrelpw" else {}),
                 )
             )
         present = {s["restart"] for s in starts}
@@ -415,8 +496,8 @@ def _md(v: dict[str, Any]) -> str:
         "",
         "Per start: strict window objective change and movement test, projected gradient "
         "(natural / scaled) and raw gradient (inf norms), original flags (S1-S5) and amended "
-        "(A1c) failures, QSL phi against the matched original unit, cost (pilot / metric / fit "
-        "evaluations).",
+        "(A1c) failures, fitted-pilot phi comparison (QSLpw only), and pilot optimiser / "
+        "metric / fit evaluations.",
         "",
         "| uid | termination | conv | window df | movement | pg nat / scaled | grad | D_fn best dB | "
         "original flags | A1c | V3 | V4 | phi vs original | cost pilot/metric/fit |",
@@ -435,6 +516,26 @@ def _md(v: dict[str, Any]) -> str:
                     f"{s['phi']['check']} | {f(pe, 'd')} / {f(s['cost']['metric_evaluations'], 'd')} / "
                     f"{f(s['cost']['fit_evaluations'], 'd')} |"
                 )
+    if v["arm"] == "QSLrelpw":
+        lines += [
+            "",
+            "Normalized weights: one training forward at the unfitted O0p start per weight "
+            "record, zero pilot optimiser evaluations. Reused records do not repeat the forward. "
+            "The fingerprint identifies the frozen class weights, not cross-device equality.",
+            "",
+            "| uid | weights sha256 | training forward (s) | reused | receipt |",
+            "|---|---|--:|---|---|",
+        ]
+        for c in v["cases"].values():
+            for g in c.get("groups", {}).values():
+                for s in g["starts"]:
+                    w = s["relative_weights"]
+                    reused = w["training_record_reused"]
+                    lines.append(
+                        f"| {s['uid']} | {w['weights_sha256'] or '-'} | "
+                        f"{w['training_forward_s'] if w['training_forward_s'] is not None else '-'} | "
+                        f"{'unknown' if reused is None else 'yes' if reused else 'no'} | {w['check']} |"
+                    )
     if v["a4"]:
         lines += ["", "A4 (nov22 vs nov18), one endpoint pair for the profile and law gates:", ""]
         for x in v["a4"]:
@@ -469,24 +570,33 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--curvature", default=None, help="amendment-20 curvature units (raw/<uid>.json)"
     )
-    ap.add_argument("--expect", nargs="*", default=list(EXPECT_CASES), help="cases expected")
-    ap.add_argument("--restarts", nargs="*", type=int, default=list(EXPECT_RESTARTS))
+    ap.add_argument("--expect", nargs="*", help="cases expected (default: target's screening grid)")
+    ap.add_argument(
+        "--restarts", nargs="*", type=int, help="expected starts (default: target's screening grid)"
+    )
     args = ap.parse_args(argv)
-    t = TARGETS[args.arm]
-    bounded = Path(args.bounded or t["bounded"])
-    out = Path(args.out or t["out"])
+    prefix, objective = TARGETS[args.arm]
+    bounded = Path(args.bounded) if args.bounded else ROOT / prefix
+    out = Path(args.out) if args.out else ROOT / f"{prefix}-verdict"
+    relative = args.arm == "QSLrelpw"
+    expected = args.expect
+    if expected is None:
+        expected = (*EXPECT_CASES, "nov22") if relative else EXPECT_CASES
+    restarts = args.restarts
+    if restarts is None:
+        restarts = (0,) if relative else EXPECT_RESTARTS
     fits = Path(args.fits)
     curv = Path(args.curvature) if args.curvature else None
-    present = sorted(
-        {p.name.split("__")[0] for p in (bounded / "raw").glob(f"*__{args.arm}__*.json")}
-    )
-    cases = {
-        c: _case(c, args.arm, bounded, fits, tuple(args.restarts))
-        for c in sorted(set(present) | set(args.expect))
+    present = {
+        p.name.split("__")[0] for p in (bounded / "raw").glob(_bounded_pattern("*", args.arm))
     }
-    v = dict(arm=args.arm, objective=t["objective"], bounded=str(bounded), fits=str(fits),
+    cases = {
+        c: _case(c, args.arm, bounded, fits, tuple(restarts))
+        for c in sorted(present | set(expected))
+    }
+    v = dict(arm=args.arm, objective=objective, bounded=str(bounded), fits=str(fits),
              curvature=str(curv) if curv else None,
-             expected=dict(cases=args.expect, restarts=args.restarts),
+             expected=dict(cases=expected, restarts=restarts),
              cases=cases, a4=_a4(cases, bounded, curv))  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(json.dumps(LF._finite(v), indent=1))

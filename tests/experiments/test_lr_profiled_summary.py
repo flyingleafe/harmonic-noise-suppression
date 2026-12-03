@@ -148,3 +148,56 @@ def test_o1pw_selects_only_its_own_units(reducer, tmp_path) -> None:
     v = json.loads((out / "summary.json").read_text())
     assert v["arm"] == "O1pw" and "no pilot" in v["objective"]
     assert v["cases"]["d3hover"]["status"].startswith("missing (no bounded unit")
+
+
+def test_relative_defaults_and_receipt_selection(reducer, tmp_path, monkeypatch) -> None:
+    # Identity-only inventory: no O0 reference, so nothing can be scored.
+    monkeypatch.setattr(reducer, "ROOT", tmp_path)
+    raw = tmp_path / "profiled-relative" / "raw"
+    raw.mkdir(parents=True)
+    for case, arm in (("d3hover", "QSLrelpw"), ("md2", "QSLpw"), ("d3set", "O1pw")):
+        uid = f"{case}__{arm}__lbfgsb__r0"
+        row = dict(case=case, arm=arm, uid=uid, optimiser="lbfgsb", restart=0)
+        (raw / f"{uid}.json").write_text(json.dumps(row))
+
+    assert reducer.main(["--arm", "QSLrelpw"]) == 0
+    out = tmp_path / "profiled-relative-verdict"
+    v = json.loads((out / "summary.json").read_text())
+    assert v["bounded"] == str(raw.parent) and v["arm"] == "QSLrelpw"
+    assert "unfitted O0p start" in v["objective"]
+    assert v["expected"]["restarts"] == [0]  # r1 is conditional, not a missing screen
+    assert set(v["cases"]) == {"d3hover", "md2", "nov18", "nov22"}
+    assert v["cases"]["d3hover"]["n_bounded"] == 1
+    assert v["cases"]["md2"]["n_bounded"] == 0
+    assert all("groups" not in c for c in v["cases"].values())
+
+    wrong = raw / "d3hover__QSLrelpw__lbfgsb__r1.json"
+    wrong.write_text(json.dumps(dict(case="md2", arm="QSLrelpw", uid=wrong.stem,
+                                     optimiser="lbfgsb", restart=1)))  # fmt: skip
+    with pytest.raises(ValueError, match="does not match its case, target and UID"):
+        reducer._bounded_rows(raw, "d3hover", "QSLrelpw")
+
+
+def test_relative_weight_receipts(reducer) -> None:
+    weight_meta = dict(
+        weight_source="normalized_start",
+        weights_sha256="a" * 64,
+        training_forward_s=1.25,
+        pilot_optimizer_evaluations=0,
+    )
+    row = dict(
+        case="d3hover",
+        payload=dict(qsl=dict(weight_meta, fit_split="fit", fit_case="d3hover")),
+        qsl_source=dict(weight_meta, training_record_reused=True),
+        metric=dict(weights_sha256=weight_meta["weights_sha256"]),
+    )
+    w = reducer._relative_weights(row)
+    assert w["check"] == "recorded (matching receipt hashes)"
+    assert w["training_forward_s"] == 1.25 and w["pilot_optimizer_evaluations"] == 0
+    assert w["training_record_reused"] is True
+    assert w["weights_sha256"] == "a" * 64
+
+    row["metric"] = dict(weights_sha256="b" * 64)
+    assert reducer._relative_weights(row)["check"] == "inconsistent normalized-start receipt"
+    row["metric"] = {}
+    assert reducer._relative_weights(row)["check"] == "missing weight receipt fields"
