@@ -669,6 +669,46 @@ Each is dated and states what it changes; nothing above was edited.
     the four-start objective range, maximum held-out `D_fn` to the best
     start, and each stop under the unchanged rule. This does not establish
     original two-optimizer A1, A3 or A4.
+33. **Does a separate non-blade phase width improve the pilot-free fit?
+    (Registered 2026-12-03, before any refit.)** `QSLrelpw` holds every
+    `W_φ` at 4.68 Hz, the A0 even half-normal median. The November
+    discrepancy is concentrated in weak odd orders, for which we have no
+    credible transferable absolute level. There is an independent width
+    observation: in the committed 20-record DREGON A0 analysis
+    (`results/noise_v4/phase_width/{summary.json,findings.md}`, summary blob
+    `ab7531dab766f0c8a8e7ecd78486e860cbf269dc`), the clean even median is
+    4.622 Hz (`n = 387`) and the odd median is 19.910885360030825 Hz
+    (`n = 94`). With the floor shifted by ±1 dB, the odd medians are
+    16.89/22.79 Hz; only 15 clean odd observations have `k ≥ 41`. These
+    observations were selected for measurable pedestals on a different,
+    near-field rig. The width template is a transfer test, not a universal
+    law or a measurement from the flight audio. The hypothesis is that
+    forcing non-blade harmonics to the even width induces compensating
+    phase variance, line power and floor, worsening A2 and A4.
+
+    Compare one candidate, `QSLrelpwParity`, against `QSLrelpw`. Change
+    only the held width of orders not divisible by the supplied blade
+    count to the fixed pooled non-blade median, 19.91 Hz. Blade-pass
+    orders stay at 4.68 Hz. All rigs here have two blades. Import no level
+    profile and make no data-dependent width choice or parity/width sweep.
+    Reuse the incumbent's exact normalized-start measurement and frozen
+    `φ`, with no fitted pilot. Keep the physical r0, priors, constraints,
+    stock profiled L-BFGS-B and 2,000-iteration limit. Re-evaluate the
+    same 12-probe diagonal scaling rule for the new target. Raw objectives
+    across the two fixed templates are not comparable. Amendment 31's
+    negative H1 screen still stands: apply no within-group shape weights.
+
+    Screen one r0 each on D3SET hover, MD2, FLY018 and FLY022. Keep the
+    original stationarity rule, per-start A1c, A2 against best `O0` and the
+    A4 profile rule. Compare spectra against each paired `QSLrelpw` r0 and
+    report changes in `pbar_a`, phase variances and cap hits separately
+    for blade and non-blade orders. Report the November profile RMS on
+    both the candidate's native visible intersection and the fixed common
+    order IDs from the original `QSLrelpw` r0 pair. Promote only if all
+    four cases pass strict stationarity, per-start A1c and both A2 margins,
+    and the November profile RMS is ≤ 2 dB on **both** order sets. A pass
+    permits the perturbed r1 and known-truth tests, not cutover, and does
+    not establish original A1, A3 or law agreement.
 
 **Source qualification (a note, not a prior proposal).** The external DREGON
 static single-rotor recordings measure total low-order power on another,
