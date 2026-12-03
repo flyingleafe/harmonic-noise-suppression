@@ -1060,13 +1060,30 @@ narrowly passed V4. The November visible reference-speed profiles differed
 by 5.51 dB over 25 orders, not within 2 dB. Those FLY022 and A4 readouts
 are provisional pending its other starts; the eight FLY018 results are not.
 
+**Independent November replication, 14:57 UTC.** FLY022 r0 and r1 both
+passed stationarity in 1,326 and 1,670 accepted L-BFGS-B iterations. Their
+held-out spectra differ by 0.000033 dB RMS and their objectives by
+1.64×10⁻⁷ nats. Both pass the amended per-start checks. Six phase variances
+reach their cap (0.027% of in-band aerodynamic source power); neither passes
+original A1. Against FLY022's best `O0`, the selected fit changes V3/V4 by
+**+0.31199/+0.25509 dB**: V3 misses the +0.30 dB margin by 0.01199 dB.
+
+The two bounded November r0 profiles differ by **6.69 dB RMS on 91
+commonly visible orders**, against A4's 2 dB. The visibility set changed
+as the fits settled: the ordinary r0 pair had 25 common orders. Even on
+those same 25, the bounded difference is 5.75 dB. This is not just an
+order-selection effect. The two fitted shaft scales are 5.65 and 6.26 rad/s
+at reference speed; whether that log difference of 0.102 exceeds three
+sandwich standard errors awaits curvature on these exact endpoints.
+Source: `profiled-verdict/summary.json`, `lr-prof-nov22-r01-7d9264`.
+
 ## Conclusion
 
-**Interim decision (3 December, before the full bounded-solver and
-pinned-bootstrap results): no production cutover.** For synthesis on the observed cruise
-support, restart agreement in the spectrum is attainable. It does not
-certify the inferred speed laws, the phase-width/floor split, or numerical
-convergence. The paper's staged fit is not one of the plain-optimiser arms.
+**Interim decision: numerical success, no production cutover.** The same
+conditional data-driven solve passed stationarity on all four recordings.
+Both available starts agree on D3SET hover and FLY022. But FLY022 misses a
+held-out margin, the independently fitted November profiles fail A4, and
+the real width/variance/floor decomposition is not thereby identified.
 
 The candidate in the expanded test is `QSLpw`: count a group's mean power
 according to its measured dispersion, fix the unsupported speed laws, and
