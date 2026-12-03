@@ -47,9 +47,16 @@ stored spectra + ``c*``), the same for best Adam vs best L-BFGS, and a
 DIAGNOSTIC shape-only ``D_fn`` with the across-cell mean difference removed
 (not an acceptance threshold).
 
-Writes ``results/likelihood_revision/gain-profile``: ``raw/<case>__<arm>__<opt>.json``
+Writes ``results/likelihood_revision/gain-profile-v2``: ``raw/<case>__<arm>__<opt>.json``
 (one :mod:`utils.gridrun` unit per (case, arm, optimiser), four endpoints,
-cases built once per unit), ``summary.json``, ``summary.md``.
+cases built once per unit), ``summary.json``, ``summary.md``. (The first run,
+``gain-profile``, rejected every unit without a recorded ``payload.sl.centre``.)
+
+Mean-one convention (:func:`centre_provenance`, recorded per endpoint): a unit is
+read only if its payload records ``sl.centre == "mean"``, or if it predates that
+field and its recorded producer commit is a known mean-only SL producer whose own
+source is re-read here (:data:`LEGACY_MEAN_PRODUCERS`). Median, disagreeing or
+unknown-origin units raise; the reconstruction and source-pair checks still apply.
 """
 
 from __future__ import annotations
@@ -70,7 +77,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from utils.gridrun import Unit, run_grid  # noqa: E402
 
-OUT = Path("results/likelihood_revision/gain-profile")
+OUT = Path("results/likelihood_revision/gain-profile-v2")
 FITS = Path("results/likelihood_revision/fits")
 R2_FITS = "likelihood_revision/fits"
 #: Arms complete in 4 + 4 restarts; ``OPTIONAL`` only when all its units exist on R2.
@@ -312,8 +319,9 @@ def _endpoint(uid: str, cc: Any, ch: Any, fits: Path, vis_o0: list[int]) -> dict
     ):  # fmt: skip
         raise ValueError(f"{raw_p}: unit fields do not match {uid}")
     pay = row["payload"]
-    if pay["arm"] != arm or (pay.get("sl") or {}).get("centre") != "mean":
-        raise ValueError(f"{uid}: not a mean-centred {arm} payload")
+    if pay["arm"] != arm:
+        raise ValueError(f"{uid}: payload arm {pay['arm']!r}, unit arm {arm!r}")
+    centre = centre_provenance(row, arm)
     with np.load(spec_p) as z:
         h_db = np.asarray(z["heldout_db"], dtype=np.float64)
         f_db = np.asarray(z["fit_db"], dtype=np.float64) if "fit_db" in z.files else None
@@ -354,7 +362,7 @@ def _endpoint(uid: str, cc: Any, ch: Any, fits: Path, vis_o0: list[int]) -> dict
         raw_sha256=_sha256(raw_p), spectra_sha256=_sha256(spec_p),
         payload_sha256=payload_sha256(pay), final_objective=float(row["final_objective"]),
         termination=row.get("termination"), converged=row.get("converged"),
-        source_pair=pair, reconstruction=recon, profile=prof,
+        source_pair=pair, reconstruction=recon, profile=prof, centre=centre,
         clamped=dict(heldout_c0=n0), stored=dict(v3=float(ho["v3"]),
         v3_from_errs=v3(ho["third_octave_err_db"]),
         v4=v4(ho["order_obs"], ho["order_exp"], vis_o0)),
@@ -435,6 +443,84 @@ def _group_worker(unit: Unit) -> dict[str, Any]:
 def _git() -> str | None:
     r = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
     return r.stdout.strip() or None
+
+
+# ── the mean-one convention of a stored SL payload ──────────────────────────
+
+#: Producers of SL payloads written BEFORE ``payload.sl.centre`` existed (``a23b6d68``,
+#: "SL2zp: level log gains centred at zero", added the option and the only median arm):
+#: at each, ``level.level_nll`` takes no centre argument and hard-codes the chain mean
+#: ``-v/2`` (``y_g + 0.5 v``, ``+ 0.5 v_c``), and ``objective`` has no centre setting
+#: and no median arm (read from the commits' own source, re-read at run time).
+#: Value: the SL arms of that commit whose units are read here.
+LEGACY_MEAN_PRODUCERS = {
+    "b057d7dea95599d56dc26119e3ac5688424c402c": ("SL2",),
+    "46645525af286a2afe6247e5e90a5d434b221255": ("SL2", "SL2p"),
+}
+_LEVEL = "src/experiments/likelihood_revision/level.py"
+_OBJECTIVE = "src/experiments/likelihood_revision/objective.py"
+
+
+def _git_show(sha: str, path: str) -> str:
+    r = subprocess.run(["git", "show", f"{sha}:{path}"], capture_output=True, text=True)
+    if r.returncode:
+        raise ValueError(f"cannot read {path} at producer {sha}: {r.stderr.strip()}")
+    return r.stdout
+
+
+def producer_is_mean_only(sha: str) -> dict[str, Any]:
+    """Read the producer's own source: its level NLL must hard-code the mean ``-v/2``
+    with no centre option and its arms must include no median arm; else raise."""
+    level, objective = _git_show(sha, _LEVEL), _git_show(sha, _OBJECTIVE)
+    arms = next((ln for ln in objective.splitlines() if ln.startswith("ARMS = ")), "")
+    # the centre OPTION, not the words "centred"/"prior centres" of the old docstrings
+    option = ("centre:", "centre=", "centre ==", '"centre"', '"median"')
+    ok = (
+        "y = y_g[safe] + (0.5 * v)[..., None]" in level
+        and "y = y + (0.5 * vc)[:, None, None]" in level
+        and not any(t in level or t in objective for t in option)
+        and "SL2zp" not in objective
+        and bool(arms)
+    )
+    if not ok:
+        raise ValueError(f"producer {sha}: source does not prove a mean-only SL level")
+    blob = subprocess.run(["git", "rev-parse", f"{sha}:{_LEVEL}"], capture_output=True, text=True)
+    return dict(level_blob=blob.stdout.strip(), arms=arms)
+
+
+def centre_provenance(row: dict[str, Any], arm: str, *, verify: Any = None) -> dict[str, Any]:
+    """Evidence that the unit's level gains are mean-one, or ``ValueError``.
+
+    Accepted: a recorded ``payload.sl.centre == "mean"`` agreeing with the arm, or a
+    legacy unit (no recorded centre) of a known SL arm whose recorded producer commit
+    (unit and payload ``git`` agreeing) is in :data:`LEGACY_MEAN_PRODUCERS` and whose
+    source still proves the convention (``verify``, default
+    :func:`producer_is_mean_only`). Rejected: a median arm or recorded median, any
+    disagreement (arm vs pinned flag, unit vs payload producer, a median-only field
+    on an unlabelled payload) and an unknown producer. Nothing is relabelled."""
+    from experiments.likelihood_revision.objective import ARM_SPEC
+
+    uid, pay = row.get("uid"), row["payload"]
+    sl = pay.get("sl") or {}
+    if arm not in ARM_SPEC or not ARM_SPEC[arm]["sl"] or ARM_SPEC[arm]["centre"] != "mean":
+        raise ValueError(f"{uid}: arm {arm!r} is not a mean-centred SL arm")
+    if bool(pay.get("pinned")) != bool(ARM_SPEC[arm]["pinned"]):
+        raise ValueError(f"{uid}: pinned record {pay.get('pinned')!r} disagrees with {arm}")
+    if "centre" in sl:
+        if sl["centre"] != "mean":
+            raise ValueError(f"{uid}: recorded centre {sl['centre']!r}, arm {arm} is mean")
+        return dict(centre="mean", source="payload.sl.centre")
+    if "mean_power_offsets_db" in sl:
+        raise ValueError(f"{uid}: median-only field on a payload without a recorded centre")
+    sha = row.get("git")
+    if not sha or sha != pay.get("git"):
+        raise ValueError(f"{uid}: unit producer {sha!r} != payload producer {pay.get('git')!r}")
+    if arm not in LEGACY_MEAN_PRODUCERS.get(sha, ()):
+        raise ValueError(
+            f"{uid}: no recorded centre and producer {sha} not a known mean-only {arm}"
+        )
+    evidence = (verify or producer_is_mean_only)(sha)
+    return dict(centre="mean", source="legacy producer source", producer=sha, **evidence)
 
 
 # ── fetch ───────────────────────────────────────────────────────────────────
