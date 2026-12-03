@@ -112,6 +112,12 @@ def _prep_worker(unit: Unit) -> dict[str, Any]:
     case, source, seed = p["case"], p["source"], int(p["seed"])
     path = _cache_path(Path(p["cache"]), case, source, seed)
     t0 = time.time()
+    if source == "real":
+        # fetch the incumbent payload here, once per case, before the twin preps
+        # read it concurrently (data.fetch_input downloads without a lock)
+        from experiments.likelihood_revision.twin import incumbent_payload
+
+        incumbent_payload(case)
     if not path.is_file():
         twin = None if source == "real" else TwinSpec(source, seed)
         wins = load_windows(case, "fit", twin=twin)
@@ -576,13 +582,25 @@ def _write_summary(out: Path, summary: dict[str, Any]) -> None:
 def cmd_run(args: argparse.Namespace) -> int:
     git = _git()
     srcs = list(args.sources)
-    prep = [
-        Unit(uid=f"{c}__{s}", params=dict(case=c, source=s, seed=args.seed, cache=str(args.cache)))
-        for c in args.cases
-        for s in srcs
-    ]
-    pres = run_grid(prep, _prep_worker, str(args.out / "prep"), jobs=args.jobs, mp_context="spawn",
-                    resume=not args.no_resume)  # fmt: skip
+    # phase 1: the real windows of every case (their source downloads and the
+    # incumbent payload land once); phase 2: the twins, which then only read them
+    phases = [["real"], [s for s in srcs if s != "real"]]
+    pres = None
+    for phase in phases:
+        prep = [
+            Unit(
+                uid=f"{c}__{s}",
+                params=dict(case=c, source=s, seed=args.seed, cache=str(args.cache)),
+            )
+            for c in args.cases
+            for s in phase
+        ]
+        if not prep:
+            continue
+        r = run_grid(prep, _prep_worker, str(args.out / "prep"), jobs=args.jobs, mp_context="spawn",
+                     resume=not args.no_resume)  # fmt: skip
+        pres = r if pres is None or r.exit_code else pres
+    assert pres is not None
     ok_prep = {
         (r["case"], r["source"])
         for r in (json.loads(p.read_text()) for p in (args.out / "prep" / "raw").glob("*.json"))
