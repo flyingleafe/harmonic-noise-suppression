@@ -89,7 +89,8 @@ def _block_scores(prof: Any) -> tuple[Any, Any]:
 def _max_abs(a: Any, b: Any) -> float:
     import numpy as np
 
-    return float(np.max(np.abs(np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64))))
+    d = np.abs(np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64))
+    return float(d.max()) if d.size else 0.0  # an empty family (no motor lines) differs by 0
 
 
 def _worker(unit: Unit) -> dict[str, Any]:
