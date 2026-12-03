@@ -1,0 +1,165 @@
+{
+ "utc": "2026-12-03T10:13:00Z",
+ "completed_units": 186,
+ "converged_units": 0,
+ "units_sha256": "6ee0063ea74f1bcc9a61026185f8b7ddd17ed207c02a6badf8afa6afacec7b58",
+ "pinned_arm": "O0p/lbfgs",
+ "supports": {
+  "d3hover": {
+   "starts": 4,
+   "converged": 0,
+   "terminations": [
+    "max_iter",
+    "max_iter",
+    "max_iter",
+    "max_iter"
+   ],
+   "max_d_fn_db": 0.3218862732448102,
+   "a1c": 0,
+   "a1c_fails": {
+    "W_phi": 4
+   },
+   "width_caps_range": [
+    13,
+    18
+   ],
+   "floor_move_r0_db": 1.226201440059441
+  },
+  "md2": {
+   "starts": 4,
+   "converged": 0,
+   "terminations": [
+    "max_iter",
+    "max_iter",
+    "max_iter",
+    "max_iter"
+   ],
+   "max_d_fn_db": 0.12882700230946312,
+   "a1c": 0,
+   "a1c_fails": {
+    "W_phi": 4
+   },
+   "width_caps_range": [
+    22,
+    37
+   ],
+   "floor_move_r0_db": 1.4214598021876554
+  },
+  "nov18": {
+   "starts": 4,
+   "converged": 0,
+   "terminations": [
+    "max_iter",
+    "max_iter",
+    "max_iter",
+    "max_iter"
+   ],
+   "max_d_fn_db": 0.20527572435348307,
+   "a1c": 0,
+   "a1c_fails": {
+    "W_phi": 4
+   },
+   "width_caps_range": [
+    12,
+    15
+   ],
+   "floor_move_r0_db": 8.16599956228977
+  },
+  "nov22": {
+   "starts": 4,
+   "converged": 0,
+   "terminations": [
+    "max_iter",
+    "max_iter",
+    "max_iter",
+    "max_iter"
+   ],
+   "max_d_fn_db": 0.16539431509778146,
+   "a1c": 0,
+   "a1c_fails": {
+    "W_phi": 4
+   },
+   "width_caps_range": [
+    13,
+    21
+   ],
+   "floor_move_r0_db": 20.341440795105513
+  }
+ },
+ "a1c_restart_passes": [
+  [
+   "d3hover",
+   "SL2",
+   "lbfgs",
+   4,
+   4
+  ],
+  [
+   "d3hover",
+   "QSL",
+   "lbfgs",
+   1,
+   1
+  ],
+  [
+   "d3hover",
+   "QSLp",
+   "adam",
+   2,
+   4
+  ],
+  [
+   "md2",
+   "SL2zp",
+   "adam",
+   1,
+   3
+  ],
+  [
+   "nov18",
+   "SL2p",
+   "adam",
+   1,
+   4
+  ],
+  [
+   "nov18",
+   "SL2p",
+   "lbfgs",
+   1,
+   4
+  ],
+  [
+   "nov18",
+   "SL2zp",
+   "adam",
+   1,
+   4
+  ],
+  [
+   "nov18",
+   "SL2zp",
+   "lbfgs",
+   2,
+   4
+  ],
+  [
+   "nov22",
+   "SL2",
+   "lbfgs",
+   3,
+   4
+  ],
+  [
+   "nov22",
+   "SL2p",
+   "lbfgs",
+   4,
+   4
+  ]
+ ],
+ "source": {
+  "progress.json": "5da5a4499ee9b746fc97cb9ab2dc1122a417ae3b6a7ece4aa99539c9e07af420",
+  "summary.json": "7892d9dbf80e8c486c9c2f07dc4c22abf5a39f1c8ab49173c45d97f3348895da"
+ }
+}
