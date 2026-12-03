@@ -173,8 +173,12 @@ def _probe_worker(unit: Unit) -> dict[str, Any]:
     arms = []
     for arm in p["arms"]:
         _reset_peak(device)
-        qsl = _qsl_record(case, device, p["pilots"][case], p["fits"]) if case in p["pilots"] \
-            and ARM_SPEC[arm]["qsl"] else None  # fmt: skip
+        if ARM_SPEC[arm]["start_relative"]:
+            qsl = _start_qsl_record(case, device)
+        elif ARM_SPEC[arm]["qsl"]:
+            qsl = _qsl_record(case, device, p["pilots"][case], p["fits"])
+        else:
+            qsl = None
         fit = Fit(cc, arm, qsl=qsl)
         fit.value_and_grad()  # warm-up
         _sync(device)
@@ -644,7 +648,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     import torch
 
     from experiments.likelihood_revision import optim as OP
-    from experiments.likelihood_revision.objective import Fit
+    from experiments.likelihood_revision.objective import ARM_SPEC, Fit
 
     p = unit.params
     case, arm, opt, restart, device = (
@@ -659,11 +663,16 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     cc = _case(case, "fit", device)
     build_s = time.time() - t0
     _reset_peak(device)
-    qsl = _qsl_record(case, device, p["pilot_unit"], p["fits"]) if p.get("pilot_unit") else None
+    if ARM_SPEC[arm]["start_relative"]:
+        qsl = _start_qsl_record(case, device)
+        source = qsl["weight_source"]
+    elif p.get("pilot_unit"):
+        qsl = _qsl_record(case, device, p["pilot_unit"], p["fits"])
+        source = f"pilot {p['pilot_unit']}"
+    else:
+        qsl, source = None, None
     if qsl is not None:
-        print(
-            f"{unit.uid}: QSL phi {_vec(qsl['phi'], '.3g')} (pilot {p['pilot_unit']})", flush=True
-        )
+        print(f"{unit.uid}: QSL phi {_vec(qsl['phi'], '.3g')} ({source})", flush=True)
     fit = Fit(cc, arm, init=OP.restart_init(cc, arm, restart), qsl=qsl)
     start = fit.value()
     deadline = float(p["deadline_s"]) if p["deadline_s"] else OP.DEADLINE_S[case]
@@ -704,10 +713,13 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
 def _qsl_pilots(
     cases: list[str], arms: list[str], fits: Path, given: list[str] | None
 ) -> dict[str, str]:
-    """``{case: pilot unit}`` when ``arms`` hold a QSL arm: ``--pilot-unit
+    """``{case: pilot unit}`` when ``arms`` hold a legacy QSL arm: ``--pilot-unit
     case=unit`` or the lowest-final-objective :data:`QSL_PILOT_GLOB` unit under
     ``fits/raw``; exits naming the fix when a case has none."""
     from experiments.likelihood_revision.objective import ARM_SPEC
+
+    if given and any(ARM_SPEC[a]["start_relative"] for a in arms):
+        raise SystemExit("QSLrelpw uses normalized_start weights; --pilot-unit is not permitted")
 
     over: dict[str, str] = {}
     for item in given or []:
@@ -715,7 +727,7 @@ def _qsl_pilots(
         if not sep or not unit.startswith(f"{case}__"):
             raise SystemExit(f"--pilot-unit {item!r}: expected <case>=<case>__<arm>__<opt>__r<k>")
         over[case] = unit
-    if not any(ARM_SPEC[a]["qsl"] for a in arms):
+    if not any(ARM_SPEC[a]["qsl"] and not ARM_SPEC[a]["start_relative"] for a in arms):
         return {}
     out: dict[str, str] = {}
     for case in cases:
@@ -753,6 +765,14 @@ def _qsl_record(case: str, device: str, unit: str, fits: str) -> dict[str, Any]:
                 **rec)  # fmt: skip
 
 
+@lru_cache(maxsize=4)
+def _start_qsl_record(case: str, device: str) -> dict[str, Any]:
+    """Share one training-only weight record among this case's units in a worker."""
+    from experiments.likelihood_revision.objective import start_relative_qsl
+
+    return start_relative_qsl(_case(case, "fit", device))
+
+
 def cmd_fit(args: argparse.Namespace) -> int:
     from experiments.likelihood_revision.objective import ARM_SPEC
 
@@ -776,7 +796,11 @@ def cmd_fit(args: argparse.Namespace) -> int:
                 if (dl := deadline_min.get(o, deadline_min.get("*")))
                 else None,
                 out=str(out),
-                **(dict(pilot_unit=pilots[c], fits=str(out)) if ARM_SPEC[a]["qsl"] else {}),
+                **(
+                    dict(pilot_unit=pilots[c], fits=str(out))
+                    if ARM_SPEC[a]["qsl"] and not ARM_SPEC[a]["start_relative"]
+                    else {}
+                ),
             ),
         )  # fmt: skip
         for c in args.case
@@ -1824,6 +1848,8 @@ def cmd_summarize(args: argparse.Namespace) -> int:
             qsl=_qsl_summary(cr),
             held_width=_held_width_summary(cr),
         )
+        if relative_qsl := _qsl_summary(cr, relative=True):
+            out[case]["qsl_relative"] = relative_qsl
     cross_flight = _cross_flight(out)
     summary = dict(cases=out, cross_flight=cross_flight, law_priors=_law_priors())
     (dest / "summary.json").write_text(json.dumps(_finite(summary), indent=1))
@@ -1941,14 +1967,20 @@ def _acceptance(by_opt: dict[str, Any], d_opt: float | None) -> dict[str, str]:
     return out
 
 
-def _qsl_summary(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The QSL dispersion record of a case (first QSL unit by uid) and the pilot
-    units every QSL unit of the case used."""
-    q = sorted((r for r in rows if r["payload"].get("qsl")), key=lambda r: r["uid"])
+def _qsl_summary(rows: list[dict[str, Any]], *, relative: bool = False) -> dict[str, Any] | None:
+    """Report legacy and normalized-start weights separately; never conflate them."""
+    q = [
+        rec for r in sorted(rows, key=lambda r: r["uid"])
+        if (rec := r["payload"].get("qsl"))
+        and (rec.get("weight_source") == "normalized_start") == relative
+    ]  # fmt: skip
     if not q:
         return None
-    rec = dict(q[0]["payload"]["qsl"])
-    rec["pilots"] = sorted({r["payload"]["qsl"]["pilot_unit"] for r in q})
+    rec = dict(q[0])
+    if relative:
+        rec["weight_records"] = sorted({x["weights_sha256"] for x in q})
+    else:
+        rec["pilots"] = sorted({x["pilot_unit"] for x in q})
     return rec
 
 
@@ -1981,8 +2013,8 @@ def _held_width_lines(c: dict[str, Any]) -> list[str]:
     ]
 
 
-def _qsl_lines(c: dict[str, Any]) -> list[str]:
-    q = c.get("qsl")
+def _qsl_lines(c: dict[str, Any], *, relative: bool = False) -> list[str]:
+    q = c.get("qsl_relative" if relative else "qsl")
     if not q:
         return []
     src = q.get("phi_source") or {}
@@ -1991,8 +2023,14 @@ def _qsl_lines(c: dict[str, Any]) -> list[str]:
         mark = "†" if (src.get(key) or [None] * (i + 1))[i] == "kind" else ""
         return _f(q[f"phi_{key}"][i]) + mark
 
+    source = (
+        f"QSLrelpw normalized_start (weight SHA-256: {', '.join(q['weight_records'])}; "
+        if relative
+        else f"QSL dispersion (pilot {', '.join(q['pilots'])}; "
+    )
+
     lines = [
-        f"QSL dispersion (pilot {', '.join(q['pilots'])}; phi = max(1, phi_blk, phi_win), "
+        f"{source}phi = max(1, phi_blk, phi_win), "
         "eta = 1/phi; dof of the block / window estimates; † the kind's pooled value, "
         "class under 8 dof):",
         "",
@@ -2573,6 +2611,7 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
         units = [(arm, opt, g) for arm, by_opt in c["arms"].items() for opt, g in by_opt.items()]
         lines += [f"## {case}", "", *_design_lines(c["design"]), *_compact_lines(c), ""]
         lines += _qsl_lines(c)
+        lines += _qsl_lines(c, relative=True)
         lines += _held_width_lines(c)
         lines += [*_prior_lines(c), "", *_floor_lines(c), ""]
         lines += [
@@ -2814,8 +2853,8 @@ def main(argv: list[str] | None = None) -> int:
             nargs="+",
             default=None,
             metavar="CASE=UNIT",
-            help="QSL arms: the pilot fit unit of a case (default: its lowest-objective "
-            "<case>__O0p__lbfgs__r* unit)",
+            help="Legacy QSL arms: the pilot fit unit of a case (default: its lowest-objective "
+            "<case>__O0p__lbfgs__r* unit). Not permitted with QSLrelpw.",
         )
 
     pp = sub.add_parser("probe", help="seconds per evaluation and peak memory per case and arm")

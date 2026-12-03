@@ -61,6 +61,11 @@ returns the held values exactly; the shaft size, both line families, the
 floor and every phase VARIANCE ``sigma2_phi,k`` stay free. The payload records
 the held widths and their provenance under ``held_width``.
 
+``QSLrelpw`` keeps the same score and physical model as ``QSLpw`` but freezes
+the level weights from :func:`start_relative_qsl`: normalized dispersion
+at the **unfitted** O0p natural start on the training frames. Replays on
+held-out frames must use that saved record, not measure dispersion again.
+
 ``O1pw`` (amendment 22): ``O1``'s counted Whittle score (``kappa`` weights,
 ``M_eff = 1``) with ``QSLpw``'s pinned laws and held widths, i.e. ``QSLpw``
 with every level weight ``eta = 1`` structurally: no pilot, no dispersion
@@ -80,7 +85,9 @@ chunk's; :meth:`Fit.block_grads` gives each block's data-term gradient.
 
 from __future__ import annotations
 
+import hashlib
 import math
+from copy import deepcopy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -119,15 +126,16 @@ __all__ = [
     "pilot_arm",
     "pinned_coords",
     "qsl_group_term",
+    "start_relative_qsl",
 ]
 
 ARMS = (
     "O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u", "O0p", "SL2p", "SL2up",
-    "SL2zp", "QSL", "QSLp", "QSLpw", "O1pw",
+    "SL2zp", "QSL", "QSLp", "QSLpw", "QSLrelpw", "O1pw",
 )  # fmt: skip
 _BASE = dict(
     weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False,
-    pinned=False, centre="mean", qsl=False, held_width=False,
+    pinned=False, centre="mean", qsl=False, held_width=False, start_relative=False,
 )  # fmt: skip
 ARM_SPEC: dict[str, dict[str, Any]] = {
     "O0": dict(_BASE, weight="a"),
@@ -147,6 +155,7 @@ ARM_SPEC: dict[str, dict[str, Any]] = {
     "QSL": dict(_BASE, qsl=True),
     "QSLp": dict(_BASE, qsl=True, pinned=True),
     "QSLpw": dict(_BASE, qsl=True, pinned=True, held_width=True),
+    "QSLrelpw": dict(_BASE, qsl=True, pinned=True, held_width=True, start_relative=True),
     "O1pw": dict(_BASE, pinned=True, held_width=True),
 }
 #: The pinned arms' speed laws: the prior centres (natural values).
@@ -504,14 +513,23 @@ class Fit:
         """Frame-level groups and their ``eta_g = 1 / phi_class(g)``."""
         if qsl is None or "phi" not in qsl:
             raise ValueError(
-                f"arm {self.arm} needs qsl=dict(phi=...) per class: measure_qsl at a pilot fit"
+                f"arm {self.arm} needs qsl=dict(phi=...) per class: "
+                + (
+                    "start_relative_qsl on the fit split"
+                    if self.spec["start_relative"]
+                    else "measure_qsl at a pilot fit"
+                )  # fmt: skip
             )
         phi = np.asarray(qsl["phi"], dtype=np.float64)
         if phi.shape != (self.groups.n_classes,) or not np.all(np.isfinite(phi) & (phi >= 1.0)):
             raise ValueError(f"qsl phi must be {self.groups.n_classes} finite values >= 1: {phi}")
+        eta = 1.0 / phi
+        if self.spec["start_relative"]:
+            _check_relative_qsl(self.case, qsl, phi, eta)
+            qsl = deepcopy(qsl)
         *_, fg_cls = self._init_frame_groups(w, m)
-        self.qsl = dict(qsl, phi=phi.tolist(), eta=(1.0 / phi).tolist())
-        self.eta_fg = torch.as_tensor(1.0 / phi[fg_cls], dtype=torch.float64, device=self.device)
+        self.qsl = dict(qsl, phi=phi.tolist(), eta=eta.tolist())
+        self.eta_fg = torch.as_tensor(eta[fg_cls], dtype=torch.float64, device=self.device)
 
     # ── parameters ──
     def _model_leaves(self) -> list[tuple[str, Tensor]]:
@@ -1121,7 +1139,11 @@ class Fit:
         if sl is not None and self.spec["centre"] == "median":
             sl["mean_power_offsets_db"] = self.mean_power_offsets_db()
         pay["sl"] = sl
-        pay["qsl"] = None if self.qsl is None else dict(self.qsl)
+        pay["qsl"] = (
+            deepcopy(self.qsl)
+            if self.spec["start_relative"]
+            else (None if self.qsl is None else dict(self.qsl))
+        )
         pay["held_width"] = (
             dict(
                 width_phase_hz=held_width(int(self.case.data.k_max)).tolist(),
@@ -1146,9 +1168,15 @@ class Fit:
         qsl: dict[str, Any] | None = None,
     ) -> Fit:
         """``arm`` at ``payload``'s parameters; a QSL arm takes ``qsl`` or else the
-        payload's own ``qsl`` record."""
-        if qsl is None and ARM_SPEC[arm]["qsl"]:
-            qsl = payload.get("qsl")
+        payload's own ``qsl`` record. A QSLrelpw payload retains its frozen record."""
+        if ARM_SPEC[arm]["qsl"]:
+            saved = payload.get("qsl")
+            if ARM_SPEC[arm]["start_relative"] and payload.get("arm") == arm:
+                if qsl is not None and qsl != saved:
+                    raise ValueError("cannot replace a QSLrelpw payload's frozen weights")
+                qsl = saved
+            elif qsl is None:
+                qsl = saved
         init = coords_from_natural(natural_from_payload(payload), arm)
         return cls(case, arm, init=init, qsl=qsl)
 
@@ -1172,3 +1200,105 @@ def measure_qsl(pilot: Fit) -> dict[str, Any]:
     t = pilot.frame_totals(kappa=True)
     return GR.quasi_dispersion(t["S"], t["K"], t["kind"], t["index"], t["cls"], t["window"],
                                t["block"])  # fmt: skip
+
+
+def _weights_sha256(phi: list[float], eta: list[float]) -> str:
+    from .twin import payload_sha256
+
+    return payload_sha256(dict(classes=list(GR.CLASS_NAMES), phi=phi, eta=eta))
+
+
+def _check_relative_qsl(
+    case: CruiseCase, qsl: dict[str, Any], phi: np.ndarray, eta: np.ndarray
+) -> None:
+    if (
+        qsl.get("weight_source") != "normalized_start"
+        or qsl.get("estimator") != "normalized"
+        or qsl.get("pilot_optimizer_evaluations") != 0
+        or qsl.get("fit_case") != case.case
+        or qsl.get("fit_split") != "fit"
+        or {"pilot_unit", "pilot_payload_sha256"} & qsl.keys()
+    ):
+        raise ValueError("QSLrelpw requires normalized_start weights from this case's fit split")
+    if (
+        qsl.get("classes") != list(GR.CLASS_NAMES)
+        or qsl.get("eta") != eta.tolist()
+        or qsl.get("weights_sha256") != _weights_sha256(phi.tolist(), eta.tolist())
+    ):
+        raise ValueError("QSLrelpw frozen class weights do not match their fingerprint")
+
+
+def _relative_data_sha256(case: CruiseCase) -> str:
+    """Exact staged periodograms and support: shapes, dtypes and numeric bytes.
+
+    The digest identifies the numerical input, not a deployment or provider.
+    Stream over mics/rotors to bound host memory when the case lives on CUDA.
+    """
+    from experiments.noise_model.spectrum import FlightGrid
+
+    from .twin import payload_sha256
+
+    b = case.batch
+    grid = b.grid
+    assert isinstance(grid, FlightGrid)
+    h = hashlib.sha256(payload_sha256(dict(
+        case=case.case, members=b.members, split=case.split, sr=int(grid.sr),
+        n_fft=int(grid.n_fft), hop=int(grid.hop), sr_work=int(grid.sr_work),
+    )).encode())  # fmt: skip
+
+    def add(values: np.ndarray | Tensor) -> None:
+        a = values.detach().cpu().numpy() if isinstance(values, Tensor) else values
+        a = np.ascontiguousarray(a, dtype=a.dtype.newbyteorder("<"))
+        h.update(f"{a.dtype.str}:{a.shape}:".encode())
+        h.update(memoryview(a).cast("B"))
+
+    for v in (b.band, b.weights, np.asarray(b.grid.freqs_hz), case.frame_window, case.frame_rps):
+        add(v)
+    assert b.rate_work is not None
+    for values in (b.power, b.rate_work):
+        h.update(f"{tuple(values.shape)}:".encode())
+        for piece in values:
+            add(piece)
+    return h.hexdigest()
+
+
+def start_relative_qsl(case: CruiseCase) -> dict[str, Any]:
+    """Freeze QSLrelpw weights from one training forward at the O0p natural start.
+
+    No optimizer, no fitted pilot, and no access to held-out frames. The record
+    contains the normalized estimator and the legacy diagnostic on the same
+    frame totals. ``start_sha256`` authenticates the initial O0p coordinates
+    (including pinned laws and the held physical template at that start);
+    ``weights_sha256`` authenticates the ordered final class weights.
+    """
+    from .twin import payload_sha256
+
+    if case.split != "fit":
+        raise ValueError("start_relative_qsl needs the fit split, never held-out observations")
+    pilot = Fit(case, "O0p")
+    t = pilot.frame_totals(kappa=True)
+    cols = tuple(t[k] for k in ("S", "K", "kind", "index", "cls", "window", "block"))
+    relative = GR.quasi_dispersion(*cols, estimator="normalized")
+    start = dict(
+        arm="O0p",
+        coords={k: v.detach().cpu().tolist() for k, v in pilot.model.params.items()},
+        pinned_laws=PINNED_LAWS,
+        geometry_db=np.asarray(case.data.geometry_db).tolist(),
+        motor_orders=np.asarray(case.data.motor_orders).tolist(),
+        amplitude_pedestal={
+            k: np.asarray(case.data.pedestal[k]).tolist() for k in ("sigma2_amp", "gamma_amp_hz")
+        },
+        floor_mean_db=float(case.measured.floor_mean_db),
+        floor_shape_sd_db=float(case.measured.floor_shape_sd_db),
+    )
+    return dict(
+        relative,
+        legacy=GR.quasi_dispersion(*cols),
+        weight_source="normalized_start",
+        pilot_optimizer_evaluations=0,
+        fit_case=case.case,
+        fit_split=case.split,
+        fit_data_sha256=_relative_data_sha256(case),
+        start_sha256=payload_sha256(start),
+        weights_sha256=_weights_sha256(relative["phi"], relative["eta"]),
+    )

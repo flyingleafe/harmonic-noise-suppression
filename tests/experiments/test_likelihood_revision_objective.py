@@ -121,14 +121,20 @@ def tiny_case():
         mp.undo()
 
 
+@pytest.fixture(scope="module")
+def relative_qsl(tiny_case):
+    return OB.start_relative_qsl(tiny_case)
+
+
 #: A QSL dispersion record with every class's phi distinct.
 _QSL = dict(phi=np.linspace(1.0, 25.0, 13).tolist())
 
 
 @pytest.mark.parametrize("arm", OB.ARMS)
-def test_gradient_matches_finite_differences(tiny_case, arm: str) -> None:
-    """Every arm, QSL/QSLp with distinct phi per class (test (b) of the QSL arms)."""
-    fit = OB.Fit(tiny_case, arm, qsl=_QSL if OB.ARM_SPEC[arm]["qsl"] else None)
+def test_gradient_matches_finite_differences(tiny_case, relative_qsl, arm: str) -> None:
+    """Every arm, with frozen dispersions for the QSL arms."""
+    qsl = relative_qsl if arm == "QSLrelpw" else (_QSL if OB.ARM_SPEC[arm]["qsl"] else None)
+    fit = OB.Fit(tiny_case, arm, qsl=qsl)
     names = [n for n, _ in fit.names()]
     assert ("log_nu" in names) == OB.ARM_SPEC[arm]["cw"]
     assert ("log_sigma_c" in names) == (arm == "CW2")
@@ -419,6 +425,91 @@ def test_qslpw_held_width_invariant(tiny_case) -> None:
         assert base is not None and init is not None
         np.testing.assert_array_equal(init["u_s2P"], base["u_s2P"])
         assert not np.allclose(base["u_W"], init["u_W"])
+
+
+def test_relative_qsl_is_train_only_and_takes_no_step(tiny_case, relative_qsl, monkeypatch) -> None:
+    from dataclasses import replace
+
+    from experiments.likelihood_revision import optim as OP
+
+    ref = OB.Fit(tiny_case, "O0p").get_flat()
+    totals = OB.Fit.frame_totals
+    observed = []
+
+    def forbid(*args, **kwargs):
+        raise AssertionError("the weight estimator must not take optimizer steps")
+
+    def observe(fit, *, kappa=False):
+        assert fit.case is tiny_case and fit.arm == "O0p" and kappa
+        torch.testing.assert_close(fit.get_flat(), ref, rtol=0, atol=0)
+        t = totals(fit, kappa=kappa)
+        observed.append(t)
+        return t
+
+    monkeypatch.setattr(OP, "run", forbid)
+    monkeypatch.setattr(OB.Fit, "set_flat", forbid)
+    monkeypatch.setattr(OB.Fit, "value_and_grad", forbid)
+    monkeypatch.setattr(OB.Fit, "value", forbid)
+    monkeypatch.setattr(OB.Fit, "frame_totals", observe)
+    with pytest.raises(ValueError, match="fit split"):
+        OB.start_relative_qsl(replace(tiny_case, split="heldout"))
+    rec = OB.start_relative_qsl(tiny_case)
+    assert len(observed) == 1
+    assert rec == relative_qsl
+    t = observed[0]
+    cols = tuple(t[k] for k in ("S", "K", "kind", "index", "cls", "window", "block"))
+    norm = OB.GR.quasi_dispersion(*cols, estimator="normalized")
+    assert all(rec[k] == v for k, v in norm.items())
+    assert rec["legacy"] == OB.GR.quasi_dispersion(*cols)
+    assert rec["pilot_optimizer_evaluations"] == 0
+    assert not {"pilot_unit", "pilot_payload_sha256"} & rec.keys()
+
+
+def test_relative_qsl_preserves_frozen_target(tiny_case, relative_qsl, monkeypatch) -> None:
+    from dataclasses import replace
+
+    from experiments.likelihood_revision import optim as OP
+
+    ref = OB.Fit(tiny_case, "QSLpw", qsl=dict(phi=relative_qsl["phi"]))
+    fit = OB.Fit(tiny_case, "QSLrelpw", qsl=relative_qsl)
+    assert fit.names() == ref.names()
+    assert fit.pinned == ref.pinned
+    torch.testing.assert_close(fit.get_flat(), ref.get_flat(), rtol=0, atol=0)
+    assert _laws(fit) == _laws(ref)
+    torch.testing.assert_close(fit.model.width_phase(), ref.model.width_phase(), rtol=0, atol=0)
+    a = OP.restart_init(tiny_case, "QSLpw", 1)
+    b = OP.restart_init(tiny_case, "QSLrelpw", 1)
+    assert a is not None and b is not None and a.keys() == b.keys()
+    for k in a:
+        np.testing.assert_array_equal(a[k], b[k])
+    x = _perturbed(fit)
+    ref.set_flat(x)
+    fit.set_flat(x)
+    f, g = fit.value_and_grad()
+    f_ref, g_ref = ref.value_and_grad()
+    assert f == f_ref
+    torch.testing.assert_close(g, g_ref, rtol=0, atol=0)
+    pay = fit.payload()
+    assert pay["qsl"] == relative_qsl
+    assert pay["qsl"] is not fit.qsl and pay["qsl"]["legacy"] is not relative_qsl["legacy"]
+
+    def forbid(*args, **kwargs):
+        raise AssertionError("replaying fitted weights must not measure frame totals")
+
+    monkeypatch.setattr(OB.Fit, "frame_totals", forbid)
+    heldout = D.build_case("nov18", "heldout", device="cpu")
+    replay = OB.Fit.from_payload(heldout, "QSLrelpw", pay)
+    assert replay.qsl == relative_qsl and replay.mean_power_factor() is None
+    assert math.isfinite(replay.data_value())
+    with pytest.raises(ValueError, match="normalized_start"):
+        OB.Fit.from_payload(heldout, "QSLrelpw", ref.payload())
+    with pytest.raises(ValueError, match="normalized_start"):
+        OB.Fit(replace(tiny_case, case="nov22"), "QSLrelpw", qsl=relative_qsl)
+    bad = dict(relative_qsl, phi=[p * 2 for p in relative_qsl["phi"]])
+    with pytest.raises(ValueError, match="fingerprint"):
+        OB.Fit(tiny_case, "QSLrelpw", qsl=bad)
+    with pytest.raises(ValueError, match="frozen weights"):
+        OB.Fit.from_payload(heldout, "QSLrelpw", pay, qsl=bad)
 
 
 @pytest.mark.parametrize("eta", [1.0, 0.1, 0.01])
