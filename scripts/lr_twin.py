@@ -1143,11 +1143,39 @@ def summarize(out: Path) -> dict[str, Any]:
             unc = bool(f0[0]["payload"].get("uncapped"))
             for nat in [p["natural"] for p, _ in src] + [f0[0]["natural_truth"]]:
                 capped |= C.capped_coords(nat, names, uncapped=unc)
+        # z: every seed's floor shape in seed 0's coordinates (each seed measures its own
+        # mu_i, sigma_i; the control grid and its basis L are the same on every seed)
+        floors = [r["payload"]["params"]["floor"] for r in f0]
+        if any(f["ctrl_hz"] != floors[0]["ctrl_hz"] for f in floors):
+            raise ValueError(f"{case} {arm}: the floor control grid differs between seeds")
+        zsl = C.group_slices(names).get("z")
+        sd_b = np.array([float(f["shape_sd_db"]) for f in floors])
+        est_a3 = est
+        if zsl is not None:
+            zt = np.array([r["flat_truth"] for r in f0])[:, zsl]
+            est_a3 = C.transport_floor_z(est, zt, sd_b, names)
+        cell["floor_shape_sd_db"] = sd_b.tolist()
         vr = {}
+        vr_raw_z = None
         if len(seeds) >= 3:
-            vr = C.variance_ratio(est, np.tile(se2_0, (len(seeds), 1)), names, pv,
+            vr = C.variance_ratio(est_a3, np.tile(se2_0, (len(seeds), 1)), names, pv,
                                   exclude=capped)  # fmt: skip
             vr_by_arm[arm][case] = vr
+            if zsl is not None:  # diagnostic: the raw seed-coordinate z, not an A3 input
+                nz = zsl.stop - zsl.start
+                vr_raw_z = C.variance_ratio(est[:, zsl], np.tile(se2_0[zsl], (len(seeds), 1)),
+                                            [("z", nz)], pv[zsl], exclude=capped[zsl])["z"]  # fmt: skip
+        # diagnostic beside A3: empirical variance against diag(H+ H_data H+) at seed 0
+        arr_path = out / "hess" / "arrays" / f"{uid(case, arm, 0, 0)}.npz"
+        if len(seeds) >= 3 and arr_path.exists():
+            arr = np.load(arr_path)
+            ref = C.local_reference(arr["Hinv"], arr["H_prior"])
+            cell["local_reference"] = dict(
+                cap_mask="evaluated" if case in truths else "not evaluated (twin A)",
+                groups=C.local_reference_ratio(est_a3, se2_0, ref, names, ident & ~capped),
+            )
+        else:
+            cell["local_reference"] = dict(missing=f"no {arr_path.name} or < 3 seeds")
         # sandwich at every polished seed (seed 0/1 fall back to the hess record)
         sws = []
         for r, (p, ok) in zip(f0, src, strict=True):
@@ -1187,6 +1215,8 @@ def summarize(out: Path) -> dict[str, Any]:
             )
             if g in vr:
                 row.update(variance_ratio=vr[g]["ratio"], vr_lo=vr[g]["lo"], vr_hi=vr[g]["hi"])
+            if g == "z" and vr_raw_z is not None:
+                row["variance_ratio_raw_z"] = vr_raw_z["ratio"]
             live = [s for s in sws if s is not None]
             row["sandwich_median_ratio"] = _median([s["groups"][g]["median_ratio"] for s in live])
             row["sandwich_median_ratio_identified"] = _median(
@@ -1331,7 +1361,13 @@ def summarize(out: Path) -> dict[str, Any]:
             "where polish failed (caveats)",
             identified="se^2/prior_var < 0.5, se^2 = diag(H^-1) of seed 0",
             variance_ratio="median over identified coords of var_seeds(theta)/se^2_seed0, "
-            "90% seed bootstrap",
+            "90% seed bootstrap; z columns in seed 0's floor coordinates "
+            "(z*_0 + (zhat_i - z*_i) sigma_i/sigma_0, calibration.transport_floor_z), the raw "
+            "seed-coordinate z ratio kept as variance_ratio_raw_z (diagnostic)",
+            local_reference="diagnostic, not a gate: median over identified non-cap coords with "
+            "diag(H+) > 0 and r > 1e-10 diag(H+) of var_seeds(theta)/r and of r/diag(H+), "
+            "r = diag(H+ H_data H+) at seed 0 (calibration.local_reference); H_data may be "
+            "indefinite, so r is no interval",
             sandwich="H^-1 J H^-1 at each polished seed against seed 0's H",
             band=list(C.BAND),
             common_v_low=COMMON_V_LOW,
@@ -1392,7 +1428,9 @@ def summary_md(s: dict[str, Any]) -> str:
     L.append(
         "Estimates: lbfgs endpoints polished by chord Newton (seed-0 Hessian); se² = diag(H⁻¹) "
         "of seed 0; sandwich at the polished points. Cell = `identified/coords · variance ratio "
-        "[90%] · sandwich median (identified) / trace · recovery median (natural units)`."
+        "[90%] · sandwich median (identified) / trace · recovery median (natural units)`. The "
+        "floor shape `z` is compared in seed 0's floor coordinates (every seed measures its own "
+        "floor mean and scale); its raw seed-coordinate ratio is shown in brackets after `raw z`."
     )
     truths = s.get("truths") or {}
     if truths:
@@ -1445,8 +1483,32 @@ def summary_md(s: dict[str, Any]) -> str:
                     f"[{_f(r.get('vr_lo'))}–{_f(r.get('vr_hi'))}] · "
                     f"{_f(r['sandwich_median_ratio_identified'])}/{_f(r['sandwich_trace_ratio'])}"
                     f" · {_f(r.get('recovery_truth_median'))}"
+                    + (
+                        f" (raw z {_f(r['variance_ratio_raw_z'])})"
+                        if "variance_ratio_raw_z" in r
+                        else ""
+                    )
                 )
             L.append(f"| {g} | {unit} | " + " | ".join(cells) + " |")
+    L += ["", "## Local reference (diagnostic, not the A3 gate)", "",
+          "Empirical variance over seeds of the polished estimates against "
+          "r = diag(H⁺ H_data H⁺) = diag(H⁺) − diag(H⁺ H_prior H⁺) at seed 0 (the local sampling "
+          "variance of the penalised estimator at a fixed truth), beside r / diag(H⁺) (how much "
+          "of the claimed variance the prior contributes). Retained = identified, not at a cap, "
+          "diag(H⁺) > 0 and r > 1e-10 diag(H⁺); H_data may be indefinite, so r is no interval.",
+          "", "| case · arm | caps | group | retained/eligible | var/r | r/claimed | dropped (r ≤ 0 or tiny; indices in summary.json) |",
+          "|---|---|---|--:|--:|--:|---|"]  # fmt: skip
+    for case, arms in s["cells"].items():
+        for arm, c in arms.items():
+            lr = c.get("local_reference")
+            if not lr or "groups" not in lr:
+                continue
+            caps = "evaluated" if lr["cap_mask"] == "evaluated" else "not evaluated"
+            for g, r in lr["groups"].items():
+                if r["n_eligible"]:
+                    L.append(f"| {case} · {arm} | {caps} | {g} | {r['n_retained']}/{r['n_eligible']} | "
+                             f"{_f(r['empirical_over_reference'])} | {_f(r['reference_over_claimed'])} | "
+                             f"{len(r['dropped'])} |")  # fmt: skip
     L += ["", "## Hessian spectra (seed 0) and softest directions", "",
           "Group shares: mean squared loading over the 10 softest positive directions. "
           "se s1/s0: median over identified coordinates of seed 1's se over seed 0's.", "",

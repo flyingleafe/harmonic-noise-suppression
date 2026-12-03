@@ -312,3 +312,48 @@ def test_p1e_amplitude_against_planted() -> None:
     assert out["pass"] and out["sigma2_amp"]["within"] == [True, True]
     worse = dict(amp, gamma_amp_hz=np.array([11.0, 5.0]))
     assert not C.p1e_amplitude(worse, two, classes=[0, 1])["pass"]
+
+
+def test_transport_floor_z_keeps_one_physical_floor() -> None:
+    """Seeds measure their own floor mean and scale: the same physical floor
+    error has a different raw z on every seed, but one transported z."""
+    rng = np.random.default_rng(0)
+    nz = 5
+    L = np.tril(rng.standard_normal((nz, nz))) + 3.0 * np.eye(nz)
+    truth = rng.normal(-50.0, 3.0, nz)  # physical floor controls (dB)
+    err = rng.normal(0.0, 0.5, nz)  # the same physical estimation error on every seed
+    mu = np.array([-50.0, -49.6, -50.3, -49.9])
+    sd = np.array([2.0, 2.4, 1.7, 2.2])
+    z_of = lambda ctrl, i: np.linalg.solve(sd[i] * L, ctrl - mu[i])  # noqa: E731
+    zt = np.array([z_of(truth, i) for i in range(4)])
+    zh = np.array([z_of(truth + err, i) for i in range(4)])
+    names = [("p_a", 2), ("z", nz)]
+    est = np.hstack([rng.standard_normal((4, 2)), zh])
+    out = C.transport_floor_z(est, zt, sd, names)
+    np.testing.assert_allclose(out[:, :2], est[:, :2])
+    np.testing.assert_allclose(out[:, 2:], np.tile(zt[0] + np.linalg.solve(sd[0] * L, err), (4, 1)))
+    assert np.ptp(zh, axis=0).max() > 0.05  # the raw coordinates move
+    assert np.ptp(out[:, 2:], axis=0).max() < 1e-9
+    np.testing.assert_array_equal(C.transport_floor_z(est, zt, sd, [("p_a", 7)]), est)
+
+
+def test_local_reference_is_the_penalised_sampling_variance() -> None:
+    """1-d Gaussian score + Gaussian prior at a fixed truth: the MAP's sampling
+    variance is H_data/H^2 = diag(H+ H_data H+), not the posterior 1/H."""
+    n, sigma, tau, m, theta = 50, 1.0, 0.2, 0.0, 0.5
+    h_data, h_prior = n / sigma**2, 1.0 / tau**2
+    h = h_data + h_prior
+    ref = C.local_reference(np.array([[1.0 / h]]), np.array([[h_prior]]))
+    assert ref[0] == pytest.approx(h_data / h**2)
+    ybar = np.random.default_rng(1).normal(theta, sigma / np.sqrt(n), 40000)
+    est = ((n * ybar / sigma**2 + m / tau**2) / h)[:, None]
+    tab = C.local_reference_ratio(est, np.array([1.0 / h]), ref, [("x", 1)], np.array([True]))
+    assert tab["x"]["n_retained"] == 1 and tab["x"]["dropped"] == []
+    assert tab["x"]["empirical_over_reference"] == pytest.approx(1.0, abs=0.03)
+    assert tab["x"]["reference_over_claimed"] == pytest.approx(h_data / h)  # 2/3: not 1
+    assert est.var(ddof=1) * h == pytest.approx(h_data / h, abs=0.02)  # var/claimed != 1
+    # an indefinite data term: reference <= 0 is dropped and reported, never made positive
+    bad = C.local_reference_ratio(est, np.array([1.0 / h]), np.array([-1e-3]), [("x", 1)],
+                                  np.array([True]))  # fmt: skip
+    assert bad["x"]["n_retained"] == 0 and bad["x"]["dropped"] == [0]
+    assert np.isnan(bad["x"]["empirical_over_reference"])

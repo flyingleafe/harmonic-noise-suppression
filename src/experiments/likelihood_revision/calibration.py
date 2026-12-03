@@ -541,6 +541,94 @@ def variance_ratio(
     return out
 
 
+def transport_floor_z(
+    estimates: np.ndarray,
+    z_truth: np.ndarray,
+    shape_sd_db: np.ndarray,
+    names: Sequence[tuple[str, int]],
+) -> np.ndarray:
+    """``estimates`` ``(S, p)`` with the floor-shape columns ``z`` of every seed
+    carried into seed 0's floor coordinates.
+
+    The forward puts the floor at ``mu_i + sigma_i (L z)`` with ``(mu_i,
+    sigma_i)`` MEASURED on seed ``i``'s own audio (``L`` fixed by the control
+    grid), so the same physical floor has a different ``z`` on every seed. With
+    ``z*_i`` the truth in seed ``i``'s coordinates (``z_truth`` ``(S, nz)``,
+    the units' ``flat_truth``) and ``sigma_i`` = ``shape_sd_db`` ``(S,)``, the
+    physical error ``sigma_i L (zhat_i - z*_i)`` reads in seed 0's coordinates
+    as ``(zhat_i - z*_i) sigma_i / sigma_0``; returned as ``z*_0`` plus that,
+    so the spread over seeds is the sampling spread of the physical floor
+    estimate in the basis of seed 0's Hessian. Other columns are unchanged; no
+    ``z`` group, no change. (Per-seed ``se^2`` of ``z`` would take the factor
+    ``(sigma_i / sigma_0)^2`` before averaging.)"""
+    x = np.array(estimates, dtype=np.float64, copy=True)
+    sl = group_slices(names).get("z")
+    if sl is None:
+        return x
+    zt = np.asarray(z_truth, dtype=np.float64)
+    sd = np.asarray(shape_sd_db, dtype=np.float64)
+    if zt.shape != x[:, sl].shape or sd.shape != (x.shape[0],):
+        raise ValueError(f"z truth {zt.shape} / sd {sd.shape} for estimates {x[:, sl].shape}")
+    x[:, sl] = zt[0] + (x[:, sl] - zt) * (sd / sd[0])[:, None]
+    return x
+
+
+def local_reference(Hinv: np.ndarray, H_prior: np.ndarray) -> np.ndarray:
+    """``(p,)`` ``diag(H+ H_data H+) = diag(H+) - diag(H+ H_prior H+)``: the
+    local sampling variance of a penalised estimator at a fixed truth under a
+    correctly specified data term (``H+`` :func:`claimed_cov` on the retained
+    positive subspace, ``H_data = H - H_prior``), against which a twin's
+    empirical variance is a like-for-like comparison (``diag(H+)`` is the
+    posterior variance, the prior's information included). The prior Hessian
+    is applied as a sparse matrix (its diagonal blocks). Not clipped: with an
+    indefinite ``H_data`` entries may be <= 0 (:func:`local_reference_ratio`
+    reports them)."""
+    from scipy import sparse
+
+    A = np.asarray(Hinv, dtype=np.float64)
+    P = np.asarray(H_prior, dtype=np.float64)
+    PA = sparse.csr_matrix(0.5 * (P + P.T)) @ A
+    return np.diag(A) - np.einsum("ij,ji->i", A, PA)
+
+
+def local_reference_ratio(
+    estimates: np.ndarray,
+    se2: np.ndarray,
+    reference: np.ndarray,
+    names: Sequence[tuple[str, int]],
+    eligible: np.ndarray,
+    *,
+    rel_min: float = 1e-10,
+) -> dict[str, dict[str, Any]]:
+    """Per group (DIAGNOSTIC, not the A3 gate): of the ``eligible`` coordinates
+    (identified, not at a cap) those with ``se2 = diag(H+) > 0`` and a
+    :func:`local_reference` above ``rel_min * se2`` are retained; the median
+    over them of ``var_seeds(estimates)/reference`` (``ddof=1``) and of
+    ``reference/se2``. ``dropped``: in-group indices of eligible coordinates
+    failing the reference test (never made positive)."""
+    est = np.asarray(estimates, dtype=np.float64)
+    s2 = np.asarray(se2, dtype=np.float64)
+    ref = np.asarray(reference, dtype=np.float64)
+    el = np.asarray(eligible, dtype=bool)
+    var = est.var(axis=0, ddof=1)
+    valid = (s2 > 0) & (ref > rel_min * s2)
+    out: dict[str, dict[str, Any]] = {}
+    for name, sl in group_slices(names).items():
+        keep = el[sl] & valid[sl]
+        out[name] = dict(
+            n_eligible=int(el[sl].sum()),
+            n_retained=int(keep.sum()),
+            dropped=[int(i) for i in np.flatnonzero(el[sl] & ~valid[sl])],
+            empirical_over_reference=float(np.median(var[sl][keep] / ref[sl][keep]))
+            if keep.any()
+            else float("nan"),
+            reference_over_claimed=float(np.median(ref[sl][keep] / s2[sl][keep]))
+            if keep.any()
+            else float("nan"),
+        )
+    return out
+
+
 #: A coordinate is "at a cap or edge" within this fraction of the bound (as in
 #: ``scripts/lr_fit.py`` ``_sense``, S1).
 CAP_FRAC = 0.99
