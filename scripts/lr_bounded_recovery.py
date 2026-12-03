@@ -5,6 +5,14 @@
     python scripts/lr_bounded_recovery.py derive --case d3hover md2 nov18
     python scripts/lr_bounded_recovery.py run --case md2 --seed 0 --restarts 0 1 \\
         --device cuda --push
+    python scripts/lr_bounded_recovery.py matched --device cuda --push
+
+``matched`` is the metric-only follow-up to the archived diagonal FLY018
+seed-0 r0/r1 failure. It authenticates the original draw, pilot and units,
+checks the regenerated draw and starts against those artifacts, and uses
+the stored r0 dispersion, never refitting the pilot. Amendment 19 makes its
+matched observation only for preconditioning at the data-driven start,
+not for fitting or calibration. Outputs are isolated from the diagonal run.
 
 Per case (``--profiled``/raw/<case>__QSLpw__lbfgsb__r0.json, read only):
 
@@ -74,6 +82,13 @@ PILOT_UNIT = "{case}__O0p__lbfgs__s{seed}__r0"
 PILOT_ARM = "O0p"
 #: The original pilot's budget (``lr_fit.py fit`` O0p L-BFGS: ``optim.LBFGS_MAX_ITER``).
 PILOT_MAX_ITER = 2000
+MATCHED_OUT = ROOT / "bounded-recovery-matched"
+MATCHED_CASE = "nov18"
+DIAGONAL_RECEIPT_SHA256 = "f23b05903f8a70ed80f7c6082c27a3a6aae73fdd7901df99e8509202d4b1740b"
+# Numerical reproduction checks; these are not convergence or recovery tolerances.
+REPLAY_RTOL = 1e-8
+REPLAY_DB_ATOL = 1e-4
+PHI_RTOL = 1e-6
 
 
 def _sha_file(path: Path) -> str:
@@ -102,8 +117,8 @@ def _source(case: str, profiled: Path) -> dict[str, Any]:
     return R.source_record(path, case, R.SOURCE_PAYLOAD_SHA256[case])
 
 
-def _truth(case: str, src: dict[str, Any], out: Path) -> dict[str, Any]:
-    """Write (or check) the canonical derived-truth file of ``case``."""
+def _truth(case: str, src: dict[str, Any], out: Path, *, read_only: bool = False) -> dict[str, Any]:
+    """Write (or verify the existing bytes of) the canonical derived truth."""
     from experiments.likelihood_revision import recovery as R
 
     rec = R.derive_truth(src)
@@ -115,6 +130,8 @@ def _truth(case: str, src: dict[str, Any], out: Path) -> dict[str, Any]:
     if path.is_file():
         if path.read_bytes() != data:
             raise SystemExit(f"{path} exists with other bytes: a different derivation; use --out")
+    elif read_only:
+        raise FileNotFoundError(path)
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -186,6 +203,176 @@ def _qsl(cc: Any, path: Path) -> dict[str, Any]:
     rec = measure_qsl(pilot)
     return dict(pilot_unit=row["uid"], pilot_payload_sha256=payload_sha256(pay),
                 pilot_arm=pilot.arm, **rec)  # fmt: skip
+
+
+def _matched_inputs(diagonal: Path, src: dict[str, Any]) -> dict[str, Any]:
+    """Read the pinned FLY018/seed-0 diagonal run; authenticate all consumed files."""
+    from experiments.likelihood_revision import profiled as PR
+    from experiments.likelihood_revision.twin import payload_sha256
+
+    case = MATCHED_CASE
+    sd = _seed_dir(diagonal, case, 0)
+    receipt_path = sd / "receipt.json"
+    receipt_bytes = receipt_path.read_bytes()
+    if hashlib.sha256(receipt_bytes).hexdigest() != DIAGONAL_RECEIPT_SHA256:
+        raise ValueError(f"{receipt_path}: expected the frozen diagonal receipt")
+    receipt = json.loads(receipt_bytes)
+    if receipt["inputs"]["source_raw_sha256"] != src["raw_sha256"]:
+        raise ValueError(f"{receipt_path}: real source SHA differs")
+    truth = _truth(case, src, diagonal, read_only=True)
+    twin = dict(variant="P", seed=0, truth=truth["path"], truth_sha256=truth["payload_sha256"])
+    hashes = {str(receipt_path): DIAGONAL_RECEIPT_SHA256}
+
+    def checked(path: Path) -> Path:
+        sha = _sha_file(path)
+        if sha != receipt["outputs"][str(path.relative_to(diagonal))]:
+            raise ValueError(f"{path}: bytes differ from diagonal receipt")
+        hashes[str(path)] = sha
+        return path
+
+    checked(Path(truth["path"]))
+    pilot_uid = PILOT_UNIT.format(case=case, seed=0)
+    pilot_path = checked(sd / "pilot" / f"{pilot_uid}.json")
+    pilot = json.loads(pilot_path.read_bytes())
+    if (
+        pilot["uid"] != pilot_uid
+        or pilot["arm"] != PILOT_ARM
+        or pilot["twin"] != twin
+        or pilot["settings"]["max_iter"] != PILOT_MAX_ITER
+        or not pilot["synthetic"]
+    ):
+        raise ValueError(f"{pilot_path}: not the original synthetic O0p pilot")
+    pilot_sha = payload_sha256(pilot["payload"])
+    rows = {}
+    for restart in (0, 1):
+        uid = UNIT.format(case=case, seed=0, restart=restart)
+        path = checked(sd / "raw" / f"{uid}.json")
+        row = json.loads(path.read_bytes())
+        if (
+            row["uid"] != uid
+            or row["restart"] != restart
+            or row["twin"] != twin
+            or row["arm"] != PR.ARM
+            or row["optimiser"] != PR.OPTIMISER
+            or row["metric_kind"] != "diagonal"
+            or row["termination"] != "max_iter"
+            or row["converged"]
+            or row["iterations"] != PR.LBFGSB["maxiter"]
+            or any(row["settings"][k] != v for k, v in PR.LBFGSB.items())
+            or row["settings"]["deadline_s"] != src["gate"]["deadline_s"]
+        ):
+            raise ValueError(f"{path}: not the expected stalled diagonal unit")
+        qsl = row["payload"]["qsl"]
+        if qsl["pilot_unit"] != pilot_uid or qsl["pilot_payload_sha256"] != pilot_sha:
+            raise ValueError(f"{path}: pilot identity differs from the authenticated O0p pilot")
+        rows[restart] = row
+    frozen = rows[0]["payload"]["qsl"]
+    if frozen != rows[1]["payload"]["qsl"]:
+        raise ValueError("diagonal restarts used different dispersion records")
+    oracle = sd / "oracle" / f"{case}__s0"
+    return dict(
+        truth=truth,
+        pilot_path=pilot_path,
+        pilot=pilot,
+        rows=rows,
+        qsl=frozen,
+        oracle=json.loads(checked(oracle.with_suffix(".json")).read_bytes()),
+        oracle_npz=checked(oracle.with_suffix(".npz")),
+        files=hashes,
+    )
+
+
+def _check_phi(frozen: dict[str, Any], rebuilt: dict[str, Any]) -> dict[str, Any]:
+    import numpy as np
+
+    for key in ("pilot_unit", "pilot_arm", "pilot_payload_sha256", "classes"):
+        if rebuilt[key] != frozen[key]:
+            raise ValueError(f"rebuilt dispersion differs from diagonal in {key}")
+    old = np.asarray(frozen["phi"], dtype=np.float64)
+    new = np.asarray(rebuilt["phi"], dtype=np.float64)
+    if old.shape != new.shape or np.any(~np.isfinite(old) | (old < 1)):
+        raise ValueError("invalid shape or values of the stored dispersion")
+    rel = float(np.max(np.abs(new - old) / old))
+    if not rel <= PHI_RTOL:
+        raise ValueError(f"rebuilt phi max relative difference {rel:.3g} > {PHI_RTOL:g}")
+    return dict(
+        stored_phi=old.tolist(),
+        rebuilt_phi=new.tolist(),
+        difference=(new - old).tolist(),
+        max_relative_difference=rel,
+        rtol=PHI_RTOL,
+        bitwise_equal=bool(np.array_equal(old, new)),
+        rule="rebuild to verify; use the authenticated diagonal r0 record unchanged for both fits",
+    )
+
+
+def _check_draw(orc: dict[str, Any], npz: Path, baseline: dict[str, Any]) -> dict[str, Any]:
+    """Compare the regenerated receiver-scale oracle, plug-in and draw to the archive."""
+    import numpy as np
+
+    old = baseline["oracle"]
+    checks: dict[str, Any] = {}
+    with np.load(npz) as new_z, np.load(baseline["oracle_npz"]) as old_z:
+        if not np.array_equal(new_z["freqs_hz"], old_z["freqs_hz"]):
+            raise ValueError("replayed oracle and archived oracle have different frequency grids")
+        for split in ("fit", "heldout"):
+            a, b = orc[split], old[split]
+            for key in ("twin", "n_frames", "k_max", "visible_orders"):
+                if a[key] != b[key]:
+                    raise ValueError(f"{split}: replayed oracle differs from the archive in {key}")
+            differences = {}
+            for suffix in ("db", "floor_db", "plugin_db"):
+                key = f"{split}_{suffix}"
+                x, y = new_z[key].astype(np.float64), old_z[key].astype(np.float64)
+                if x.shape != y.shape:
+                    raise ValueError(f"{key}: replayed oracle shape differs")
+                differences[f"{suffix}_max_abs_diff_db"] = float(np.max(np.abs(x - y)))
+            for key in ("floor_mean_db_case", "floor_shape_sd_db_case"):
+                differences[f"{key}_abs_diff"] = abs(a["oracle"][key] - b["oracle"][key])
+            for key in ("band_max_abs_db_per_mic", "band_mean_db_per_mic"):
+                differences[f"response_{key}_max_abs_diff"] = float(
+                    np.max(np.abs(np.asarray(a["response"][key]) - b["response"][key]))
+                )
+            differences["observed_third_octave_error_max_abs_diff_db"] = float(
+                np.max(
+                    np.abs(
+                        np.asarray(a["observed_vs_oracle"]["err_db"])
+                        - b["observed_vs_oracle"]["err_db"]
+                    )
+                )
+            )
+            for key, diff in differences.items():
+                if not diff <= REPLAY_DB_ATOL:
+                    raise ValueError(f"{split}/{key}: replay differs by {diff:.3g}")
+            checks[split] = differences
+    for key in ("sigma2_amp", "gamma_amp_hz"):
+        x = np.asarray(orc["am"][key]["case"], dtype=np.float64)
+        y = np.asarray(old["am"][key]["case"], dtype=np.float64)
+        if not np.allclose(x, y, rtol=REPLAY_RTOL, atol=0):
+            raise ValueError(f"{key}: fit-derived AM nuisance differs from the archive")
+        checks[f"{key}_max_abs_diff"] = float(np.max(np.abs(x - y)))
+    return dict(checks, db_atol=REPLAY_DB_ATOL, am_rtol=REPLAY_RTOL)
+
+
+def _check_start(prof: Any, value: float, baseline: dict[str, Any]) -> dict[str, Any]:
+    ref_start = baseline["start"]
+    pairs = {
+        "original": (prof.start_original, baseline["start_objective"]),
+        "profiled": (value, ref_start["profiled_objective"]),
+    }
+    out = dict(
+        uid=baseline["uid"],
+        raw_start_sha256_matches=prof.raw_start_sha256 == ref_start["raw_start_sha256"],
+        rtol=REPLAY_RTOL,
+    )
+    for key, (got, want) in pairs.items():
+        diff = got - want
+        rel = abs(diff) / max(abs(want), 1e-300)
+        out[key] = dict(replayed=got, diagonal=want, difference_nats=diff, relative_difference=rel)
+        if not rel <= REPLAY_RTOL:
+            raise ValueError(f"{baseline['uid']}: {key} start objective ΔJ={diff:.9g} nat "
+                             f"(relative {rel:.3g})")  # fmt: skip
+    return out
 
 
 def _oracle(case: str, seed: int, cc: Any, ch: Any, truth: dict[str, Any], sd: Path) -> dict:
@@ -262,7 +449,8 @@ def _oracle(case: str, seed: int, cc: Any, ch: Any, truth: dict[str, Any], sd: P
 
 
 def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: Any,
-              metric: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
+              metric: dict[str, Any], src: dict[str, Any],
+              baseline: dict[str, Any] | None = None) -> dict[str, Any]:  # fmt: skip
     """``lr_profiled._fit_worker`` on the synthetic cases (same start checks,
     solver, payload, held-out rebuild and readouts)."""
     import numpy as np
@@ -289,14 +477,25 @@ def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: 
     start_profiled = prof.value()
     resid_start = prof.elimination_residual()
     prof.set_x(x_start)
+    replay = None if baseline is None else _check_start(prof, start_profiled, baseline)
+    if replay is not None:
+        print(f"{uid}: checked diagonal start: {replay}", flush=True)
+    # The affine coordinate map must not change the physical start.
+    x_rt = coords.to_x(coords.to_y(x_start))
+    dx = float(np.max(np.abs(x_rt - x_start)))
+    if not dx <= 1e-8:
+        raise RuntimeError(f"{uid}: coordinate round-trip shifts the start by {dx:.3g}")
     deadline = float(src["gate"]["deadline_s"])
     rec = PR.run_lbfgsb(prof, coords, deadline_s=deadline)
-    x_rt = coords.to_x(coords.to_y(x_start))
+    solved_rel = abs(rec["start_objective_profiled"] - start_profiled) / abs(start_profiled)
+    if not solved_rel <= LP.START_RTOL:
+        raise RuntimeError(
+            f"{uid}: solver changed the profiled start objective (rel {solved_rel:.3g})"
+        )
     start_coords = dict(
         kind=coords.kind,
-        roundtrip_max_abs_dx=float(np.max(np.abs(x_rt - x_start))),
-        objective_rel_diff=abs(rec["start_objective_profiled"] - start_profiled)
-        / abs(start_profiled),
+        roundtrip_max_abs_dx=dx,
+        objective_rel_diff=solved_rel,
         rule="solver start x(y(x_start)) vs x_start; its objective vs the profiled start's",
     )
     peak = LF._peak_gib(device)
@@ -357,6 +556,7 @@ def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: 
                 reduced_same_values_rel_diff=rel,
                 profiled_objective=start_profiled,
                 solver_coordinates=start_coords,
+                diagonal_replay=replay,
             ),
             elimination=dict(
                 raw_start=resid_raw,
@@ -365,8 +565,8 @@ def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: 
                 source=PR.HIERARCHY_SOURCE,
             ),  # fmt: skip
             metric=dict(
-                {k: metric[k] for k in LP.RECEIPT_KEYS["diagonal"]},
-                file=str(Path("metric") / f"{case}.json"),
+                {k: metric[k] for k in LP.RECEIPT_KEYS[coords.kind]},
+                file=str(LP._metric_files(case, coords.kind, sd)[0].relative_to(sd)),
             ),  # fmt: skip
             score=LP.SCORES[arm].replace(
                 "fixed O0p L-BFGS r0 pilot", "synthetic draw's own O0p L-BFGS pilot"
@@ -375,7 +575,9 @@ def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: 
                 pilot_unit=qsl["pilot_unit"],
                 pilot_arm=qsl["pilot_arm"],
                 pilot_payload_sha256=qsl["pilot_payload_sha256"],
-                rule="the draw's own O0p L-BFGS pilot from its data-driven start",
+                rule="authenticated diagonal r0 weights from the original synthetic O0p pilot"
+                if baseline is not None
+                else "the draw's own O0p L-BFGS pilot from its data-driven start",
             ),  # fmt: skip
             held_width=dict(
                 width_phase_hz=pay["held_width"]["width_phase_hz"],
@@ -415,6 +617,7 @@ def _strict(row: dict[str, Any]) -> dict[str, Any]:
         window=[cv.get("from_iteration"), cv.get("to_iteration")],
         window_objective_rel_change=cv.get("objective_rel_change"),
         movement_ok=bool(mv) and all(mv.values()),
+        movement=cv.get("movement"),
         movement_failed=sorted(k for k, ok in mv.items() if not ok),
         pg_inf_natural=row.get("final_pg_inf_natural"),
         pg_inf_scaled=row.get("final_pg_inf_scaled"),
@@ -523,7 +726,8 @@ def _summary(case: str, seed: int, sd: Path, truth: dict[str, Any], rows: list[d
 
 
 def _receipt(case: str, seed: int, out: Path, sd: Path, src: dict[str, Any],
-             truth: dict[str, Any], args: argparse.Namespace) -> Path:  # fmt: skip
+             truth: dict[str, Any], args: argparse.Namespace,
+             baseline: dict[str, Any] | None) -> Path:  # fmt: skip
     files = sorted(p for d in (out / case / "truth", sd) for p in d.rglob("*")
                    if p.is_file() and p.name != "receipt.json")  # fmt: skip
     rec = dict(
@@ -540,6 +744,7 @@ def _receipt(case: str, seed: int, out: Path, sd: Path, src: dict[str, Any],
             derived_truth_path=truth["path"],
             derived_truth_file_sha256=truth["file_sha256"],
             derived_truth_payload_sha256=truth["payload_sha256"],
+            diagonal_files=None if baseline is None else baseline["files"],
         ),  # fmt: skip
         outputs={str(p.relative_to(out)): _sha_file(p) for p in files},
         **LF._device_info(args.device),
@@ -582,8 +787,9 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
     torch.set_num_threads(int(args.threads))
     sd = _seed_dir(out, case, seed)
     src = _source(case, profiled)
-    truth = _truth(case, src, out)
-    if args.push:
+    baseline = _matched_inputs(Path(args.diagonal), src) if args.cmd == "matched" else None
+    truth = _truth(case, src, out) if baseline is None else baseline["truth"]
+    if args.push and baseline is None:
         LP._push([Path(truth["path"])])
     spec = TW.TwinSpec("P", seed, truth=truth["path"], truth_sha256=truth["payload_sha256"])
     t0 = time.time()
@@ -598,24 +804,43 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
     orc = _oracle(case, seed, cc, ch, truth, sd)
     if args.push:
         LP._push([sd / "oracle" / f"{case}__s{seed}.npz", sd / "oracle" / f"{case}__s{seed}.json"])
-    pilot_path, pilot = _pilot(case, seed, cc, sd, device)
-    if args.push:
-        LP._push([pilot_path])
+    kind, unit = "diagonal", UNIT
+    pilot_reused = baseline is not None
+    if baseline is None:
+        pilot_path, pilot = _pilot(case, seed, cc, sd, device)
+        if args.push:
+            LP._push([pilot_path])
+    else:
+        kind, unit = (
+            "matched",
+            LP.UIDS[("QSLpw", "matched")].replace("__r{restart}", "__s{seed}__r{restart}"),
+        )
+        pilot_path, pilot = baseline["pilot_path"], baseline["pilot"]
     t3 = time.time()
-    qsl = _qsl(cc, pilot_path)
+    rebuilt = _qsl(cc, pilot_path)
     qsl_s = time.time() - t3
-    coords, metric = LP._metric(case, cc, qsl, sd, "diagonal", "QSLpw")
+    qsl = rebuilt if baseline is None else baseline["qsl"]
+    if baseline is not None:
+        comparison = dict(
+            phi=_check_phi(qsl, rebuilt),
+            draw=_check_draw(orc, sd / "oracle" / f"{case}__s{seed}.npz", baseline),
+        )
+        _write_json(sd / "replay.json", comparison)
+        if args.push:
+            LP._push([sd / "replay.json"])
+    coords, metric = LP._metric(case, cc, qsl, sd, kind, "QSLpw")
     if args.push:
-        LP._push([LP._metric_files(case, "diagonal", sd)[0]])
+        LP._push([p for p in LP._metric_files(case, kind, sd) if p is not None])
     rows = []
     for restart in args.restarts:
-        uid = UNIT.format(case=case, seed=seed, restart=restart)
+        uid = unit.format(case=case, seed=seed, restart=restart)
         path = sd / "raw" / f"{uid}.json"
         if path.is_file():
             rows.append(json.loads(path.read_text()))
             continue
         p = dict(case=case, seed=seed, restart=restart, device=device, uid=uid, sd=str(sd))
-        row = _fit_unit(p, cc, ch, qsl, coords, metric, src)
+        ref = None if baseline is None else baseline["rows"][restart]
+        row = _fit_unit(p, cc, ch, qsl, coords, metric, src, baseline=ref)
         _write_json(path, row)
         rows.append(row)
         if args.push:
@@ -632,6 +857,8 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
             converged=pilot["converged"],
             final_objective=pilot["final_objective"],
             s_per_eval=pilot["s_per_eval"],
+            reused=pilot_reused,
+            evaluations_this_run=0 if pilot_reused else pilot["evaluations"],
         ),  # fmt: skip
         qsl_s=qsl_s,
         qsl=dict(
@@ -650,8 +877,27 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
         rule="pilot, metric and final-fit evaluations kept apart; no evaluation is shared",
     )
     summ = _summary(case, seed, sd, truth, rows, orc, costs)
+    if baseline is not None:
+        summ["matched_comparison"] = dict(
+            starts=[
+                dict(
+                    replay=r["start"]["diagonal_replay"],
+                    diagonal=_strict(baseline["rows"][r["restart"]]),
+                    final_objective_difference_nats=r["final_objective"]
+                    - baseline["rows"][r["restart"]]["final_objective"],
+                )
+                for r in rows
+            ],
+            rule="only the numerical coordinates changed; not a covariance estimate",
+            numerical_result="both strict"
+            if summ["agreement"]["all_strict"]
+            else "not both strict",
+        )
+        print("FLY018 seed 0 matched vs diagonal: "
+              f"{summ['matched_comparison']['numerical_result']}; see summary.json for "
+              "restart agreement and the separate physical/recovery checks", flush=True)  # fmt: skip
     _write_json(sd / "summary.json", summ)
-    receipt = _receipt(case, seed, out, sd, src, truth, args)
+    receipt = _receipt(case, seed, out, sd, src, truth, args, baseline)
     if args.push:
         LP._push([sd / "summary.json", receipt])
     for s in summ["starts"]:
@@ -669,25 +915,41 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_matched(args: argparse.Namespace) -> int:
+    _guard(Path(args.out), Path(args.profiled))
+    _guard(Path(args.out), Path(args.diagonal))
+    _guard(Path(args.out), OUT)
+    _run_case(MATCHED_CASE, args)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, hlp in (("derive", "write/check the derived truth files only (no fit)"),
-                      ("run", "twin, pilot, metric, bounded fits, oracle, summary")):  # fmt: skip
+                      ("run", "twin, pilot, metric, bounded fits, oracle, summary"),
+                      ("matched", "FLY018 seed 0 r0/r1: replay with only the metric changed")):  # fmt: skip
         sp = sub.add_parser(name, help=hlp)
-        sp.add_argument("--case", nargs="+", choices=CASES, required=True)
+        if name != "matched":
+            sp.add_argument("--case", nargs="+", choices=CASES, required=True)
+        else:
+            sp.add_argument(
+                "--diagonal", default=str(OUT), help="authenticated read-only reference"
+            )
+            sp.set_defaults(seed=0, restarts=[0, 1])
         sp.add_argument("--profiled", default=str(PROFILED),
                         help="source units (read only): <profiled>/raw/<case>__QSLpw__lbfgsb__r0.json")  # fmt: skip
-        sp.add_argument("--out", default=str(OUT))
+        sp.add_argument("--out", default=str(MATCHED_OUT if name == "matched" else OUT))
         sp.add_argument("--push", action="store_true", help="r2sync push each written file")
         if name == "run":
             sp.add_argument("--seed", type=int, default=0, help="twin render seed")
             sp.add_argument("--restarts", nargs="+", type=int, default=[0, 1])
+        if name != "derive":
             sp.add_argument("--device", default="cuda")
             sp.add_argument("--threads", type=int, default=4)
     args = ap.parse_args(argv)
-    return dict(derive=cmd_derive, run=cmd_run)[args.cmd](args)
+    return dict(derive=cmd_derive, run=cmd_run, matched=cmd_matched)[args.cmd](args)
 
 
 if __name__ == "__main__":

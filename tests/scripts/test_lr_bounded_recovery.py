@@ -71,6 +71,47 @@ def test_run_end_to_end(tmp_path, monkeypatch) -> None:
     assert "nov18/s0/summary.json" in receipt["outputs"]
     # a re-run reuses every unit and refuses a different truth file
     assert BR.main(argv) == 0
+
+    # Replay that synthetic draw with the actual coupled coordinates; the pilot
+    # must not run and a numerically close reconstruction must not set the weights.
+    monkeypatch.setattr(BR, "DIAGONAL_RECEIPT_SHA256", BR._sha_file(sd / "receipt.json"))
+    archived = {f: f.read_bytes() for f in out.rglob("*") if f.is_file()}
+
+    def unexpected_pilot(*args, **kwargs):
+        pytest.fail("matched replay must not refit the pilot")
+
+    measure = BR._qsl
+
+    def close_phi(cc, path):
+        rec = measure(cc, path)
+        rec["phi"][0] *= 1 + 1e-8
+        return rec
+
+    monkeypatch.setattr(BR, "_pilot", unexpected_pilot)
+    monkeypatch.setattr(BR, "_qsl", close_phi)
+    matched_out = tmp_path / "matched"
+    assert BR.main(["matched", "--device", "cpu", "--threads", "1", "--profiled",
+                    str(profiled), "--diagonal", str(out), "--out", str(matched_out)]) == 0  # fmt: skip
+    assert archived == {f: f.read_bytes() for f in out.rglob("*") if f.is_file()}
+    msd = matched_out / "nov18" / "s0"
+    companion = json.loads((msd / "summary.json").read_bytes())
+    assert companion["costs"]["pilot"]["evaluations"] == pilot["evaluations"]
+    assert companion["costs"]["pilot"]["evaluations_this_run"] == 0
+    assert not (msd / "pilot").exists()
+    assert (msd / "metric" / "nov18__matched.npz").exists()
+    replay = json.loads((msd / "replay.json").read_bytes())
+    assert not replay["phi"]["bitwise_equal"]
+    for r, old in enumerate(rows):
+        path = msd / "raw" / f"nov18__QSLpw__lbfgsb-matched__s0__r{r}.json"
+        fitted = json.loads(path.read_bytes())
+        assert fitted["payload"]["qsl"]["phi"] == old["payload"]["qsl"]["phi"]
+        assert fitted["metric_kind"] == "matched"
+        assert fitted["metric"]["observation"]["live_unchanged"]
+        check = fitted["start"]["diagonal_replay"]
+        assert check["original"]["relative_difference"] <= BR.REPLAY_RTOL
+        assert check["profiled"]["relative_difference"] <= BR.REPLAY_RTOL
+        assert check["raw_start_sha256_matches"]
+
     truth_path.write_bytes(truth_path.read_bytes() + b" ")
     with pytest.raises(SystemExit, match="other bytes"):
         BR.main(argv)
