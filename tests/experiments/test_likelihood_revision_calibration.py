@@ -95,6 +95,82 @@ def test_claimed_cov_drops_flat_directions() -> None:
     np.testing.assert_allclose(cc["se"], [0.5, 1.0, 0.0])
 
 
+def test_spectrum_report_counts_and_soft_shares() -> None:
+    names = [("a", 2), ("b", 3)]
+    rep = C.spectrum_report(np.diag([100.0, 1e-9, 10.0, 1.0, -0.5]), names, n_soft=2)
+    assert rep["max_eigenvalue"] == 100.0 and rep["min_positive_eigenvalue"] == 1e-9
+    assert rep["condition"] == pytest.approx(1e11)
+    assert rep["n_below_rel"] == 2 and rep["n_negative"] == 1
+    assert [d["eigenvalue"] for d in rep["soft"]] == [1e-9, 1.0]
+    assert rep["soft"][0]["shares"] == {"a": 1.0, "b": 0.0}
+    assert rep["soft"][1]["shares"] == {"a": 0.0, "b": 1.0}
+    assert rep["soft_share"] == {"a": 0.5, "b": 0.5}
+    Q, _ = np.linalg.qr(np.random.default_rng(0).normal(size=(5, 5)))
+    rep = C.spectrum_report(Q @ np.diag([5.0, 4.0, 3.0, 2.0, 1.0]) @ Q.T, names)
+    assert rep["n_negative"] == 0 and len(rep["soft"]) == 5
+    for d in rep["soft"]:
+        assert sum(d["shares"].values()) == pytest.approx(1.0)
+
+
+class _Quad:
+    """``f(x) = 0.5 (x - m)^T A (x - m) + c^T x`` (``c`` along the null space of ``A``)."""
+
+    def __init__(self, A: np.ndarray, c: np.ndarray | None = None) -> None:
+        self.A = torch.as_tensor(A, dtype=torch.float64)
+        self.m = torch.tensor([1.0, -2.0, 0.5], dtype=torch.float64)
+        self.c = torch.zeros(3, dtype=torch.float64) if c is None else torch.as_tensor(c)
+        self.x = torch.zeros(3, dtype=torch.float64)
+
+    def names(self) -> list[tuple[str, int]]:
+        return [("u", 1), ("v", 2)]
+
+    def get_flat(self) -> torch.Tensor:
+        return self.x.clone()
+
+    def set_flat(self, x: torch.Tensor) -> None:
+        self.x = torch.as_tensor(x, dtype=torch.float64).clone()
+
+    def value_and_grad(self) -> tuple[float, torch.Tensor]:
+        r = self.x - self.m
+        return float(0.5 * r @ self.A @ r + self.c @ self.x), self.A @ r + self.c
+
+
+def test_chord_newton_quadratic_one_step() -> None:
+    A = np.array([[3.0, 1.0, 0.0], [1.0, 2.0, 0.5], [0.0, 0.5, 1.0]])
+    fit = _Quad(A)
+    f0, g0 = fit.value_and_grad()
+    out = C.chord_newton(fit, A, natural=lambda f: 2.0 * f.get_flat().numpy())
+    assert out["termination"] == "g_drop" and out["n_steps"] == 1
+    assert out["steps"][0]["t"] == 1.0
+    np.testing.assert_allclose(fit.get_flat().numpy(), fit.m.numpy(), atol=1e-12)
+    assert out["gain"] == pytest.approx(0.5 * float(g0 @ torch.linalg.solve(fit.A, g0)))
+    assert out["objective_before"] == pytest.approx(f0) and out["gmax_after"] < 1e-10
+    assert out["change"]["u"]["max_abs"] == pytest.approx(2.0)  # natural = 2 x flat
+    assert out["change_flat"]["v"]["max_abs"] == pytest.approx(2.0)
+
+
+def test_chord_newton_skips_null_directions_and_stalls() -> None:
+    A = np.diag([2.0, 1.0, 0.0])
+    fit = _Quad(A, c=np.array([0.0, 0.0, 0.3]))
+    out = C.chord_newton(fit, A)
+    assert out["termination"] == "stall" and out["n_positive"] == 2
+    x = fit.get_flat().numpy()
+    np.testing.assert_allclose(x[:2], fit.m.numpy()[:2], atol=1e-12)
+    assert x[2] == 0.0  # no step along the null direction
+    assert out["gmax_after"] == pytest.approx(0.3)
+
+
+def test_chord_newton_with_a_stale_hessian_descends() -> None:
+    fit = _Smooth()
+    H = fit.hessian()  # at the start, not at the optimum: a chord method
+    out = C.chord_newton(fit, H, max_steps=40)
+    f = [out["objective_before"]] + [s["objective"] for s in out["steps"]]
+    assert all(b <= a for a, b in zip(f, f[1:]))
+    assert out["termination"] == "g_drop" and out["gmax_drop"] >= 1e3
+    assert fit.value_and_grad()[0] == pytest.approx(out["objective_after"])
+    assert out["gain"] > 0
+
+
 @pytest.mark.parametrize("m", [1.0, 4.0])
 def test_sandwich_ratio_counts_duplicated_scores(m: float) -> None:
     fit = _Blocks(m)

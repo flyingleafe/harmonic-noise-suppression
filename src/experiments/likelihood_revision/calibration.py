@@ -11,7 +11,10 @@ Everything here talks to a fit only through the duck-typed surface of
   of the analytic gradient, with a two-step-size agreement check;
 * :func:`claimed_cov` the covariance the objective claims, ``H^-1`` on the
   positive-curvature subspace;
-* :func:`sandwich` the time-block sandwich ``H^-1 J H^-1`` against ``H^-1``;
+* :func:`spectrum_report` the eigen-spectrum of a Hessian and the parameter
+  groups that carry its softest directions;
+* :func:`chord_newton` Newton steps with one fixed Hessian (the polish of an
+  unconverged optimiser endpoint);
 * :func:`variance_ratio` the twin readout ``var_seeds(theta) / mean_seeds(se^2)``
   over the data-identified coordinates of each group;
 * :func:`recovery` the absolute error against the twin's truth per group, in
@@ -38,8 +41,8 @@ __all__ = [
     "FAMILY",
     "LAWS",
     "P1D_LAWS",
-    "UNIT",
     "best_fit",
+    "chord_newton",
     "claimed_cov",
     "group_slices",
     "hessian_fd",
@@ -51,6 +54,7 @@ __all__ = [
     "a3_verdict",
     "recovery",
     "sandwich",
+    "spectrum_report",
     "variance_ratio",
 ]
 
@@ -239,6 +243,150 @@ def claimed_cov(H: np.ndarray, *, rel_tol: float = 1e-12) -> dict[str, Any]:
         dropped_eigenvalues=[float(v) for v in lam[~keep]],
         min_eigenvalue=float(lam.min()),
         max_eigenvalue=top,
+    )
+
+
+def spectrum_report(
+    H: np.ndarray, names: Sequence[tuple[str, int]], *, n_soft: int = 10, rel_null: float = 1e-8
+) -> dict[str, Any]:
+    """Eigen-spectrum of the symmetric part of ``H``: largest and smallest
+    positive eigenvalue, their ratio (condition number of the positive part),
+    the count of eigenvalues below ``rel_null * max`` (negative ones included)
+    and of negative ones. For the ``n_soft`` softest positive directions, the
+    squared-loading share of every parameter group (shares of one direction
+    sum to one) and their mean over those directions (``soft_share``)."""
+    Hs = 0.5 * (np.asarray(H, dtype=np.float64) + np.asarray(H, dtype=np.float64).T)
+    lam, V = np.linalg.eigh(Hs)
+    top = float(lam.max())
+    pos = np.flatnonzero(lam > 0)
+    sl = group_slices(names)
+    soft = []
+    for i in pos[: int(n_soft)]:  # eigh sorts ascending
+        sq = V[:, i] ** 2
+        soft.append(
+            dict(eigenvalue=float(lam[i]), shares={g: float(sq[s].sum()) for g, s in sl.items()})
+        )
+    mean_share = {
+        g: float(np.mean([d["shares"][g] for d in soft])) if soft else float("nan") for g in sl
+    }
+    lo = float(lam[pos[0]]) if pos.size else float("nan")
+    return dict(
+        p=int(lam.size),
+        max_eigenvalue=top,
+        min_positive_eigenvalue=lo,
+        condition=top / lo if pos.size else float("inf"),
+        min_eigenvalue=float(lam[0]),
+        n_below_rel=int((lam < rel_null * max(top, 0.0)).sum()),
+        rel_null=float(rel_null),
+        n_negative=int((lam < 0).sum()),
+        soft=soft,
+        soft_share=dict(sorted(mean_share.items(), key=lambda kv: -kv[1])),
+    )
+
+
+def _minus(x: Any, t: float, d: np.ndarray) -> Any:
+    """``x - t d`` in ``x``'s array type (torch tensor or numpy)."""
+    if hasattr(x, "new_tensor"):
+        return x - t * x.new_tensor(d)
+    return np.asarray(x, dtype=np.float64) - t * d
+
+
+def _group_change(a: np.ndarray, b: np.ndarray, names: Sequence[tuple[str, int]]) -> dict:
+    d = np.abs(np.asarray(b, dtype=np.float64) - np.asarray(a, dtype=np.float64))
+    return {
+        g: dict(max_abs=float(d[s].max()), median_abs=float(np.median(d[s])))
+        for g, s in group_slices(names).items()
+    }
+
+
+def chord_newton(
+    fit: Any,
+    H: np.ndarray,
+    *,
+    max_steps: int = 10,
+    rel_floor: float = 1e-8,
+    g_drop: float = 1e3,
+    armijo: float = 1e-4,
+    max_halvings: int = 30,
+    stall_rtol: float = 1e-13,
+    natural: Callable[[Any], np.ndarray] | None = None,
+) -> dict[str, Any]:
+    """Polish the fit's current point with Newton steps of one fixed Hessian.
+
+    ``H_plus`` is ``H`` on its positive-curvature subspace with the eigenvalues
+    floored at ``rel_floor * max`` (directions of non-positive curvature take no
+    step). Each step is ``x <- x - t H_plus^-1 g`` with ``t`` the first of
+    ``1, 1/2, 1/4, ...`` (at most ``max_halvings`` halvings) that lowers the
+    objective by at least ``armijo * t * g^T H_plus^-1 g``. Stops when ``max|g|``
+    has fallen by ``g_drop`` (``"g_drop"``), when no step length lowers the
+    objective (``"no_decrease"``), when a step gains less than
+    ``stall_rtol * max(|f|, 1)`` nats (``"stall"``), or after ``max_steps``.
+    ``natural(fit)`` maps the fit's current point to natural units for the
+    per-group parameter change (default: the flat vector). The fit is left at
+    the last accepted point. Returns the objective and ``max|g|`` before and
+    after, the gain, the steps and the change per group."""
+    Hs = 0.5 * (np.asarray(H, dtype=np.float64) + np.asarray(H, dtype=np.float64).T)
+    lam, V = np.linalg.eigh(Hs)
+    top = float(lam.max())
+    keep = lam > 0
+    if not keep.any():
+        raise ValueError("H has no positive curvature")
+    Vk, lk = V[:, keep], np.maximum(lam[keep], rel_floor * top)
+    names = list(fit.names())
+    nat = (lambda f: _f64(f.get_flat())) if natural is None else natural
+    x = fit.get_flat()
+    x = x.detach().clone() if hasattr(x, "detach") else np.array(x, dtype=np.float64)
+    flat0, nat0 = _f64(x), np.asarray(nat(fit), dtype=np.float64)
+    f, g = fit.value_and_grad()
+    f, gn = float(f), _f64(g)
+    f0, gmax0 = f, float(np.abs(gn).max())
+    steps: list[dict[str, Any]] = []
+    n_eval, stop = 1, "max_steps"
+    for _ in range(int(max_steps)):
+        if float(np.abs(gn).max()) <= gmax0 / g_drop:
+            stop = "g_drop"
+            break
+        d = Vk @ ((Vk.T @ gn) / lk)
+        dec = float(gn @ d)  # the predicted decrease rate, > 0
+        t, ok = 1.0, False
+        for _h in range(int(max_halvings) + 1):
+            xt = _minus(x, t, d)
+            fit.set_flat(xt)
+            ft, gt = fit.value_and_grad()
+            n_eval += 1
+            if math.isfinite(float(ft)) and float(ft) <= f - armijo * t * dec:
+                ok = True
+                break
+            t *= 0.5
+        if not ok:
+            fit.set_flat(x)
+            stop = "no_decrease"
+            break
+        gain = f - float(ft)
+        x, f, gn = xt, float(ft), _f64(gt)
+        steps.append(dict(t=t, objective=f, gain=gain, gmax=float(np.abs(gn).max())))
+        if gain <= stall_rtol * max(abs(f), 1.0):
+            stop = "stall"
+            break
+    else:
+        if float(np.abs(gn).max()) <= gmax0 / g_drop:
+            stop = "g_drop"
+    gmax1 = float(np.abs(gn).max())
+    return dict(
+        termination=stop,
+        n_steps=len(steps),
+        n_evaluations=n_eval,
+        objective_before=f0,
+        objective_after=f,
+        gain=f0 - f,
+        gmax_before=gmax0,
+        gmax_after=gmax1,
+        gmax_drop=gmax0 / gmax1 if gmax1 > 0 else float("inf"),
+        n_positive=int(keep.sum()),
+        n_floored=int((lam[keep] < rel_floor * top).sum()),
+        steps=steps,
+        change_flat=_group_change(flat0, _f64(x), names),
+        change=_group_change(nat0, np.asarray(nat(fit), dtype=np.float64), names),
     )
 
 
