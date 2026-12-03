@@ -390,6 +390,66 @@ class Fit:
                 tot = tot + self.data_term(sl)
         return float(tot)
 
+    def data_value(self) -> float:
+        """The arm's data term (no prior) over every frame."""
+        with torch.no_grad():
+            return float(sum(float(self.data_term(sl)) for sl in self._chunks()))
+
+    def whittle_cells(self) -> tuple[float, int]:
+        """``(sum_c [I/L + log L], n_cells)``: the UNWEIGHTED cell Whittle."""
+        tot = 0.0
+        with torch.no_grad():
+            for sl in self._chunks():
+                sub = self._sub(sl)
+                lam = self.model.forward(sub).index_select(-1, self.band_idx)
+                obs = sub.power.index_select(-1, self.band_idx)
+                tot += float((obs / lam + torch.log(lam)).sum())
+        return tot, int(self.case.batch.n_cells)
+
+    def iter_ratios(self) -> Any:
+        """Yield ``(frames slice, I / L)`` per chunk, ``I / L`` ``(M, n, Fb)`` on the band."""
+        with torch.no_grad():
+            for sl in self._chunks():
+                sub = self._sub(sl)
+                lam = self.model.forward(sub).index_select(-1, self.band_idx)
+                yield sl, sub.power.index_select(-1, self.band_idx) / lam
+
+    def frame_totals(self) -> dict[str, np.ndarray]:
+        """Frame-level group totals at the current parameters: one row per
+        ``(frame, kind, index)`` present, ``S = sum_{m, f} w I / L`` and
+        ``K = sum_{m, f} w`` with the arm's cell weights ``w`` (``a_q`` for O0
+        arms, ``kappa`` otherwise), ``cells`` the (m, f) cell count, plus
+        ``kind``, ``index``, ``frame``, ``window``, ``block`` and ``cls``
+        (:data:`.groups.CLASS_NAMES`; the class of the frame's own mean
+        frequency for gap rows)."""
+        gm = self.groups
+        m = int(self.case.batch.n_mics)
+        kind = gm.group_kind[gm.cell_group]
+        index = gm.group_index[gm.cell_group]
+        n_c = kind.shape[0]
+        key = (np.arange(n_c)[:, None] * 2 + kind) * 1_000_000 + index
+        uniq, inv = np.unique(key.ravel(), return_inverse=True)
+        w = self.w_cell.detach().cpu().numpy()
+        s = np.zeros(uniq.size)
+        for sl, r in self.iter_ratios():
+            rs = (r.sum(dim=0) * self.w_cell[sl]).detach().cpu().numpy()
+            s += np.bincount(inv.reshape(key.shape)[sl].ravel(), weights=rs.ravel(),
+                             minlength=uniq.size)  # fmt: skip
+        k = np.bincount(inv, weights=w.ravel(), minlength=uniq.size) * m
+        cells = np.bincount(inv, minlength=uniq.size) * m
+        fb = np.asarray(self.case.batch.grid.freqs_hz)[gm.band_idx]
+        fmean = np.bincount(inv, weights=np.broadcast_to(fb, key.shape).ravel(),
+                            minlength=uniq.size) / (cells / m)  # fmt: skip
+        frame = uniq // 2_000_000
+        r_kind = (uniq // 1_000_000) % 2
+        r_index = uniq % 1_000_000
+        cls = np.where(r_kind == GR.LINE, GR._line_class(r_index), GR._gap_class(fmean))
+        return dict(
+            S=s, K=k, cells=cells.astype(np.int64), kind=r_kind, index=r_index, frame=frame,
+            window=np.asarray(self.case.frame_window)[frame], block=gm.frame_block[frame],
+            cls=cls, freq=fmean,
+        )  # fmt: skip
+
     def value_and_grad(self) -> tuple[float, Tensor]:
         """Full objective (data + ``-log p``) and its gradient in :meth:`get_flat` order."""
         self._zero_grad()
