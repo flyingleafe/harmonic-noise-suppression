@@ -163,6 +163,18 @@ def test_o1pw_selects_only_its_own_units(reducer, tmp_path) -> None:
     assert v["cases"]["d3hover"]["status"].startswith("missing (no bounded unit")
 
 
+def test_history_control_is_its_own_optimiser_group(reducer, tmp_path) -> None:
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    for opt in ("lbfgsb", "lbfgsb-h128"):
+        uid = f"nov18__O1pw__{opt}__r0"
+        row = dict(case="nov18", arm="O1pw", uid=uid, optimiser=opt, restart=0)
+        (raw / f"{uid}.json").write_text(json.dumps(row))
+    rows = reducer._bounded_rows(raw, "nov18", "O1pw")
+    assert sorted(r["optimiser"] for r in rows) == ["lbfgsb", "lbfgsb-h128"]
+    assert reducer._bounded_rows(raw, "nov18", "QSLrelpw") == []
+
+
 def test_relative_defaults_and_receipt_selection(reducer, tmp_path, monkeypatch) -> None:
     # Identity-only inventory: no O0 reference, so nothing can be scored.
     monkeypatch.setattr(reducer, "ROOT", tmp_path)

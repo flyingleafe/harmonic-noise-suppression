@@ -100,8 +100,9 @@ def _rows(raw: Path, pattern: str) -> list[dict[str, Any]]:
 
 
 def _bounded_pattern(case: str, arm: str) -> str:
-    solver = "lbfgsb*" if arm == "QSLpw" else "lbfgsb"
-    return f"{case}__{arm}__{solver}__r*.json"
+    """Every L-BFGS-B variant of ``arm`` (``lbfgsb``, ``lbfgsb-matched``, ``lbfgsb-h128``);
+    each optimiser label is reduced as its own group, never as extra starts."""
+    return f"{case}__{arm}__lbfgsb*__r*.json"
 
 
 def _bounded_rows(raw: Path, case: str, arm: str) -> list[dict[str, Any]]:
