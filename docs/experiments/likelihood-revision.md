@@ -62,10 +62,11 @@ stopped convergence or calibration job is part of this study.
   likelihood. Use three paired calibration seeds (0–2); no proposal
   selection or calibration on evaluation draws or held-out audio.
 - **Prior and likelihood.** Fit all six log variances together. The default
-  prior is exchange-neutral: independent normals with centre `log(.05)`
-  and SD `1.5`, restricted to the calibration range. It is a stated weak
-  prior, not a flight measurement. Use the covariance of the **mean of
-  whole-window residuals**, not a count of mics, bins or adjacent frames.
+  prior sets equal log centres `log(.05)` and SDs `1.5` for the two variances.
+  Their calibration supports differ, so even this prior need not give
+  `Pr(a>p)=.5`. It is a modelling choice, not a flight measurement.
+  Use the covariance of the **mean of whole-window residuals**, not a count
+  of mics, bins or adjacent frames.
   Freeze it before fitting; shrink the window correlation halfway to the
   identity and floor each marginal variance by the reference-render
   variance including uncertainty in its three-replicate mean. Measurements
@@ -84,6 +85,12 @@ stopped convergence or calibration job is part of this study.
   coordinates to vary, ≤.20 shift in `f` across prior tilts, and neither
   variance in the outer 1% of its log range. Report disagreement between
   halves separately; do not count prior-only agreement as recovery.
+  As a check beyond local curvature, integrate the same summary likelihood
+  against the actual truncated prior using two scrambled Sobol sets of
+  32,768 points. Report prior and posterior 5th/50th/95th percentiles and
+  `Pr(a>p)`; withhold the posterior interval when either effective sample
+  size is below 100 or the two median fractions differ by more than .05.
+  This checks numerical integration, not empirical coverage.
 - **Blind score on planted waveforms.** Use the original matched family
   and nuisance from amendment 17 on D3SET hover, MD2 and FLY018. The
   split and total are not optimizer inputs. On complementary `.2/.8`
@@ -97,11 +104,41 @@ stopped convergence or calibration job is part of this study.
   `O0p` plain Adam r0 nuisance fit (4,000 steps, no fitted L-BFGS pilot).
   Keep the base per-order rates and recompute phase widths consistently.
   Compare held-out third-octave and visible-order errors to that exact
-  Adam fit (same orders, +.30 dB margin). Report raw modulation estimates
-  even when not supported. A conservative update changes only
-  data-informed, restart-compatible classes; leaving everything unchanged
-  is not a success. Agreement between the two November recordings is a
-  separate replication check, not a prior that forces them together.
+  Adam fit (same orders, +.30 dB margin). Report the raw estimates even
+  when unsupported. An update must be data-informed, restart-compatible
+  and satisfy the existing bench AM-variance cap for every affected order,
+  `p ≤ 3` and reconstructed phase width ≤24 Hz. A failure is not repaired
+  by clipping. No changed classes is not a success. Report fit-half
+  reproducibility separately: `|Δf| ≤ .20` and both component variances
+  within a factor of two. November cross-flight agreement is a replication
+  check, not a prior that forces the recordings together.
+  On the two held-out windows also compare the observed polar statistics
+  to predictions from full-mixture renders of the original and adopted
+  payloads (paired fresh seeds 32–39). This tests something the mean
+  spectrum cannot. It is not used to select a fit or calibrate the likelihood.
+
+**Retrospective control: how much did window power alone tell us?**
+Reuse amendment 17's archived calibration and test draws, here **giving**
+the fit the true total `.06` and common rate `.18 Hz`. Interpolate the
+recording-level lag covariance between the `.02` and `.98` AM-fraction
+anchors. Use `1.25 × max(var_cal02, var_cal98)` for the variance of a new
+whole-recording summary minus its calibrated mean (four calibration
+draws per anchor). Do not divide by the number of microphones or frames.
+Integrate the one-dimensional logit-fraction posterior with prior SD
+`sqrt(2) × 1.5` and prior centres at fractions `.2`, `.5` or `.8`, on the
+same `[.02,.98]` interval. This is a conditional scalar control, not the
+six-parameter fit or an uncertainty-coverage result.
+
+The neutral posterior median got the dominant component right on 59/64
+measurable trials, but its 90% interval excluded an even split on the
+correct side on only 22/64. D3SET orders 1–3 had no direct measurement.
+On MD2 orders 1–3, all eight medians were correct under all
+three priors and seven neutral intervals separated the components. On
+D3SET orders 4–8 that was three and zero, with a median `.342` change of
+AM fraction between the tilted priors. Thus a point estimate can look
+reproducible without decisive evidence for the split even when the total
+is supplied. Source: `joint-modulation/known-total-control/summary.json`
+(source digests, all priors, per-draw intervals and direction checks).
 
 ## Setup (pre-registered 2026-12-02, before any run)
 
@@ -1500,6 +1537,11 @@ multiplier. Free/active coordinate counts were 339/6 (D3SET hover), 446/10
 (MD2), 571/4 (FLY018) and 568/7 (FLY022). This supports constrained local
 minima conditional on the measured priors, weights and labels, not global
 optimality or uncertainty coverage.
+In the observed free-face inverse Hessian's 14×14 marginal floor GP
+coefficient block, 6/8/8/7 eigenvalues are ≥ 0.5 on D3SET hover, MD2,
+FLY018 and FLY022, respectively, against unit prior variance
+(`z ~ N(0,I)`): these are local curvature ratios in standardised floor
+modes, not coverage or independent dB control measurements.
 
 The pilot-free November log shaft scales are 1.7328860 and 1.8325112,
 with conditional block-sandwich SEs of 0.0333276 and 0.0502406. Their
