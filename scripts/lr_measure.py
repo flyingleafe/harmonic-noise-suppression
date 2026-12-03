@@ -141,15 +141,18 @@ def _prep_worker(unit: Unit) -> dict[str, Any]:
 
 
 def _truth(
-    case: str, source: str, groups: list[dict[str, Any]], k_top: int
-) -> list[dict[str, Any]]:
-    """Per group: the variant payload's median ``sigma2_amp`` / ``gamma_amp_hz``
-    over the orders the estimator used (all of the group's orders <= ``k_top``
-    when it reports none)."""
+    case: str, source: str, seed: int, groups: list[dict[str, Any]], k_top: int
+) -> tuple[list[dict[str, Any]], str]:
+    """Per group: the rendered twin payload's (:func:`twin.truth_payload`, the
+    payload :func:`twin.render_windows` draws before :func:`twin.forward_transfer`)
+    median ``sigma2_amp`` / ``gamma_amp_hz`` over the orders the estimator used
+    (all of the group's orders <= ``k_top`` when it reports none); and that
+    payload's sha256."""
     from experiments.likelihood_revision import structure as ST
     from experiments.likelihood_revision import twin as TW
 
-    ped = TW.variant_payload(TW.incumbent_payload(case), source)["params"]["pedestal"]
+    pay = TW.truth_payload(case, TW.TwinSpec(source, seed))
+    ped = pay["params"]["pedestal"]
     s2 = np.asarray(ped["sigma2_amp"], dtype=np.float64)
     ga = np.asarray(ped["gamma_amp_hz"], dtype=np.float64)
     out = []
@@ -165,7 +168,7 @@ def _truth(
                 orders=ks,
             )
         )
-    return out
+    return out, TW.payload_sha256(pay)
 
 
 def _measure_worker(unit: Unit) -> dict[str, Any]:
@@ -198,9 +201,12 @@ def _measure_worker(unit: Unit) -> dict[str, Any]:
         result=res,
         git=p["git"],
     )
+    if source != "real":
+        # the gates read the analysed audio's own local floor (no planted reference)
+        rec["twin_audio"] = "twin.render_windows: truth_payload rendered, then forward_transfer"
     if meas in ("e1", "e2", "e3") and source != "real":
         k_top = min(ST.k_max_for(ST.frame_rps(w.rps, w.audio.shape[-1]), band) for w in wins)
-        rec["truth"] = _truth(case, source, res["groups"], k_top)
+        rec["truth"], rec["truth_payload_sha256"] = _truth(case, source, seed, res["groups"], k_top)
     rec["wall_s"] = time.time() - t0
     return _finite(rec)
 
@@ -463,16 +469,35 @@ def _meff_octaves(ix: dict, cases: list[str]) -> list[dict[str, Any]]:
     return out
 
 
+def carried_rows(carry: Path | None, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The REAL-data units of an earlier output ``carry`` (``<carry>/raw``) that
+    ``rows`` lacks, unchanged, each tagged ``carried_from`` (twins are never carried)."""
+    if carry is None:
+        return []
+    have = set(_index(rows))
+    out = []
+    for p in sorted((Path(carry) / "raw").glob("*.json")):
+        r = json.loads(p.read_text())
+        key = (r.get("case"), r.get("source"), r.get("measurement"))
+        if r.get("source") == "real" and "measurement" in r and key not in have:
+            out.append(r | dict(carried_from=str(carry)))
+    return out
+
+
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     ix = _index(rows)
     cases = [c for c in CASES if any(k[0] == c for k in ix)] + sorted(
         {k[0] for k in ix} - set(CASES)
     )
+    carried = [r for r in rows if r.get("carried_from")]
     return _finite(
         dict(
             n_units=len(ix),
             cases=cases,
-            git=sorted({str(r["git"]) for r in rows if r.get("git")}),
+            git=sorted({str(r["git"]) for r in rows if r.get("git") and not r.get("carried_from")}),
+            carried=sorted(f"{r['case']}/{r['source']}/{r['measurement']}" for r in carried),
+            carried_from=sorted({str(r["carried_from"]) for r in carried}),
+            carried_git=sorted({str(r["git"]) for r in carried if r.get("git")}),
             P1a=_p1a(ix, cases),
             P3a=_p3a(ix, cases),
             P3b=_p3b(ix, cases),
@@ -498,9 +523,18 @@ def _est_cell(e: dict[str, Any] | None, key: str) -> str:
 
 
 def render_md(s: dict[str, Any]) -> str:
+    cset = set(s.get("carried") or [])
+
+    def cm(case: str, src: str, *meas: str) -> str:
+        """`` ‡`` when any of ``meas`` of (case, src) is a carried unit."""
+        return " ‡" if any(f"{case}/{src}/{m}" in cset for m in meas) else ""
+
     L = ["# Likelihood revision — structure measurements", ""]
     L.append(f"Units {s['n_units']} · cases {', '.join(s['cases'])} · git {', '.join(x[:12] for x in s['git'])}"
              + (f" · missing {', '.join(s['missing'])}" if s["missing"] else ""))  # fmt: skip
+    if cset:
+        L += ["", f"‡ = real-data unit carried unchanged from {', '.join(s['carried_from'])} "
+              f"(git {', '.join(x[:12] for x in s['carried_git'])}), not re-measured in this run."]  # fmt: skip
     L += [
         "",
         "## P1a — microphones (real fit windows, M-a)",
@@ -510,7 +544,7 @@ def render_md(s: dict[str, Any]) -> str:
     ]
     for r in s["P1a"]:
         L.append(
-            f"| {r['case']} | {r['item']} | {_f(r['value'])} | {r['threshold'] or '—'} | {r['verdict']} |"
+            f"| {r['case']}{cm(r['case'], 'real', 'ma')} | {r['item']} | {_f(r['value'])} | {r['threshold'] or '—'} | {r['verdict']} |"
         )
     L += [
         "",
@@ -529,13 +563,13 @@ def render_md(s: dict[str, Any]) -> str:
           "Pass = right sign by ≥ 2 SE.", "",
           "| case | source | orders | I − Q | in-phase excess | quadrature excess | n | expected | verdict |", "|---|---|---|--:|--:|--:|--:|---|---|"]  # fmt: skip
     for r in s["P3b"]:
-        L.append(f"| {r['case']} | {r['source']} | {r['subset']} | {_pm(r['value'], r['se'], 5)} | {_f(r.get('inphase'), 5)} | "
+        L.append(f"| {r['case']} | {r['source']}{cm(r['case'], r['source'], 'mc')} | {r['subset']} | {_pm(r['value'], r['se'], 5)} | {_f(r.get('inphase'), 5)} | "
                  f"{_f(r.get('quadrature'), 5)} | {r.get('n', '—')} | {r['threshold']} | {r['verdict']} |")  # fmt: skip
     L += ["", "## P3c — order factor ∝ k (real, M-d)", "", "| case | share ∝ k | free factor | raw ∝ k | orders used / candidates | units | threshold | verdict |",
           "|---|--:|--:|--:|--:|--:|---|---|"]  # fmt: skip
     for r in s["P3c"]:
         g = r.get("gates") or {}
-        L.append(f"| {r['case']} | {_pm(r['value'], r.get('se'))} | {_f(r.get('free'))} | {_f(r.get('raw'))} | "
+        L.append(f"| {r['case']}{cm(r['case'], 'real', 'md')} | {_pm(r['value'], r.get('se'))} | {_f(r.get('free'))} | {_f(r.get('raw'))} | "
                  f"{g.get('used', '—')}/{g.get('candidates', '—')} | {g.get('units', '—')} | {r['threshold']} | {r['verdict']} |")  # fmt: skip
     L += ["", "## Amplitude module — E1 / E2 / E3 per order group", "",
           "`σ²_A` (natural-log amplitude variance) and `γ_A` (Hz) ± SE; truth = the twin payload's median over the orders used; "
@@ -546,7 +580,7 @@ def render_md(s: dict[str, Any]) -> str:
         if not any(r.get(m) for m in ("e1", "e2", "e3")):
             continue
         t = r.get("truth") or {}
-        L.append(f"| {r['case']} | {r['source']} | {r['group']} | {_f(t.get('sigma2_A'), 4)} | "
+        L.append(f"| {r['case']} | {r['source']}{cm(r['case'], r['source'], 'e1', 'e2', 'e3')} | {r['group']} | {_f(t.get('sigma2_A'), 4)} | "
                  + " | ".join(_est_cell(r.get(m), "sigma2_A") for m in ("e1", "e2", "e3"))
                  + f" | {_f(t.get('gamma_A_hz'))} | "
                  + " | ".join(_est_cell(r.get(m), "gamma_A_hz") for m in ("e1", "e2", "e3")) + " |")  # fmt: skip
@@ -558,7 +592,7 @@ def render_md(s: dict[str, Any]) -> str:
         mc = r.get("mc")
         md = r.get("md")
         cell = lambda d: f"{d['passed']}/{d['candidates']}" if d else "—"  # noqa: E731
-        L.append(f"| {r['case']} | {r['source']} | "
+        L.append(f"| {r['case']} | {r['source']}{cm(r['case'], r['source'], 'mc', 'md', 'e1', 'e2', 'e3')} | "
                  + (f"{mc['passed']}/{mc['in_band']} ({_f(mc['fraction'])})" if mc else "—") + " | "
                  + (f"{md['used']}/{md['candidates']}" if md else "—")
                  + f" | {cell(r.get('e1'))} | {cell(r.get('e2'))} | {cell(r.get('e3'))} |")  # fmt: skip
@@ -571,7 +605,11 @@ def render_md(s: dict[str, Any]) -> str:
             for o in octs:
                 v = r["octaves"].get(f"oct{o}")
                 cells.append("—" if v is None else f"{_f(v[0], 2)} ({_f(v[1], 2)})")
-            L.append(f"| {r['case']} | {r['kind']} | " + " | ".join(cells) + " |")
+            L.append(
+                f"| {r['case']}{cm(r['case'], 'real', 'ma')} | {r['kind']} | "
+                + " | ".join(cells)
+                + " |"
+            )
     return "\n".join(L) + "\n"
 
 
@@ -617,15 +655,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         for m in args.measurements
         if (c, s) in ok_prep
     ]
+    carry = args.carry
     res = run_grid(units, _measure_worker, str(args.out), jobs=args.jobs, mp_context="spawn",
-                   resume=not args.no_resume, summarize=summarize)  # fmt: skip
+                   resume=not args.no_resume,
+                   summarize=lambda rows: summarize(rows + carried_rows(carry, rows)))  # fmt: skip
     _write_summary(args.out, res.summary)
     return max(pres.exit_code, res.exit_code)
 
 
 def cmd_summarize(args: argparse.Namespace) -> int:
     rows = [json.loads(p.read_text()) for p in sorted((args.out / "raw").glob("*.json"))]
-    s = summarize(rows)
+    s = summarize(rows + carried_rows(args.carry, rows))
     (args.out / "summary.json").write_text(json.dumps(s, indent=1, allow_nan=False) + "\n")
     _write_summary(args.out, s)
     print(render_md(s))
@@ -644,9 +684,12 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--seed", type=int, default=0)
     run.add_argument("--out", type=Path, default=OUT)
     run.add_argument("--cache", type=Path, default=CACHE)
+    carry_help = "an earlier output dir whose REAL units fill the summary, marked as carried"
+    run.add_argument("--carry", type=Path, default=None, help=carry_help)
     add_gridrun_args(run, jobs=4)
     sm = sub.add_parser("summarize")
     sm.add_argument("--out", type=Path, default=OUT)
+    sm.add_argument("--carry", type=Path, default=None, help=carry_help)
     args = ap.parse_args(argv)
     return cmd_run(args) if args.cmd == "run" else cmd_summarize(args)
 
