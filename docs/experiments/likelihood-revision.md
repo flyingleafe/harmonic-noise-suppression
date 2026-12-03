@@ -742,6 +742,18 @@ the best L-BFGS endpoint, yet its held-out V3 is 2.28 vs 1.88 dB. This
 demonstrates a better training value, **not** two proven local minima:
 neither endpoint meets the stationarity checks.
 
+Operationally, `optim.converged` compares the final iterate with the last
+saved parameter snapshot at or before 90% of the run. It requires
+`|J_end−J_ref| / |J_end| < 10⁻⁹` **and** the registered movement checks.
+Levels use the median absolute change (≤0.1 dB); floor controls use the
+maximum (≤0.1 dB); exponents use the maximum (≤0.02). The shaft log scale
+and the median per-order changes in log phase variance and log width have
+tolerance 0.05. This is not a bound on every individual harmonic.
+`log_s` is reported but has no separate tolerance; it is fixed in the
+pinned arms. The relative loss test uses the recorded objective including
+its constants, so it is not invariant to adding a constant to that loss.
+Physical movement and the independently reported projected gradient matter.
+
 How much of the Adam discrepancy is just overall level? On **32/32**
 mean-centred `SL2` and `SL2p` endpoints, moving every source and floor
 level by a common dB shift gives a quadratic in that shift on the actual
@@ -826,6 +838,12 @@ RMS; e.g. FLY022 is 8.98 dB lower at order 17 and 5.56 dB lower at order
 23. These are sums inside the local order masks, not identified powers of
 individual rotors. They neither rescue A4 nor justify enforcing a common
 source profile just to pass it.
+Different numbers of cells per order are not the main explanation: counting
+the actual masked held-out cells gives only 0.23 dB RMS exposure difference.
+Normalising each observed order sum by its cell count changes the 5.35 dB
+contrast to 5.37 dB, not to 2 dB. Mask indices were checked by replaying the
+stored predicted order sums from their spectrum arrays (maximum relative
+error 2.1×10⁻⁸).
 
 ### Real-data uncertainty and fixed dispersion
 
