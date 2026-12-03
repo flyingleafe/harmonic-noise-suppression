@@ -331,9 +331,12 @@ Each is dated and states what it changes; nothing above was edited.
    `Flights/Distance test flights/24 avril vol 2` (every rotor's command sd
    under 2 % of its mean: fit 4 s at 174, 200, 214, 273, 311, 331, 379, 435
    s; held out 8 s at 282, 402 s) with speeds refined from the audio, the
-   `d3set` front end otherwise. The comb is run on every case as a label
-   gate: a rotor with visible lines passes if its comb peaks within 0.1 % of
-   the label.
+   `d3set` front end otherwise. The comb is run on every case; a rotor with
+   visible lines passes if its comb peaks within 0.1 % of the label.
+   (2026-12-03, after the run: the comb decides only where a rotor's lines
+   are clear of its neighbours'. On `nov18` and `nov22`, whose labels are
+   measured, each rotor's peak moves 0.8–1.8 % towards its nearest neighbour
+   with a gain of about 0.2 nats, so the comb is not used as a gate there.)
 
 ## Results
 
@@ -476,6 +479,27 @@ brackets is the spread of a law where it matters.
 - Acceptance A1c under L-BFGS on `md2` and the November flights: `SL2` on
   `nov22` passes 3 of 4 restarts; no other arm passes any, mostly on a law
   more than three prior standard deviations from its centre or at a cap.
+
+### D3SET labels (`d3hover`)
+
+The refiner (the project's `F_VK` trajectory optimiser, seeded by commands
+low-passed at 2 Hz and scaled per rotor) ran on the ten windows; commit
+`483f547b`, tables in `results/likelihood_revision/labels/d3hover.md`.
+
+- The commands are off by a rotor-specific factor over the whole flight:
+  0.987 (rotor 0), 0.978 (rotor 1), 0.957 (rotor 3). Rotor 2 shows no lines
+  within ±5 %.
+- Rotor 1, the loudest, passes in nine windows (comb at the label 1.0–2.2
+  nats where it was −0.6 to 0.5 before) and misses the tenth by 0.05 nats.
+- Rotor 0 passes in five windows and misses narrowly in three; in two more
+  it has no lines separate from rotor 1's. Four windows are flagged as
+  crossings (the two commands within 1.5 rev/s).
+- Rotor 3 is refined in five windows (0.5–1.0 nats); elsewhere rotors 2 and
+  3 carry the command scaled by the window's visible rotors.
+- Cost: 14–34 s per 4 s window on two laptop threads.
+
+So the two loud rotors have line-accurate labels on `d3hover`, the two quiet
+ones do not; at the pinned speed law their lines are 6–12 dB lower.
 
 ## Conclusion
 
