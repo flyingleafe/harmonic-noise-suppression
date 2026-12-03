@@ -874,6 +874,39 @@ Reproduction: sum `gp.loss_traces` over task chunks; compute
 under `native_report`. The MD2 cruise trace is the `lee2026_gp__cruise.json`
 fit receipt of `genpaper-r7-regimes-cpu-170b8a` (SHA-256 `4bbbc33bb786…`).
 
+### First strict convergence: bounded `QSLpw` on D3SET hover
+
+On the April hover, both independent starts of the amendment-18 procedure
+meet the original stationarity rule. The generator, training contrast,
+priors, O0p pilot and fixed widths are unchanged. The differences are
+analytical elimination of the quadratic hierarchy, finite bounds on the
+natural phase variances, and diagonal scaling for stock L-BFGS-B. This
+test does **not** distinguish the contribution of each change.
+
+| Start | Accepted iterations | Objective evaluations | Last-window relative objective change | Largest floor change (dB) | Natural projected-gradient ∞-norm |
+|---|---:|---:|---:|---:|---:|
+| Data-driven r0 | 615 | 641 | 5.02×10⁻¹² | 0.00011 | 0.00079 |
+| Perturbed r1 | 632 | 669 | 9.35×10⁻¹² | 0.00098 | 0.00048 |
+
+Both stopped at SciPy's function tolerance, **not** its gradient tolerance.
+The objectives differ by 9.13×10⁻⁸ nats, the held-out spectra by
+0.0000182 dB RMS, and no visible line level differs by more than 0.00046 dB.
+The selected endpoint's held-out V3/V4 change against `O0` is
++0.041/−0.313 dB. Both pass the per-start amended sense/agreement checks.
+Seven variances reach the allowed upper bound, so the original no-bound
+check still fails. Neither the fixed speed laws nor the held 4.681 Hz
+widths have been recovered from the recording.
+
+Both original QSLpw starts and the bounded fits name the same pilot payload
+(`bc6472eec3fd…`). Recomputing the pilot weights on this accelerator
+changed `φ` by at most 8.8×10⁻¹³ relative; the largest start-objective
+discrepancy was 2.3×10⁻¹⁴ relative. The diagonal metric took 24 gradient
+evaluations (6.1 s, shared). The solves took 155 and 169 s on an A100-80.
+Sources: `profiled/raw/` and `profiled/spectra/`, job `lr-prof-d3hover-5c91f8`.
+Complete r2/r3 for a case after both screen starts meet stationarity,
+per-start A1c, and the A2 margins. A two-start success is not the full
+two-optimizer test or evidence of cross-dataset success.
+
 ## Conclusion
 
 **Interim decision (3 December, before the full bounded-solver and
@@ -888,9 +921,9 @@ import the phase width from the bench prior. It passes the held-out margins
 and the per-start part of amended A1c from the first two L-BFGS starts on
 all three primary supports; **none of those six starts converged**. The
 2,000-iteration `O0p` pilot is also part of the current procedure—it is not
-a fit with no preprocessing. Even a converged bounded solve would certify
-an optimum *conditional* on the labels, AM measurement and held widths and
-laws. It would not show that cruise audio identified those quantities.
+a fit with no preprocessing. The first two **bounded** solves on D3SET
+hover did converge. That is conditional on the labels, AM measurement and
+held widths and laws; it does not show that cruise audio identified them.
 
 For the hypothesis audit, distinguish three tests: held-out sound against
 real recordings, numerical stationarity at the same objective, and parameter
