@@ -1292,11 +1292,12 @@ def summarize(out: Path) -> dict[str, Any]:
     # P1d, twin half: the common gains vanish and SL2 equals SL (polished, seed-0 se of SL)
     p1d_twin = {}
     for case, arms in cells.items():
-        if (
-            case in truths
-            or "groups" not in arms.get("SL2", {})
-            or "groups" not in arms.get("SL", {})
-        ):
+        if case in truths:
+            continue
+        have = [a for a in ("SL", "SL2") if "groups" in arms.get(a, {})]
+        if len(have) == 1:  # one side measured, the other not run: unscored
+            p1d_twin[case] = {"status": "unscored", "pass": False, "measured_arms": have}
+        if len(have) < 2:
             continue
         vc = arms["SL2"].get("common_v", {}).get("per_kind_median", [])
         se_sl = np.sqrt(np.asarray(hess[_uid(case, "SL", 0, 0)]["se2"], dtype=float))
@@ -1315,7 +1316,8 @@ def summarize(out: Path) -> dict[str, Any]:
                 diffs[g] = float(np.median(d))
         low = bool(vc) and all(v <= COMMON_V_LOW for v in vc)
         eq = bool(diffs) and all(v <= SL2_EQ_SE for v in diffs.values())
-        p1d_twin[case] = {"pass": low and eq, "common_v_low": low, "sl2_equals_sl": eq,
+        p1d_twin[case] = {"status": "pass" if low and eq else "fail", "pass": low and eq,
+                          "common_v_low": low, "sl2_equals_sl": eq,
                           "common_v": vc, "median_abs_diff_se": diffs}  # fmt: skip
     # P1e: SL calibrated on every group, and the amplitude process from twins A and B
     p1e = {}
@@ -1332,22 +1334,21 @@ def summarize(out: Path) -> dict[str, Any]:
             amp[variant] = _sl_table(frow, sl) | {"polished": ok}
             if not ok:
                 caveats.append(f"{frow['uid']}: SL hyperparameters from the lbfgs endpoint")
-        p1e[case] = {"pass": len(amp) == 2 and all(a["pass"] for a in amp.values()),
-                     "amplitude": amp}  # fmt: skip
+        # a variant not fitted is unmeasured; a measured miss fails the case regardless
+        st = C.combine_status(*(("pass" if amp[v]["pass"] else "fail") if v in amp else "unscored"
+                                for v in ("A", "B")))  # fmt: skip
+        p1e[case] = {"status": st, "pass": st == "pass", "amplitude": amp}
     sl_vr = C.a3_verdict(vr_by_arm.get("SL", {}))
-    verdicts = dict(
+    p1e_st = C.combine_status(sl_vr["status"], C.verdict_of(p1e)["status"])
+    verdicts: dict[str, Any] = dict(
         P1c=C.p1c_verdict(vr_by_arm.get("O0", {}), vr_by_arm.get("CW", {})),
         A3={arm: C.a3_verdict(v) for arm, v in vr_by_arm.items()},
-        P1d_twin={
-            "pass": bool(p1d_twin) and all(v["pass"] for v in p1d_twin.values()),
-            "cases": p1d_twin,
-        },  # fmt: skip
-        P1e={
-            "pass": sl_vr["pass"] and bool(p1e) and all(v["pass"] for v in p1e.values()),
-            "variance_ratio": sl_vr,
-            "amplitude": p1e,
-        },  # fmt: skip
+        P1d_twin=C.verdict_of(p1d_twin),
+        P1e={"status": p1e_st, "pass": p1e_st == "pass", "variance_ratio": sl_vr, "amplitude": p1e},
     )
+    if truths and all(c in truths for c in cells):  # a twin-P-only tree: A3 only
+        for k in ("P1c", "P1d_twin", "P1e"):
+            verdicts[k]["applicable"] = False
     return dict(
         cells=cells,
         truths=truths,
@@ -1389,7 +1390,8 @@ def _f(v: Any, nd: int = 2) -> str:
 
 
 def _pf(v: dict[str, Any]) -> str:
-    return "PASS" if v["pass"] else "FAIL"
+    """PASS / FAIL / UNSCORED of a verdict (``status``; bare ``pass`` records are measured)."""
+    return str(v.get("status", "pass" if v["pass"] else "fail")).upper()
 
 
 def _fail(c: dict[str, Any]) -> str:
@@ -1439,23 +1441,35 @@ def summary_md(s: dict[str, Any]) -> str:
         ) + ". Their variance ratios leave out coordinates at a cap or edge at any seed's "
             "estimate or the truth (`n capped` in the cells)."]  # fmt: skip
     L += ["", "## Verdicts", ""]
-    L.append(f"- **P1c** {_pf(v['P1c'])} (O0 ≥ 5 on line levels and laws: {_pf(v['P1c']['o0'])};"
-             f" CW in [1/3, 3]: {_pf(v['P1c']['cw'])})")  # fmt: skip
-    for case, c in v["P1c"]["o0"]["cases"].items():
-        L.append(f"  - O0 {case}: {_pf(c)}{_fail(c)}")
+    p_only = v["P1c"].get("applicable") is False
+    if p_only:
+        L.append("- **P1c, P1d (twin half), P1e**: not applicable on a twin-P-only tree (no "
+                 "free-law O0/CW, twin A SL/SL2 or twin B cells); A3 only.")  # fmt: skip
+    else:
+        L.append(f"- **P1c** {_pf(v['P1c'])} (O0 ≥ 5 on line levels and laws: "
+                 f"{_pf(v['P1c']['o0'])}; CW in [1/3, 3]: {_pf(v['P1c']['cw'])})")  # fmt: skip
+        for case, c in v["P1c"]["o0"]["cases"].items():
+            L.append(f"  - O0 {case}: {_pf(c)}{_fail(c)}")
     for arm, a in v["A3"].items():
         label = "A3 (identified groups not at a cap)" if truths else "A3"
         L.append(f"- **{label}** {arm}: {_pf(a)}; " + "; ".join(
             f"{case} {_pf(c)}" + (_a3_split(c) if case in truths else _fail(c))
             for case, c in a["cases"].items()))  # fmt: skip
-    L.append(f"- **P1d (twin half)** {_pf(v['P1d_twin'])}; " + "; ".join(
-        f"{case}: SL2 v_c (line, gap) {[_f(x, 3) for x in c['common_v']]} vanished "
-        f"{c['common_v_low']}, SL2 = SL {c['sl2_equals_sl']}"
-        for case, c in v["P1d_twin"]["cases"].items()))  # fmt: skip
-    p1e = v["P1e"]
-    L.append(f"- **P1e** {_pf(p1e)} (SL variance ratio: {_pf(p1e['variance_ratio'])}; "
-             + "; ".join(f"{case} {_pf(c)}{_fail(c)}"
-                         for case, c in p1e["variance_ratio"]["cases"].items()) + ")")  # fmt: skip
+    if not p_only:
+        L.append(f"- **P1d (twin half)** {_pf(v['P1d_twin'])}; " + "; ".join(
+            f"{case}: SL2 v_c (line, gap) {[_f(x, 3) for x in c['common_v']]} vanished "
+            f"{c['common_v_low']}, SL2 = SL {c['sl2_equals_sl']}" if "common_v" in c
+            else f"{case}: UNSCORED (only {', '.join(c['measured_arms'])} run)"
+            for case, c in v["P1d_twin"]["cases"].items()))  # fmt: skip
+        p1e = v["P1e"]
+        L.append(f"- **P1e** {_pf(p1e)} (SL variance ratio: {_pf(p1e['variance_ratio'])}; "
+                 + "; ".join(f"{case} {_pf(c)}{_fail(c)}"
+                             for case, c in p1e["variance_ratio"]["cases"].items()) + "; "
+                 + "; ".join(f"{case} amplitude {_pf(c)} ({', '.join(c['amplitude']) or 'none'} "
+                             "fitted)" for case, c in p1e["amplitude"].items()) + ")")  # fmt: skip
+    L.append("")
+    L.append("UNSCORED: a required side was not measured and no measured side fails; a "
+             "measured failure of any side is FAIL.")  # fmt: skip
     if s["caveats"]:
         L += ["", "**Caveats.** " + " · ".join(s["caveats"])]
     for case, arms in s["cells"].items():

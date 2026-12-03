@@ -887,8 +887,32 @@ def _rated(groups: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
     }
 
 
-def _verdict(cases: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
-    return {"pass": bool(cases) and all(c["pass"] for c in cases.values()), "cases": dict(cases)}
+#: Verdict states: measured and met, measured and not met, not (fully) measured.
+STATUSES = ("pass", "fail", "unscored")
+
+
+def combine_status(*statuses: str) -> str:
+    """Evidence-aware conjunction of :data:`STATUSES`: a measured failure of any
+    part fails it, even with other parts unmeasured; otherwise any unmeasured
+    part (or no part at all) leaves it ``unscored``; ``pass`` only when every
+    part passed."""
+    if "fail" in statuses:
+        return "fail"
+    if statuses and all(s == "pass" for s in statuses):
+        return "pass"
+    return "unscored"
+
+
+def verdict_of(cases: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
+    """The conjunction over ``cases`` (each with a ``status``): ``status``
+    (:func:`combine_status`; no case at all is ``unscored``), ``pass`` (``status ==
+    "pass"``) and the cases."""
+    st = combine_status(*(str(c["status"]) for c in cases.values()))
+    return {"status": st, "pass": st == "pass", "cases": dict(cases)}
+
+
+def _case_status(n_fail: int, n_rated: int) -> str:
+    return "fail" if n_fail else ("pass" if n_rated else "unscored")
 
 
 def a3_verdict(vr: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
@@ -903,6 +927,7 @@ def a3_verdict(vr: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
         rated = _rated(groups)
         bad = {g: v for g, v in rated.items() if not _in_band(v)}
         cases[case] = {
+            "status": _case_status(len(bad), len(rated)),
             "pass": not bad and bool(rated),
             "failing": bad,
             "conservative": {g: v for g, v in bad.items() if v < BAND[0]},
@@ -914,7 +939,7 @@ def a3_verdict(vr: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
             },
             "n_groups": len(rated),
         }
-    return _verdict(cases)
+    return verdict_of(cases)
 
 
 LINE_LEVELS = ("p_a", "p_m")
@@ -926,14 +951,18 @@ def p1c_verdict(
     """P1c: under ``O0`` the variance ratio is >= 5 for the line levels
     (:data:`LINE_LEVELS`) and every shared-law coordinate (:data:`LAW_COORDS`)
     with an identified coordinate; under ``CW`` every group is within [1/3, 3]
-    (:func:`a3_verdict`). ``vr_*[case]`` are :func:`variance_ratio` results."""
+    (:func:`a3_verdict`). ``vr_*[case]`` are :func:`variance_ratio` results. A
+    side without a rated case is ``unscored``; the two sides combine by
+    :func:`combine_status`."""
     o0 = {}
     for case, groups in vr_o0.items():
         rated = {g: v for g, v in _rated(groups).items() if g in LINE_LEVELS + LAW_COORDS}
         bad = {g: v for g, v in rated.items() if v < 5.0}
-        o0[case] = {"pass": not bad and bool(rated), "failing": bad, "n_groups": len(rated)}
-    o0v, cw = _verdict(o0), a3_verdict(vr_cw)
-    return {"pass": o0v["pass"] and cw["pass"], "o0": o0v, "cw": cw}
+        o0[case] = {"status": _case_status(len(bad), len(rated)), "pass": not bad and bool(rated),
+                    "failing": bad, "n_groups": len(rated)}  # fmt: skip
+    o0v, cw = verdict_of(o0), a3_verdict(vr_cw)
+    st = combine_status(o0v["status"], cw["status"])
+    return {"status": st, "pass": st == "pass", "o0": o0v, "cw": cw}
 
 
 def p1d_verdict(
@@ -942,17 +971,21 @@ def p1d_verdict(
     """P1d (revised 2026-12-03), real-data part: ``laws[case][arm]`` a
     :func:`law_se` result. Per case the median over :data:`P1D_LAWS` of the
     sandwich ratio must exceed 3 under ``CW`` and ``SL`` and lie within
-    [1/3, 3] under ``SL2``."""
+    [1/3, 3] under ``SL2``; a case missing one of the arms is ``unscored``
+    unless a present arm already fails (:func:`combine_status`)."""
+    want = dict(CW=lambda m: m > BAND[1], SL=lambda m: m > BAND[1], SL2=_in_band)
     cases = {}
     for case, arms in laws.items():
         med = {
             arm: float(np.median([arms[arm][k]["ratio"] for k in P1D_LAWS]))
-            for arm in ("CW", "SL", "SL2")
+            for arm in want
             if arm in arms
         }
-        ok = len(med) == 3 and med["CW"] > BAND[1] and med["SL"] > BAND[1] and _in_band(med["SL2"])
-        cases[case] = {"pass": bool(ok), "median_ratio": med}
-    return _verdict(cases)
+        st = combine_status(
+            *(("pass" if want[a](med[a]) else "fail") if a in med else "unscored" for a in want)
+        )
+        cases[case] = {"status": st, "pass": st == "pass", "median_ratio": med}
+    return verdict_of(cases)
 
 
 #: P1e tolerances: ``sigma2_A`` within x1.5, ``gamma_A`` within x2 (the fitted

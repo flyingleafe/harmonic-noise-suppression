@@ -357,3 +357,44 @@ def test_local_reference_is_the_penalised_sampling_variance() -> None:
                                   np.array([True]))  # fmt: skip
     assert bad["x"]["n_retained"] == 0 and bad["x"]["dropped"] == [0]
     assert np.isnan(bad["x"]["empirical_over_reference"])
+
+
+def test_verdicts_are_evidence_aware() -> None:
+    """A measured failure fails a conjunction even with a side unmeasured; an
+    unmeasured required side otherwise leaves it unscored (never a FAIL); an
+    empty (twin-P-only) record is unscored throughout."""
+    assert C.combine_status("pass", "fail", "unscored") == "fail"
+    assert C.combine_status("pass", "unscored") == "unscored"
+    assert C.combine_status() == "unscored"
+    assert C.combine_status("pass", "pass") == "pass"
+
+    def vr(r: float) -> dict:
+        return {g: dict(ratio=r, n_identified=1) for g in ("p_a", "alpha_a")}
+
+    fail_missing = C.p1c_verdict({"d3set": vr(2.0)}, {})  # O0 measured below 5, CW not run
+    assert fail_missing["status"] == "fail" and fail_missing["cw"]["status"] == "unscored"
+    pass_missing = C.p1c_verdict({"d3set": vr(8.0)}, {})
+    assert pass_missing["status"] == "unscored" and not pass_missing["pass"]
+    assert C.p1c_verdict({"d3set": vr(8.0)}, {"d3set": vr(1.0)})["status"] == "pass"
+    empty = C.p1c_verdict({}, {})
+    assert empty["status"] == "unscored" and empty["o0"]["status"] == "unscored"
+    assert C.a3_verdict({})["status"] == "unscored"
+    no_rated = C.a3_verdict({"md2": {"p_a": dict(ratio=1.0, n_identified=0)}})
+    assert no_rated["cases"]["md2"]["status"] == "unscored"
+
+    def laws(r: float) -> dict:
+        return {k: dict(ratio=r) for k in C.LAWS}
+
+    only_cw = C.p1d_verdict({"nov18": {"CW": laws(9.0)}})
+    assert only_cw["status"] == "unscored"
+    assert C.p1d_verdict({"nov18": {"CW": laws(1.0)}})["status"] == "fail"
+    assert C.p1d_verdict({})["status"] == "unscored"
+
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    import lr_twin
+
+    assert lr_twin._pf(empty) == "UNSCORED" and lr_twin._pf(fail_missing) == "FAIL"
+    assert lr_twin._pf({"pass": True}) == "PASS"
