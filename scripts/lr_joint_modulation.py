@@ -53,10 +53,19 @@ REAL_SHA256 = {
     "nov18": "29e9285dd95c234981694cb9dc397442c7dc41dc37840c9e8d35be442209cdca",
     "nov22": "dbf719eaacc2c397fdad84c4376655e481f831c7a39c2ec2587d65dcb1533620",
 }
+DRIVER_SOURCE = "scripts/lr_joint_modulation.py"
+# The first campaign release (a608b7234d) has the same window generation
+# contract. Its complete receipts can be reduced without rerunning the grid.
+COMPATIBLE_GENERATION_DRIVERS = frozenset(
+    {"f07c771f3f7aa6888b31f3100094947f09d176a43a0f2c92fa32916c42369e8f"}
+)
 # Numerical replay tolerances, not the scientific +0.30 dB decision margin.
 # The archived spectra are float32 dB and the original forwards ran on CUDA.
 REPLAY_DB = 1e-4
 REPLAY_REL = 1e-6
+# Log-spaced, continuous coordinates may differ by a few ulps across libm
+# implementations. The discrete spectral bin axis must still match exactly.
+GEOMETRIC_AXIS_MAX_ULP = 4
 
 
 def _file_sha(path: Path) -> str:
@@ -140,7 +149,7 @@ def _reference(mode: str, case: str, fits: Path) -> tuple[dict, dict, dict]:
 
 def _production_sources() -> dict[str, str]:
     files = [
-        "scripts/lr_joint_modulation.py",
+        DRIVER_SOURCE,
         "scripts/lr_matched_modulation.py",
         "scripts/lr_fit.py",
         "src/utils/gridrun.py",
@@ -593,7 +602,23 @@ def _matched(cal: Any, obs: Any) -> dict:
     )
 
 
-def _check_nonmodulation(ch: Any, fit: Any, base: dict) -> None:
+def _check_geometric_axis(actual: Any, archived: Any, name: str) -> float:
+    import numpy as np
+
+    a, b = np.asarray(actual), np.asarray(archived)
+    if (
+        a.shape != b.shape
+        or a.dtype != np.float64
+        or b.dtype != np.float64
+        or not np.all(np.isfinite(a) & (a > 0))
+        or not np.all(np.isfinite(b) & (b > 0))
+    ):
+        raise AssertionError(f"{name}: expected matching positive finite float64 axes")
+    np.testing.assert_array_max_ulp(a, b, maxulp=GEOMETRIC_AXIS_MAX_ULP)
+    return float(np.max(np.abs(a - b), initial=0.0))
+
+
+def _check_nonmodulation(ch: Any, fit: Any, base: dict) -> float:
     import numpy as np
 
     from experiments.noise_model import flight_v4 as FV
@@ -626,7 +651,7 @@ def _check_nonmodulation(ch: Any, fit: Any, base: dict) -> None:
     np.testing.assert_allclose(
         m.ctrl_db().detach().cpu().numpy(), fl["ctrl_db"], atol=REPLAY_DB, rtol=0
     )
-    np.testing.assert_array_equal(np.asarray(m.grid.floor.ctrl_hz), fl["ctrl_hz"])
+    floor_axis_diff = _check_geometric_axis(m.grid.floor.ctrl_hz, fl["ctrl_hz"], "floor controls")
     np.testing.assert_array_equal(ch.data.geometry_db, mic["geometry_db"])
     np.testing.assert_allclose(
         [float(m.mu), float(m.sigma_b)], [fl["mean_db"], fl["shape_sd_db"]], atol=REPLAY_DB, rtol=0
@@ -638,6 +663,7 @@ def _check_nonmodulation(ch: Any, fit: Any, base: dict) -> None:
         or fl["b_f_ref_hz"] != FV.B_F_REF_HZ
     ):
         raise ValueError("archived shaft/floor law differs from the current v4 forward")
+    return floor_axis_diff
 
 
 def _predictive(
@@ -817,7 +843,7 @@ def _real_readouts(out: Path, prep: dict, row: dict, base: dict, result: dict) -
     _check_case(ch, base, source)
     fit = Fit.from_payload(ch, REAL_ARM, base)
     with torch.no_grad():
-        _check_nonmodulation(ch, fit, base)
+        floor_axis_diff = _check_nonmodulation(ch, fit, base)
     ro = row["readouts"]["heldout"]
     vis = LF._visible(ro["order_exp"], ro["order_floor"], int(base["pool"]["k_max"]))
     keep = vis - 1
@@ -845,7 +871,9 @@ def _real_readouts(out: Path, prep: dict, row: dict, base: dict, result: dict) -
         np.testing.assert_allclose(replay[key], ro[key], rtol=REPLAY_REL, atol=0, err_msg=key)
     for key in ("v3", "third_octave_err_db"):
         np.testing.assert_allclose(replay[key], ro[key], rtol=0, atol=REPLAY_DB, err_msg=key)
-    np.testing.assert_array_equal(replay["third_octave_hz"], ro["third_octave_hz"])
+    octave_axis_diff = _check_geometric_axis(
+        replay["third_octave_hz"], ro["third_octave_hz"], "third-octave centres"
+    )
     with np.load(source["spectra"]) as z:
         np.testing.assert_array_equal(freqs, z["freqs_hz"])
         archived_db = z["heldout_db"]
@@ -911,6 +939,9 @@ def _real_readouts(out: Path, prep: dict, row: dict, base: dict, result: dict) -
             max_abs_spectrum_db=float(np.max(np.abs(base_db - archived_db))),
             spectrum_tolerance_db=REPLAY_DB,
             order_power_rtol=REPLAY_REL,
+            geometric_axis_max_ulp=GEOMETRIC_AXIS_MAX_ULP,
+            floor_control_max_difference_hz=floor_axis_diff,
+            third_octave_max_difference_hz=octave_axis_diff,
             nonmodulation_verified=True,
         ),
         raw_map=raw,
@@ -1045,7 +1076,9 @@ def _summary_md(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _reduce(out: Path, prep: dict, row: dict, base: dict, units: list[Unit]) -> None:
+def _reduce(
+    out: Path, prep: dict, row: dict, base: dict, units: list[Unit], reduction_driver_sha256: str
+) -> None:
     import numpy as np
 
     from experiments.likelihood_revision.polar_posterior import design_points, fit_windows
@@ -1069,6 +1102,7 @@ def _reduce(out: Path, prep: dict, row: dict, base: dict, units: list[Unit]) -> 
         mode=mode,
         case=case,
         prepare=prep,
+        reduction_driver_sha256=reduction_driver_sha256,
         windows=window_rows,
         array="calibration.npz",
         calibration_shape=list(cal.shape),
@@ -1105,6 +1139,9 @@ def main() -> int:
     ap.add_argument(
         "--no-resume", action="store_true", help="replace preparation and rerender window units"
     )
+    ap.add_argument(
+        "--generation-driver-sha256", help="explicitly reuse a compatible archived driver in reduce"
+    )
     args = ap.parse_args()
     if args.jobs <= 0:
         ap.error("--jobs must be positive")
@@ -1112,6 +1149,8 @@ def main() -> int:
         ap.error("nov22 is real-only")
     if args.command == "reduce" and args.no_resume:
         ap.error("--no-resume is for run")
+    if args.command == "run" and args.generation_driver_sha256 is not None:
+        ap.error("--generation-driver-sha256 is for reduce")
     for key in THREAD_VARS:
         os.environ[key] = "1"
     selections = [
@@ -1152,9 +1191,17 @@ def main() -> int:
             )
         else:
             prep = json.loads((out / "prepare.json").read_text())
-            if prep["signature"] != signature or prep["gain_sha256"] != _file_sha(out / "gain.npz"):
-                raise ValueError(f"{out}: reduction inputs do not match preparation")
-        _reduce(out, prep, row, base, units)
+            saved = prep["signature"]
+            generated_by = args.generation_driver_sha256 or sources[DRIVER_SOURCE]
+            allowed_drivers = COMPATIBLE_GENERATION_DRIVERS | {sources[DRIVER_SOURCE]}
+            expected = dict(reference=ref, source_sha256={**sources, DRIVER_SOURCE: generated_by})
+            if (
+                generated_by not in allowed_drivers
+                or saved != expected
+                or prep["gain_sha256"] != _file_sha(out / "gain.npz")
+            ):
+                raise ValueError(f"{out}: reduction inputs do not match authenticated preparation")
+        _reduce(out, prep, row, base, units, sources[DRIVER_SOURCE])
     return 0
 
 
