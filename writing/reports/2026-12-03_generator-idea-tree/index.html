@@ -2144,7 +2144,7 @@ vertical-align: -.125em;
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">From rotor speed to sound</h1>
-<p class="subtitle lead">An idea tree for fitting the paper’s generator · 3 December 2026, 10:13 UTC</p>
+<p class="subtitle lead">An idea tree for fitting the paper’s generator · snapshot 3 December 2026, 10:13 UTC · later update 13:20 UTC</p>
 </div>
 
 
@@ -2162,7 +2162,8 @@ vertical-align: -.125em;
 
 
 <div class="status-lead">
-<p><strong>We can reproduce a cruise spectrum without recovering the parameters that produced it.</strong> No single objective has passed on D3SET, MD2 and the November flights. Of 186 real-data fits with plain Adam or L-BFGS, none met the convergence test. This tests a replacement for the paper’s staged calibration, not that calibration itself.</p>
+<p><strong>We can reproduce a cruise spectrum without recovering the parameters that produced it.</strong> No single objective has passed on D3SET, MD2 and the November flights. At the 10:13 UTC snapshot, none of 186 real-data fits with plain Adam or L-BFGS met the convergence test. This tests a replacement for the paper’s staged calibration, not that calibration itself.</p>
+<p><strong>Later update, 13:20 UTC:</strong> 239 real-data fits, still none converged. The held-width screen passed its per-start checks, which is not an acceptance. <a href="#update">What changed ↓</a> · <a href="#external">External baselines, same test ↓</a></p>
 </div>
 <div class="column-screen-inset">
 <div class="tree-tools">
@@ -2686,7 +2687,7 @@ Different starts predict nearly the same held-out mean spectrum: 0.13–0.32 dB 
 </dd>
 <dt>Stationarity (convergence)</dt>
 <dd>
-The recorded test requires both small changes in every parameter group and a small relative objective change over the last 10% of iterations. None of the fits in this snapshot met both conditions. On MD2, an <code>SL2</code> Adam endpoint finished 164.5 nats below the best L-BFGS endpoint but had worse held-out third-octave error (2.28 vs 1.88 dB). These are different endpoints, not two proven minima.
+The recorded test requires both small changes in every parameter group and a small relative objective change over the last 10% of iterations. None of the fits in this snapshot met both conditions. On MD2, an <code>SL2</code> Adam endpoint finished 164.5 nats below the best L-BFGS endpoint but had worse held-out third-octave error (2.28 vs 1.88 dB). These are different endpoints, not two proven minima. <a href="#external">Two external baselines under the same test ↓</a>
 </dd>
 <dt><code>A1c</code> is not a stationarity test</dt>
 <dd>
@@ -2698,8 +2699,61 @@ A broadened line can put power between harmonics that could otherwise be attribu
 </dd>
 </dl>
 </section>
+<section id="external" class="level2">
+<h2 class="anchored" data-anchor-id="external">Outside the tree: two external baselines, same test</h2>
+<p>These generators come from other papers. They are <strong>not</strong> branches of the tree above and do not descend from the paper’s generator. The generator comparison adapted them and fitted them on the same supports. The only question here is whether their fits pass the campaign’s stationarity test: relative objective change below 10⁻⁹ over the last 10 % of iterations, with every parameter group’s movement within tolerance.</p>
+<p><strong>Conclusion:</strong> pulse = solved on its grid, iterative test not applicable; GP = objective test failed.</p>
+<dl>
+<dt>Yang 2025 pulse model, adapted (<a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/baselines.py#L326-L419">fit code</a>)</dt>
+<dd>
+There is no iterative fit to test. Calibration enumerates a fixed 6 × 8 grid: six micromodulation ranges times eight white-noise ratios. For each candidate, the band equaliser is solved directly by least squares. The candidate with the smallest calibration Welch log-spectral distance is kept. With no optimiser trajectory, neither stationarity nor continuous identifiability of the chosen point is claimed. The minimum is shallow: on FLY022, with the published integer pulse spacing, the next-best candidate is only +0.00636 dB worse (<code>results/freeflight_generator_comparison/november_m100_fly022/yang/yang2025/fit.json</code>, <code>native_report.calibration_candidates</code>).
+</dd>
+<dt>Lee 2026 coefficient GP, adapted (<a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/gp_baseline.py#L585-L622">fit loop</a>, <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/gp_baseline.py#L1-L19">adaptation scope</a>, <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/regime_baselines.py#L1-L35">MD2 cruise fit</a>)</dt>
+<dd>
+The fit runs 200 Adam steps on the exact negative marginal log-likelihood, summed over the tasks of each chunk. The loss is logged before each update. Summing the chunk traces gives <em>J</em>. Its relative change over the last 10 % of steps misses 10⁻⁹ on every support, by five to six orders of magnitude (table). The D3SET fit is the original October flight, not the April hover. Only the final hyperparameters are stored, so the movement half of the test cannot be checked. The white and coloured broadband variants share this one fit. Nothing here concerns Lee et al.’s original joint waveform GP, which was not run.
+</dd>
+</dl>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Case</th>
+<th style="text-align: right;">Relative loss change (test: below 10⁻⁹)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>D3SET · 25 Oct</td>
+<td style="text-align: right;">1.93 × 10⁻³ (fails)</td>
+</tr>
+<tr class="even">
+<td>MD2 · FLY125 cruise</td>
+<td style="text-align: right;">2.76 × 10⁻⁴ (fails)</td>
+</tr>
+<tr class="odd">
+<td>FLY018</td>
+<td style="text-align: right;">4.92 × 10⁻⁴ (fails)</td>
+</tr>
+<tr class="even">
+<td>FLY022</td>
+<td style="text-align: right;">5.07 × 10⁻⁴ (fails)</td>
+</tr>
+</tbody>
+</table>
+<details>
+<summary>
+Fit records and calculation
+</summary>
+<p>Relative loss change = |<em>J</em><sub>200</sub> − <em>J</em><sub>180</sub>| / |<em>J</em><sub>200</sub>|, where <em>J</em><sub><em>n</em></sub> is the loss logged before update <em>n</em>, summed over the task chunks. Steps 180–200 are the last 10 % of the 200 steps.</p>
+<ul>
+<li>D3SET (<code>d3set_25_oct</code>), FLY018 (<code>november_m100_fly018</code>), FLY022 (<code>november_m100_fly022</code>): <code>native_report.gp.loss_traces</code> in <code>results/freeflight_generator_comparison/&lt;case&gt;/lee/lee2026_gp/fit.json</code>.</li>
+<li>MD2 FLY125 cruise: omnirun artifacts <code>genpaper-r7-regimes-cpu-170b8a</code>, file <code>outputs/results/noise_generator_paper/regime_round7_cpu/eval/fits/regime_baselines/lee2026_gp__cruise.json</code>; the traces are under <code>fit.gp.loss_traces</code>, not <code>native_report.gp</code>. sha256 <code>4bbbc33bb786442b2e6639f76b265ac9f341036e2c20d697bda38160484af424</code>.</li>
+<li>Full precision: D3SET 0.0019260024, MD2 0.0002758618, FLY018 0.0004915439, FLY022 0.0005073545.</li>
+</ul>
+</details>
+</section>
 <section id="pending" class="level2">
 <h2 class="anchored" data-anchor-id="pending">Pending at the snapshot</h2>
+<p>As of 10:13 UTC, unchanged. Later results are in the <a href="#update">13:20 UTC update ↓</a>.</p>
 <ul>
 <li><strong>Fixed weights (<code>QSL</code>):</strong> <a href="https://github.com/flyingleafe/harmonic-noise-suppression/commit/bc36ad3e4f00c6b3ac701cb7dcb7db16471127d5">implemented</a>. D3SET has the first full pinned comparison; no corresponding verdict on MD2 or the November flights in this snapshot.</li>
 <li><strong>Median-centred gains (<code>SL2zp</code>):</strong> the <a href="https://github.com/flyingleafe/harmonic-noise-suppression/commit/fc9c84a68f467e9f4ca9ba96143d6ac82f3bdd69">mean-power conversion</a> exists; stored predictions still need re-scoring before comparison. This changes the readout, not the fit.</li>
@@ -2708,10 +2762,20 @@ A broadened line can put power between harmonics that could otherwise be attribu
 <li><strong>Width-template screen (<code>QSLpw</code>):</strong> proposed only.</li>
 </ul>
 </section>
+<section id="update" class="level2">
+<h2 class="anchored" data-anchor-id="update">Later update, 13:20 UTC</h2>
+<p>The snapshot above is kept as it was. Since then:</p>
+<ul>
+<li><strong>Fit count:</strong> 239 real-data fits, up from 186. Still none meets the strict convergence test. All 28 eligible <code>SL2zp</code> mean-power readouts are re-scored and match; none is pending.</li>
+<li><strong>Width held at the bench template (<code>QSLpw</code>), screen only:</strong> <em>W</em><sub>φ</sub> is held at 4.681 Hz. On D3SET hover, MD2 and FLY018, all 6 L-BFGS starts (two per support) pass the per-start physical-and-agreement check and the 0.3 dB held-out margins. MD2’s third-octave margin is close (+0.27 dB). <strong>0/6</strong> starts met the strict convergence test; all stopped at 2,000 iterations. Passing the screen calls for the full four-start, two-optimiser test; it is not an acceptance. A held width is an assumption, not a recovered parameter. <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/6bd305544660b78d9c8293cd8f69c32d40b5498d/docs/experiments/likelihood-revision.md?plain=1#L728-L746">Record</a></li>
+<li><strong>Matched-modulation test, conditional:</strong> renders share one mean spectrum (orders 1–20, σ<sup>2</sup><sub>A</sub> + σ<sup>2</sup><sub>φ</sub> = 0.06, both rates 0.18 Hz) and differ only in the AM share. The lag-one covariance of log cluster power classifies that share in <strong>6/9</strong> predeclared case × order-class cells. D3SET hover orders 1–3 have no visible chains; D3SET hover 4–8 and FLY018 4–8 fail. The rates and the total variance were given, so the observable carries the split only under those assumptions. This is not AM/PM recovery on real audio. <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/2b46e38f7488f90a5cdf2710634c317e61399d1a/docs/experiments/likelihood-revision.md?plain=1#L385-L402">Pre-registration</a> · artifact <code>matched-modulation/summary.md</code>.</li>
+</ul>
+</section>
 <section id="sources" class="level2">
 <h2 class="anchored" data-anchor-id="sources">Sources and reproduction</h2>
 <ul>
 <li>Manuscript (local private draft): D. Mukhutdinov and L. Wang, <em>A calibrated rotor-synchronous stochastic source model of multirotor noise</em>, <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator.tex#L39-L57"><code>src/generator.tex</code></a> and <code>src/generator-method.tex</code> at commit <code>76d4f994</code> (private repository): <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L11-L19">interface L11–19</a>, <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L53-L114">harmonics and shaft L53–114</a>, <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L134-L156">floor L134–156</a>, <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L193-L217">quasi-likelihood L193–217</a>, <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L274-L303">staged algorithm L274–303</a>.</li>
+<li>External baselines at commit <code>f4e360a5</code>: Yang adaptation <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/baselines.py"><code>baselines.py</code></a>, Lee coefficient GP <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/gp_baseline.py"><code>gp_baseline.py</code></a>, MD2 regime fits <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/regime_baselines.py"><code>regime_baselines.py</code></a>.</li>
 <li>Campaign record: <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/26989265ce1066ef31a612b584bdf2644d926781/docs/experiments/likelihood-revision.md"><code>docs/experiments/likelihood-revision.md</code> at <code>26989265</code></a> (branch <code>likelihood-revision</code>).</li>
 <li>Artifacts (<code>results/likelihood_revision/</code>, mirrored on R2 under <code>artifacts/likelihood_revision/</code>): <code>dispersion/summary.md</code> (block scatter), <code>structure2/summary.md</code> (mirror cells, envelopes, order factor), <code>twins2/summary.md</code> (twin uncertainty and recovery), <code>fits/summary.md</code> (real-data fits). <code>snapshot.json</code> preserves the status-table inputs and source hashes at 10:13 UTC.</li>
 <li>Rebuild this page: <code>make -C writing/reports/2026-12-03_generator-idea-tree</code>. Regenerate the fit summary from the fit units: <code>python scripts/lr_fit.py summarize</code>.</li>
