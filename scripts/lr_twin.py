@@ -34,6 +34,13 @@ Stages (outputs under ``--out``, default ``results/likelihood_revision/twins``):
   ``summarize`` read the case's variant from it. Check the twin against the
   forward at the truth first: ``scripts/lr_twincheck.py check --variants P
   --truth-unit <unit>``.
+
+  QSL arms (``QSL``/``QSLp``, any variant): their dispersion ``phi`` per
+  class is measured on the twin's OWN fit frames at the twin's pilot = the
+  truth as the forward reads it (``twin.planted_payload``, rebuilt with
+  ``objective.pilot_arm``), never the real-data ``phi``; the record (pilot
+  ``twin-truth:<truth unit or variant>``, sha256 of the planted payload) is in
+  each unit's payload ``qsl``, which ``hess``/``polish`` rebuild from.
 * ``hess`` — at the seed-0 and seed-1 lbfgs endpoints (restart 0): the FD
   Hessian of the full objective (:func:`calibration.hessian_fd`), the time-block
   sandwich and :func:`calibration.spectrum_report` of ``H`` and of the data-only
@@ -237,6 +244,19 @@ def _twin_spec(variant: str, seed: int, tw: Mapping[str, Any]) -> Any:
                       truth_sha256=str(tw.get("truth_sha256") or ""))  # fmt: skip
 
 
+def _twin_qsl(cc: Any, arm: str, planted: dict[str, Any], label: str) -> dict[str, Any] | None:
+    """A QSL arm's dispersion record on a twin: measured on the twin case ``cc``
+    at its truth ``planted`` (the twin's pilot); ``None`` for other arms."""
+    from experiments.likelihood_revision import objective as O
+    from experiments.likelihood_revision import twin as T
+
+    if not O.ARM_SPEC[arm]["qsl"]:
+        return None
+    pilot = O.Fit.from_payload(cc, O.pilot_arm(planted), planted)
+    return dict(pilot_unit=f"twin-truth:{label}", pilot_payload_sha256=T.payload_sha256(planted),
+                pilot_arm=pilot.arm, **O.measure_qsl(pilot))  # fmt: skip
+
+
 def _run(units: list[Unit], worker: Any, out: Path, args: argparse.Namespace) -> int:
     """One gridrun over all units (``--jobs`` spawned workers sharing the job's
     GPU; the inputs prefetched first). With ``--push`` a thread publishes the
@@ -352,12 +372,14 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     t_build = time.perf_counter() - t0
     # the truth as the forward reads it: its floor in the twin case's measured coordinates
     planted = T.planted_payload(T.truth_payload(case, spec), cc)
-    truth = O.Fit.from_payload(cc, arm, planted)
+    truth_label = str(prm.get("truth_unit") or f"{variant}{seed}")
+    qsl = _twin_qsl(cc, arm, planted, truth_label)
+    truth = O.Fit.from_payload(cc, arm, planted, qsl=qsl)
     names = [(str(n), int(s)) for n, s in truth.names()]
     x_truth = truth.get_flat()
     obj_truth = float(truth.value_and_grad()[0])
     nat_truth, units = C.natural_vector(truth.payload(), names, x_truth)
-    fit = truth if restart == 0 else O.Fit(cc, arm, init=OP.restart_init(cc, arm, restart))
+    fit = truth if restart == 0 else O.Fit(cc, arm, init=OP.restart_init(cc, arm, restart), qsl=qsl)
     t1 = time.perf_counter()
     deadline = TWIN_DEADLINE_S[case] * float(prm.get("deadline_scale", 1.0))
     rec, x_mid, it_mid = _lbfgs_midpoint(OP, fit, deadline)
@@ -752,13 +774,14 @@ def _recover_worker(unit: Unit) -> dict[str, Any]:
     t0 = time.perf_counter()
     cc = D.build_case(case, "fit", device=dev, twin=T.TwinSpec(RECOVER_VARIANT, 0))
     planted = T.planted_payload(T.variant_payload(T.incumbent_payload(case), RECOVER_VARIANT), cc)
-    truth = O.Fit.from_payload(cc, arm, planted)
+    qsl = _twin_qsl(cc, arm, planted, f"{RECOVER_VARIANT}0")
+    truth = O.Fit.from_payload(cc, arm, planted, qsl=qsl)
     x_truth = truth.get_flat()
     obj_truth = float(truth.value_and_grad()[0])
     pay_truth = truth.payload()
     t_build = time.perf_counter() - t0
     # restart 0: the data-driven start of the real fits; 1-3: the spec's perturbed starts
-    fit = O.Fit(cc, arm, init=OP.restart_init(cc, arm, restart))
+    fit = O.Fit(cc, arm, init=OP.restart_init(cc, arm, restart), qsl=qsl)
     t1 = time.perf_counter()
     deadline = RECOVER_DEADLINE_S[case] * float(prm["deadline_scale"])
     rec = OP.run(fit, opt, deadline_s=deadline)
@@ -835,7 +858,8 @@ def _probe_worker(unit: Unit) -> dict[str, Any]:
     t0 = time.perf_counter()
     cc = D.build_case(prm["case"], "fit", device=dev, twin=T.TwinSpec("A", 0))
     t_build = time.perf_counter() - t0
-    fit = O.Fit.from_payload(cc, prm["arm"], T.incumbent_payload(prm["case"]))
+    inc = T.incumbent_payload(prm["case"])
+    fit = O.Fit.from_payload(cc, prm["arm"], inc, qsl=_twin_qsl(cc, prm["arm"], inc, "A0"))
     fit.value_and_grad()  # warm-up
     sync = torch.cuda.synchronize if dev.type == "cuda" else (lambda: None)
 

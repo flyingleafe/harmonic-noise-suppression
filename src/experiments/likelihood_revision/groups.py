@@ -19,11 +19,15 @@ prior.
 Structural weight ``kappa_c = a_q omega_T M_eff / M``, ``omega_T = 18 / 35``;
 ``M_eff = 1`` by default, or ``M_eff(f)`` measured from the spatial coherence
 (:func:`.data.m_eff_spectrum`, clipped to ``[1, M]``).
+
+:func:`quasi_dispersion` measures the per-class dispersions of the QSL arms
+(:mod:`.objective`) from frame-level group totals at a pilot fit.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -35,10 +39,12 @@ __all__ = [
     "LINE",
     "OMEGA_T",
     "ORDER_GROUPS",
+    "QSL_MIN_DOF",
     "GroupMap",
     "build_groups",
     "cell_kinds",
     "kappa",
+    "quasi_dispersion",
     "time_blocks",
 ]
 
@@ -58,6 +64,8 @@ CLASS_NAMES = tuple(
     ]
 )
 _IDX = 1_000_000
+#: A dispersion class with fewer pooled degrees of freedom takes its kind's pooled value.
+QSL_MIN_DOF = 8
 
 
 def time_blocks(frame_window: np.ndarray) -> np.ndarray:
@@ -179,3 +187,106 @@ def kappa(weights: np.ndarray, n_mics: int, m_eff: np.ndarray | None = None) -> 
         return a * OMEGA_T / float(n_mics)
     me = np.clip(np.asarray(m_eff, dtype=np.float64), 1.0, float(n_mics))[None, :]
     return a * OMEGA_T * me / float(n_mics)
+
+
+def _pearson(
+    s: np.ndarray, k: np.ndarray, unit: np.ndarray, ref: np.ndarray, cls: np.ndarray, n_cls: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Per class ``(sum_u K_u (T_u - Tbar_ref(u))^2, sum_ref (n_ref - 1))``: rows
+    summed into units ``unit`` (``T_u = S_u / K_u``), each unit inside one
+    reference set ``ref`` with the K-weighted mean ``Tbar_ref = sum S / sum K``;
+    ``ref`` and ``cls`` are constant within a unit, ``cls`` within a ref."""
+    uu, inv = np.unique(unit, return_inverse=True)
+    su = np.bincount(inv, weights=s, minlength=uu.size)
+    ku = np.bincount(inv, weights=k, minlength=uu.size)
+    rep = np.empty(uu.size, dtype=np.int64)
+    rep[inv] = np.arange(inv.size)
+    ru, rinv = np.unique(ref[rep], return_inverse=True)
+    tbar = np.bincount(rinv, weights=su, minlength=ru.size) / np.bincount(
+        rinv, weights=ku, minlength=ru.size
+    )
+    ss_u = ku * (su / ku - tbar[rinv]) ** 2
+    c_ref = np.empty(ru.size, dtype=np.int64)
+    c_ref[rinv] = cls[rep]
+    ss = np.bincount(c_ref, weights=np.bincount(rinv, weights=ss_u, minlength=ru.size),
+                     minlength=n_cls)  # fmt: skip
+    dof = np.bincount(c_ref, weights=np.bincount(rinv, minlength=ru.size) - 1.0, minlength=n_cls)
+    return ss, dof
+
+
+def _with_kind_fallback(ss: np.ndarray, dof: np.ndarray) -> tuple[list[float | None], list[str]]:
+    """``ss / dof`` per class; a class under :data:`QSL_MIN_DOF` takes its kind's
+    pooled value (``None`` where the kind has no degree of freedom either)."""
+    n_line = len(ORDER_GROUPS)
+    kind = np.where(np.arange(ss.size) < n_line, LINE, GAP)
+    out: list[float | None] = []
+    src: list[str] = []
+    for c in range(ss.size):
+        if dof[c] >= QSL_MIN_DOF:
+            out.append(float(ss[c] / dof[c]))
+            src.append("class")
+            continue
+        sel = kind == kind[c]
+        d = float(dof[sel].sum())
+        out.append(float(ss[sel].sum() / d) if d > 0 else None)
+        src.append("kind" if d > 0 else "none")
+    return out, src
+
+
+def quasi_dispersion(
+    S: np.ndarray,
+    K: np.ndarray,
+    kind: np.ndarray,
+    index: np.ndarray,
+    cls: np.ndarray,
+    window: np.ndarray,
+    block: np.ndarray,
+) -> dict[str, Any]:
+    """The QSL dispersion of every class (:data:`CLASS_NAMES`) from frame-level
+    group totals: one row per ``(frame, kind, index)`` with ``S = sum kappa I / L``
+    and ``K = sum kappa`` (all microphones), its class, window and time block.
+
+    A chain is ``(kind, index, class)`` (a gap index whose frames fall in two
+    octaves splits into two chains). Totals over a set of frames give ``T = S / K``.
+
+    * ``phi_blk``: Pearson dispersion of the chain's time-block totals about
+      their chain-and-window mean ``Tbar = sum S / sum K``, pooled over chains
+      and windows: ``sum K_B (T_B - Tbar)^2 / sum (n_B - 1)``;
+    * ``phi_win``: the same for the chain's window totals about its mean over
+      windows, ``sum K_W (T_W - Tbar)^2 / sum (n_W - 1)``;
+    * a class with fewer than :data:`QSL_MIN_DOF` pooled degrees of freedom
+      takes its kind's pooled value (``phi_source``: ``class`` / ``kind`` /
+      ``none`` when the kind has none either);
+    * ``phi = max(1, phi_blk, phi_win)`` (missing values ignored), ``eta = 1 / phi``.
+
+    Independent counted gammas (``kappa I / L ~ Gamma(kappa, 1)``) give 1 for both."""
+    S, K = np.asarray(S, dtype=np.float64), np.asarray(K, dtype=np.float64)
+    cls = np.asarray(cls, dtype=np.int64)
+    n_cls = len(CLASS_NAMES)
+    key = (np.asarray(kind, dtype=np.int64) * _IDX + np.asarray(index, dtype=np.int64)) * n_cls
+    _, chain = np.unique(key + cls, return_inverse=True)
+    _, win = np.unique(np.asarray(window), return_inverse=True)
+    _, blk = np.unique(np.asarray(block), return_inverse=True)
+    n_w, n_b = int(win.max()) + 1, int(blk.max()) + 1
+    chain_win = chain * n_w + win
+    ss_b, dof_b = _pearson(S, K, chain * n_b + blk, chain_win, cls, n_cls)
+    ss_w, dof_w = _pearson(S, K, chain_win, chain, cls, n_cls)
+    phi_blk, src_b = _with_kind_fallback(ss_b, dof_b)
+    phi_win, src_w = _with_kind_fallback(ss_w, dof_w)
+    phi = [
+        max([1.0] + [v for v in (b, w) if v is not None])
+        for b, w in zip(phi_blk, phi_win, strict=True)
+    ]
+    return dict(
+        classes=list(CLASS_NAMES),
+        phi_blk=phi_blk,
+        phi_win=phi_win,
+        phi=phi,
+        eta=[1.0 / p for p in phi],
+        dof=dict(blk=dof_b.astype(int).tolist(), win=dof_w.astype(int).tolist()),
+        phi_source=dict(blk=src_b, win=src_w),
+        rule="chain = (kind, index, class); T = S / K over a set of frames; phi_blk = pooled "
+        "sum K_B (T_B - Tbar_chain,window)^2 / sum (n_B - 1) over time blocks; phi_win = pooled "
+        "sum K_W (T_W - Tbar_chain)^2 / sum (n_W - 1) over windows; classes under "
+        f"{QSL_MIN_DOF} dof take their kind's pooled value; phi = max(1, phi_blk, phi_win)",
+    )

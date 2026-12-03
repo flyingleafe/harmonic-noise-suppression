@@ -8,6 +8,9 @@ dispersion and summary on :mod:`experiments.likelihood_revision`.
     # fits: units = case x arm x optimiser x restart (restartable, one JSON each)
     python scripts/lr_fit.py fit --case d3set --arms O0 O0u O1 CW CWu CW2 \\
         --optimisers adam lbfgs --restarts 0 1 --device cuda
+    # QSL arms: phi per class from the pilot (lowest-objective <case>__O0p__lbfgs__r*
+    # unit under <out>/raw, or --pilot-unit case=unit), measured once per worker
+    python scripts/lr_fit.py fit --case nov18 --arms QSL QSLp --optimisers lbfgs --device cuda
     # spec M-b at the incumbent payload, per dispersion class (real data or a twin)
     python scripts/lr_fit.py dispersion --case md2 d3set nov18 --device cuda
     python scripts/lr_fit.py dispersion --case d3set --twin A --twin-seed 0 --device cuda
@@ -70,6 +73,8 @@ from utils.gridrun import Unit, add_gridrun_args, gridrun_from_args  # noqa: E40
 ROOT = Path("results/likelihood_revision")
 PILOT_ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CW2", "SL", "SL2", "SL2u")
 VISIBLE_DB = 3.0
+#: The QSL pilot units of a case: ``<case>__O0p__lbfgs__r*`` (lowest final objective).
+QSL_PILOT_GLOB = "{case}__O0p__lbfgs__r*.json"
 D_FN_TOL_DB = 0.5
 S3_TOL_DB = 6.0
 Z99 = 2.5758293035489004
@@ -149,7 +154,7 @@ def _probe_worker(unit: Unit) -> dict[str, Any]:
     import numpy as np
     import torch
 
-    from experiments.likelihood_revision.objective import Fit
+    from experiments.likelihood_revision.objective import ARM_SPEC, Fit
     from experiments.likelihood_revision.twin import incumbent_payload
 
     p = unit.params
@@ -168,7 +173,9 @@ def _probe_worker(unit: Unit) -> dict[str, Any]:
     arms = []
     for arm in p["arms"]:
         _reset_peak(device)
-        fit = Fit(cc, arm)
+        qsl = _qsl_record(case, device, p["pilots"][case], p["fits"]) if case in p["pilots"] \
+            and ARM_SPEC[arm]["qsl"] else None  # fmt: skip
+        fit = Fit(cc, arm, qsl=qsl)
         fit.value_and_grad()  # warm-up
         _sync(device)
         times = []
@@ -258,6 +265,7 @@ def _write_probe_md(out: Path) -> None:
 
 def cmd_probe(args: argparse.Namespace) -> int:
     out = Path(args.out or ROOT / "probe")
+    pilots = _qsl_pilots(args.case, args.arms, ROOT / "fits", args.pilot_unit)
     units = [
         Unit(
             uid=c,
@@ -267,6 +275,8 @@ def cmd_probe(args: argparse.Namespace) -> int:
                 device=args.device,
                 threads=args.threads,
                 n_eval=args.n_eval,
+                pilots=pilots,
+                fits=str(ROOT / "fits"),
             ),
         )  # fmt: skip
         for c in args.case
@@ -384,7 +394,7 @@ def _heldout_readouts(fh: Any, ch: Any, convention: str) -> tuple[dict[str, Any]
         n_cells=n_cells,
         nyquist_ok=ch.meta["nyquist_ok"],
         v1=w_sum / n_cells,
-        v2=fh.data_value() / n_cells if spec["cw"] or spec["sl"] else None,
+        v2=fh.data_value() / n_cells if spec["cw"] or spec["sl"] or spec["qsl"] else None,
         v3=float(np.mean(np.abs(errs))),
         third_octave_hz=centres,
         third_octave_err_db=errs,
@@ -528,7 +538,12 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     cc = _case(case, "fit", device)
     build_s = time.time() - t0
     _reset_peak(device)
-    fit = Fit(cc, arm, init=OP.restart_init(cc, arm, restart))
+    qsl = _qsl_record(case, device, p["pilot_unit"], p["fits"]) if p.get("pilot_unit") else None
+    if qsl is not None:
+        print(
+            f"{unit.uid}: QSL phi {_vec(qsl['phi'], '.3g')} (pilot {p['pilot_unit']})", flush=True
+        )
+    fit = Fit(cc, arm, init=OP.restart_init(cc, arm, restart), qsl=qsl)
     start = fit.value()
     deadline = float(p["deadline_s"]) if p["deadline_s"] else OP.DEADLINE_S[case]
     rec = OP.run(fit, opt, deadline_s=deadline)
@@ -565,12 +580,67 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     )
 
 
+def _qsl_pilots(
+    cases: list[str], arms: list[str], fits: Path, given: list[str] | None
+) -> dict[str, str]:
+    """``{case: pilot unit}`` when ``arms`` hold a QSL arm: ``--pilot-unit
+    case=unit`` or the lowest-final-objective :data:`QSL_PILOT_GLOB` unit under
+    ``fits/raw``; exits naming the fix when a case has none."""
+    from experiments.likelihood_revision.objective import ARM_SPEC
+
+    over: dict[str, str] = {}
+    for item in given or []:
+        case, sep, unit = item.partition("=")
+        if not sep or not unit.startswith(f"{case}__"):
+            raise SystemExit(f"--pilot-unit {item!r}: expected <case>=<case>__<arm>__<opt>__r<k>")
+        over[case] = unit
+    if not any(ARM_SPEC[a]["qsl"] for a in arms):
+        return {}
+    out: dict[str, str] = {}
+    for case in cases:
+        if case in over:
+            if not (fits / "raw" / f"{over[case]}.json").is_file():
+                raise SystemExit(f"--pilot-unit {over[case]}: no {fits}/raw/{over[case]}.json")
+            out[case] = over[case]
+            continue
+        cands = sorted((fits / "raw").glob(QSL_PILOT_GLOB.format(case=case)))
+        if not cands:
+            raise SystemExit(
+                f"QSL arms on {case}: no pilot {fits}/raw/{QSL_PILOT_GLOB.format(case=case)} "
+                f"(python scripts/r2sync.py pull likelihood_revision/fits, or --pilot-unit "
+                f"{case}=<unit>)"
+            )
+        out[case] = min(cands, key=lambda p: json.loads(p.read_text())["final_objective"]).stem
+    return out
+
+
+@lru_cache(maxsize=4)
+def _qsl_record(case: str, device: str, unit: str, fits: str) -> dict[str, Any]:
+    """The QSL dispersion of ``case`` at pilot fit unit ``unit`` (``fits/raw``):
+    the pilot rebuilt with :func:`objective.pilot_arm` of its payload (``O0p`` for
+    the default pilots) on the case's fit frames, :func:`objective.measure_qsl`."""
+    from experiments.likelihood_revision.objective import Fit, measure_qsl, pilot_arm
+    from experiments.likelihood_revision.twin import payload_sha256
+
+    row = json.loads((Path(fits) / "raw" / f"{unit}.json").read_text())
+    if row.get("case") != case:
+        raise ValueError(f"pilot {unit} is a fit of {row.get('case')!r}, not {case!r}")
+    pay = row["payload"]
+    pilot = Fit.from_payload(_case(case, "fit", device), pilot_arm(pay), pay)
+    rec = measure_qsl(pilot)
+    return dict(pilot_unit=unit, pilot_payload_sha256=payload_sha256(pay), pilot_arm=pilot.arm,
+                **rec)  # fmt: skip
+
+
 def cmd_fit(args: argparse.Namespace) -> int:
+    from experiments.likelihood_revision.objective import ARM_SPEC
+
     out = Path(args.out or ROOT / "fits")
     deadline_min: dict[str, float] = {}
     for item in args.deadline_min or []:
         opt, _, val = item.rpartition("=")
         deadline_min[opt or "*"] = float(val)
+    pilots = _qsl_pilots(args.case, args.arms, out, args.pilot_unit)
     units = [
         Unit(
             uid=f"{c}__{a}__{o}__r{r}",
@@ -585,6 +655,7 @@ def cmd_fit(args: argparse.Namespace) -> int:
                 if (dl := deadline_min.get(o, deadline_min.get("*")))
                 else None,
                 out=str(out),
+                **(dict(pilot_unit=pilots[c], fits=str(out)) if ARM_SPEC[a]["qsl"] else {}),
             ),
         )  # fmt: skip
         for c in args.case
@@ -1620,6 +1691,7 @@ def cmd_summarize(args: argparse.Namespace) -> int:
             arms=groups,
             cross_arm=cross,
             cross_arm_op=_cross_arm_op(groups, ref["uid"]),
+            qsl=_qsl_summary(cr),
         )
     cross_flight = _cross_flight(out)
     summary = dict(cases=out, cross_flight=cross_flight, law_priors=_law_priors())
@@ -1718,6 +1790,43 @@ def _acceptance(by_opt: dict[str, Any], d_opt: float | None) -> dict[str, str]:
             why.append(f"adam-lbfgs D_fn {_f(d_opt, '.2f')}")
         out[f"overall_{key}"] = "pass" if not why else "fail (" + ", ".join(why) + ")"
     return out
+
+
+def _qsl_summary(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The QSL dispersion record of a case (first QSL unit by uid) and the pilot
+    units every QSL unit of the case used."""
+    q = sorted((r for r in rows if r["payload"].get("qsl")), key=lambda r: r["uid"])
+    if not q:
+        return None
+    rec = dict(q[0]["payload"]["qsl"])
+    rec["pilots"] = sorted({r["payload"]["qsl"]["pilot_unit"] for r in q})
+    return rec
+
+
+def _qsl_lines(c: dict[str, Any]) -> list[str]:
+    q = c.get("qsl")
+    if not q:
+        return []
+    src = q.get("phi_source") or {}
+
+    def cell(key: str, i: int) -> str:
+        mark = "†" if (src.get(key) or [None] * (i + 1))[i] == "kind" else ""
+        return _f(q[f"phi_{key}"][i]) + mark
+
+    lines = [
+        f"QSL dispersion (pilot {', '.join(q['pilots'])}; phi = max(1, phi_blk, phi_win), "
+        "eta = 1/phi; dof of the block / window estimates; † the kind's pooled value, "
+        "class under 8 dof):",
+        "",
+        "| class | phi_blk | phi_win | phi | dof blk / win |",
+        "|---|--:|--:|--:|---|",
+    ]
+    for i, name in enumerate(q["classes"]):
+        lines.append(
+            f"| {name} | {cell('blk', i)} | {cell('win', i)} | {_f(q['phi'][i])} | "
+            f"{q['dof']['blk'][i]} / {q['dof']['win'][i]} |"
+        )
+    return lines + [""]
 
 
 def _compact_lines(c: dict[str, Any]) -> list[str]:
@@ -1960,6 +2069,7 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
     for case, c in out.items():
         units = [(arm, opt, g) for arm, by_opt in c["arms"].items() for opt, g in by_opt.items()]
         lines += [f"## {case}", "", *_design_lines(c["design"]), *_compact_lines(c), ""]
+        lines += _qsl_lines(c)
         lines += [*_prior_lines(c), "", *_floor_lines(c), ""]
         lines += [
             "Operating point, each arm's best L-BFGS restart minus the best O0 fit "
@@ -2179,7 +2289,7 @@ def _detail_tables(units: list[tuple[str, str, dict[str, Any]]]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     from experiments.likelihood_revision.data import CASES
-    from experiments.likelihood_revision.objective import ARMS
+    from experiments.likelihood_revision.objective import ARM_SPEC, ARMS
     from experiments.likelihood_revision.optim import OPTIMISERS
 
     ap = argparse.ArgumentParser(
@@ -2194,12 +2304,26 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--out", default=None)
         add_gridrun_args(p, jobs=jobs)
 
+    def pilot(p: argparse.ArgumentParser) -> None:
+        p.add_argument(
+            "--pilot-unit",
+            nargs="+",
+            default=None,
+            metavar="CASE=UNIT",
+            help="QSL arms: the pilot fit unit of a case (default: its lowest-objective "
+            "<case>__O0p__lbfgs__r* unit)",
+        )
+
     pp = sub.add_parser("probe", help="seconds per evaluation and peak memory per case and arm")
     common(pp)
-    pp.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS))
+    pilot(pp)
+    pp.add_argument(
+        "--arms", nargs="+", choices=ARMS, default=[a for a in ARMS if not ARM_SPEC[a]["qsl"]]
+    )
     pp.add_argument("--n-eval", type=int, default=3)
     fp = sub.add_parser("fit", help="units = case x arm x optimiser x restart")
     common(fp)
+    pilot(fp)
     fp.add_argument("--arms", nargs="+", choices=ARMS, default=list(PILOT_ARMS))
     fp.add_argument("--optimisers", nargs="+", choices=OPTIMISERS, default=list(OPTIMISERS))
     fp.add_argument("--restarts", nargs="+", type=int, default=[0, 1, 2, 3])

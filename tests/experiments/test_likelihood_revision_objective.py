@@ -10,6 +10,7 @@ import pytest
 import torch
 from scipy import integrate
 from scipy.special import gammaln
+from torch import Tensor
 
 from experiments.likelihood_revision import data as D
 from experiments.likelihood_revision import objective as OB
@@ -120,9 +121,14 @@ def tiny_case():
         mp.undo()
 
 
+#: A QSL dispersion record with every class's phi distinct.
+_QSL = dict(phi=np.linspace(1.0, 25.0, 13).tolist())
+
+
 @pytest.mark.parametrize("arm", OB.ARMS)
 def test_gradient_matches_finite_differences(tiny_case, arm: str) -> None:
-    fit = OB.Fit(tiny_case, arm)
+    """Every arm, QSL/QSLp with distinct phi per class (test (b) of the QSL arms)."""
+    fit = OB.Fit(tiny_case, arm, qsl=_QSL if OB.ARM_SPEC[arm]["qsl"] else None)
     names = [n for n, _ in fit.names()]
     assert ("log_nu" in names) == OB.ARM_SPEC[arm]["cw"]
     assert ("log_sigma_c" in names) == (arm == "CW2")
@@ -291,3 +297,96 @@ def test_sl_level_gradient_matches_o1() -> None:
         (g_sl,) = torch.autograd.grad(nll, d)
         g_o1 = float(np.sum(k - s_true * math.exp(-delta)))  # d/dd [K d + S e^-d]
         assert float(g_sl) == pytest.approx(g_o1, rel=0.1)
+
+
+# ── QSL ──
+
+
+def _perturbed(fit, seed: int = 5):
+    x = fit.get_flat()
+    return x + 0.05 * torch.randn(
+        x.shape, dtype=torch.float64, generator=torch.Generator().manual_seed(seed)
+    )
+
+
+@pytest.mark.parametrize("pair", [("QSL", "O1"), ("QSLp", "O1")])
+def test_qsl_with_eta_one_is_o1(tiny_case, pair, monkeypatch) -> None:
+    """eta = 1: objective, gradient and block gradients equal O1's (QSLp against
+    O1 restricted to its free coordinates, the floor exponents held at the pins)."""
+    arm, base = pair
+    q = OB.Fit(tiny_case, arm, qsl=dict(phi=[1.0] * 13))
+    x = _perturbed(q)
+    q.set_flat(x)
+    if arm == "QSLp":
+        monkeypatch.setattr(
+            OB.V4,
+            "floor_exponents",
+            lambda u_lo, u_hi: (
+                u_lo * 0.0 + OB.PINNED_LAWS["b0"], u_hi * 0.0 + OB.PINNED_LAWS["b1"]
+            ),
+        )  # fmt: skip
+    ref = OB.Fit(tiny_case, base)
+    free_x, i = {}, 0
+    for k, n in q.names():
+        free_x[k], i = x[i : i + n], i + n
+    pc = OB.pinned_coords(base)
+    ref.set_flat(
+        torch.cat([free_x[k] if k in free_x else T(pc[k]).reshape(-1) for k, _ in ref.names()])
+    )
+    free = torch.cat([torch.full((n,), k in free_x, dtype=torch.bool) for k, n in ref.names()])
+    f_q, g_q = q.value_and_grad()
+    f_r, g_r = ref.value_and_grad()
+    assert f_q == pytest.approx(f_r, rel=1e-9)
+    assert torch.allclose(g_q, g_r[free], rtol=1e-9, atol=1e-9 * float(g_r.abs().max()))
+    b_r = ref.block_grads()[:, free]
+    assert torch.allclose(q.block_grads(), b_r, rtol=1e-9, atol=1e-9 * float(b_r.abs().max()))
+
+
+def test_qsl_record_payload_and_pilot(tiny_case) -> None:
+    with pytest.raises(ValueError, match="needs qsl"):
+        OB.Fit(tiny_case, "QSLp")
+    with pytest.raises(ValueError, match=">= 1"):
+        OB.Fit(tiny_case, "QSL", qsl=dict(phi=[0.5] * 13))
+    with pytest.raises(ValueError, match="takes no qsl"):
+        OB.Fit(tiny_case, "O1", qsl=_QSL)
+    pilot = OB.Fit(tiny_case, "O0p")
+    assert OB.pilot_arm(pilot.payload()) == "O0p"
+    rec = OB.measure_qsl(pilot)
+    assert len(rec["phi"]) == 13 and min(rec["phi"]) >= 1.0
+    fit = OB.Fit(tiny_case, "QSLp", qsl=dict(rec, pilot_unit="u"))
+    fit.set_flat(_perturbed(fit))
+    pay = fit.payload()
+    assert pay["qsl"]["pilot_unit"] == "u"
+    assert pay["qsl"]["eta"] == pytest.approx([1.0 / p for p in rec["phi"]], rel=1e-15)
+    back = OB.Fit.from_payload(tiny_case, "QSLp", pay)
+    assert back.value() == pytest.approx(fit.value(), rel=1e-10)
+
+
+@pytest.mark.parametrize("eta", [1.0, 0.1, 0.01])
+def test_qsl_free_scale_is_stationary_at_whittle_level(eta: float) -> None:
+    """One group, one free scale u (L -> u L): the QSL objective is stationary
+    (and minimal) where S_g = K_g, for any eta."""
+    from scipy.optimize import minimize_scalar
+
+    rng = np.random.default_rng(6)
+    kap = T(rng.uniform(0.2, 1.5, 12))
+    lam = T(rng.uniform(0.5, 2.0, 12))
+    obs = lam * T(rng.gamma(kap.numpy(), 1.0 / kap.numpy())) * 1.7
+    k = kap.sum()
+    e = torch.tensor(eta, dtype=torch.float64)
+
+    def j(log_u: Tensor) -> Tensor:
+        lu = lam * torch.exp(log_u)
+        s = (kap * obs / lu).sum()
+        return (kap * torch.log(lu)).sum() + OB.qsl_group_term(s, k, e)
+
+    def s_of(log_u: float) -> float:
+        return float((kap * obs / (lam * math.exp(log_u))).sum())
+
+    res = minimize_scalar(lambda v: float(j(torch.tensor(v, dtype=torch.float64))),
+                          bracket=(-3.0, 3.0), tol=1e-12)  # fmt: skip
+    assert s_of(res.x) == pytest.approx(float(k), rel=1e-6)
+    u_star = torch.tensor(math.log(s_of(0.0) / float(k)), dtype=torch.float64, requires_grad=True)
+    (g,) = torch.autograd.grad(j(u_star), u_star)
+    assert abs(float(g)) < 1e-12 * float(k)
+    assert s_of(float(u_star)) == pytest.approx(float(k), rel=1e-12)

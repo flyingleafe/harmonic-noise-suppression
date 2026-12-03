@@ -30,6 +30,28 @@ forward times ``exp((v + v_c)/2)`` of each cell's frame-level group
 (:meth:`Fit.mean_power_factor`); ``convention="median"`` gives the forward.
 The fit itself is untouched.
 
+QSL (quasi shape-level; ``QSL`` free laws with O0's caps, ``QSLp`` pinned as
+``O0p``): cells ``c`` and ``kappa_c`` as O1 (``M_eff = 1``), frame-level
+groups ``g = (kind, index, frame)`` with every microphone as the SL arms,
+``S_g = sum_{c in g} kappa_c I_c / L_c``, ``K_g = sum_{c in g} kappa_c``:
+
+    J = sum_c kappa_c log L_c + sum_g [eta_g S_g + (1 - eta_g) K_g log S_g] - log p,
+
+``eta_g = 1 / phi_class(g)`` constants of the fit (:func:`.groups.quasi_dispersion`
+at a pilot fit, :func:`measure_qsl`). Rationale: a group's counted Whittle
+term ``sum kappa log L + S_g`` splits exactly into a SHAPE part ``sum kappa log
+L + K_g log S_g``, unchanged when the group's ``L`` is rescaled, and a LEVEL
+part ``S_g - K_g log S_g``; QSL multiplies only the level part by ``eta_g``,
+deflating the level information of the group by its measured dispersion
+while the shape information keeps O1's weight. ``eta = 1`` is O1. For any
+``eta`` a free scale ``u`` of the group (``L -> u L``) is stationary where
+``d/du [K_g log u + eta S_g/u + (1 - eta)(K_g log S_g - K_g log u)] = 0``,
+i.e. ``S_g = K_g``: the Whittle level estimate (unbiased for the mean power),
+so QSL is a mean-convention arm. Every band cell belongs to a frame-level
+group (each band bin of a frame is a line or a gap cell), so no cell keeps a
+plain counted Whittle term. A QSL :class:`Fit` needs ``qsl`` (``phi`` per
+class); its payload records it under ``qsl``.
+
 ``log nu`` per class (:data:`.groups.CLASS_NAMES`) and ``log sigma_c`` per
 kind are extra parameters in box coordinates ``lo + (hi - lo) sigmoid(v)``
 (choice: a smooth box, the analogue of flight_v4's capped coordinates; MAP in
@@ -74,18 +96,21 @@ __all__ = [
     "coords_from_natural",
     "cw_group_term",
     "cw2_block_term",
+    "measure_qsl",
     "natural_from_payload",
     "natural_start",
+    "pilot_arm",
     "pinned_coords",
+    "qsl_group_term",
 ]
 
 ARMS = (
     "O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u", "O0p", "SL2p", "SL2up",
-    "SL2zp",
+    "SL2zp", "QSL", "QSLp",
 )  # fmt: skip
 _BASE = dict(
     weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False,
-    pinned=False, centre="mean",
+    pinned=False, centre="mean", qsl=False,
 )  # fmt: skip
 ARM_SPEC: dict[str, dict[str, Any]] = {
     "O0": dict(_BASE, weight="a"),
@@ -102,6 +127,8 @@ ARM_SPEC: dict[str, dict[str, Any]] = {
     "SL2p": dict(_BASE, sl=True, common=True, pinned=True),
     "SL2up": dict(_BASE, sl=True, common=True, uncapped=True, pinned=True),
     "SL2zp": dict(_BASE, sl=True, common=True, pinned=True, centre="median"),
+    "QSL": dict(_BASE, qsl=True),
+    "QSLp": dict(_BASE, qsl=True, pinned=True),
 }
 #: The pinned arms' speed laws: the prior centres (natural values).
 PINNED_LAWS = dict(
@@ -164,6 +191,12 @@ def cw2_block_term(
     )
     tot = torch.zeros(n_bk, x.numel(), dtype=s.dtype, device=s.device).index_add(0, bk, t)
     return -torch.logsumexp(lw[None, :] - tot, dim=1)
+
+
+def qsl_group_term(s: Tensor, k: Tensor, eta: Tensor) -> Tensor:
+    """``eta S + (1 - eta) K log S`` per group: QSL's level-deflated part of the
+    counted Whittle term (``eta = 1``: ``S``, O1's)."""
+    return eta * s + (1.0 - eta) * k * torch.log(s)
 
 
 def _box(v: Tensor, box: tuple[float, float]) -> Tensor:
@@ -304,9 +337,18 @@ class Fit:
     ``init``: the arm's model coordinates (:func:`coords_from_natural`) plus
     optional natural ``log_nu`` ``(n_classes,)`` / ``log_sigma_c`` ``(2,)``;
     ``None`` is restart 0 (:func:`natural_start`, ``log nu = log 10``,
-    ``log sigma_c = log 0.2``)."""
+    ``log sigma_c = log 0.2``). ``qsl`` (QSL arms only, required there): the
+    dispersion record of :func:`measure_qsl` (``phi`` per class, every
+    ``phi >= 1``) plus its provenance; ``eta = 1 / phi`` is filled in."""
 
-    def __init__(self, case: CruiseCase, arm: str, *, init: dict[str, Any] | None = None):
+    def __init__(
+        self,
+        case: CruiseCase,
+        arm: str,
+        *,
+        init: dict[str, Any] | None = None,
+        qsl: dict[str, Any] | None = None,
+    ):
         if arm not in ARMS:
             raise ValueError(f"arm must be one of {ARMS}, got {arm!r}")
         self.case, self.arm = case, arm
@@ -355,16 +397,20 @@ class Fit:
             )
         if self.spec["sl"]:
             self._init_sl(init, w, m)
+        self.qsl: dict[str, Any] | None = None
+        if self.spec["qsl"]:
+            self._init_qsl(qsl, w, m)
+        elif qsl is not None:
+            raise ValueError(f"arm {arm} takes no qsl record")
         for t in self.extra.values():
             t.requires_grad_(True)
         self.blocks = self._block_slices()
         self.record: dict[str, Any] = {}
 
-    def _init_sl(self, init: dict[str, Any] | None, w: np.ndarray, m: int) -> None:
-        """Frame-level groups ``(kind, index, frame)``, their K_g and class, the
-        :mod:`.level` layout, and the hyperparameters (``init`` or the prior means)."""
-        from . import level as LV
-
+    def _init_frame_groups(self, w: np.ndarray, m: int) -> tuple[np.ndarray, ...]:
+        """Frame-level groups ``(kind, index, frame)``, every microphone: the cell
+        map ``cell_fg``, ``k_fg`` (``K_g = M sum_{(q, f) in g} w``) and ``fg_block``;
+        returns each group's ``(kind, index, frame, class)``."""
         gm = self.groups
         kind = gm.group_kind[gm.cell_group]
         index = gm.group_index[gm.cell_group]
@@ -381,16 +427,38 @@ class Fit:
         fg_index = uniq % 1_000_000
         fg_cls = np.where(fg_kind == GR.LINE, GR._line_class(fg_index), GR._gap_class(f_mean))
         self.fg_block = gm.frame_block[fg_frame]
+        k_fg = np.bincount(inv, weights=np.asarray(w).ravel(), minlength=uniq.size) * m
+        self.k_fg = torch.as_tensor(k_fg, dtype=torch.float64, device=self.device)
+        return fg_kind, fg_index, fg_frame, fg_cls
+
+    def _init_sl(self, init: dict[str, Any] | None, w: np.ndarray, m: int) -> None:
+        """Frame-level groups, the :mod:`.level` layout, and the hyperparameters
+        (``init`` or the prior means)."""
+        from . import level as LV
+
+        gm = self.groups
+        fg_kind, fg_index, fg_frame, fg_cls = self._init_frame_groups(w, m)
         self.layout = LV.build_layout(
             fg_kind, fg_index, fg_frame, fg_cls, self.case.frame_window, gm.n_classes
         )
-        k_fg = np.bincount(inv, weights=np.asarray(w).ravel(), minlength=uniq.size) * m
-        self.k_fg = torch.as_tensor(k_fg, dtype=torch.float64, device=self.device)
         start = LV.hyper_init(gm.n_classes, np.random.default_rng(0), common=self.spec["common"],
                               from_prior=False)  # fmt: skip
         for k, v in start.items():
             val = v if init is None or k not in init else np.asarray(init[k], dtype=np.float64)
             self.extra[k] = torch.tensor(np.asarray(val, dtype=np.float64), device=self.device)
+
+    def _init_qsl(self, qsl: dict[str, Any] | None, w: np.ndarray, m: int) -> None:
+        """Frame-level groups and their ``eta_g = 1 / phi_class(g)``."""
+        if qsl is None or "phi" not in qsl:
+            raise ValueError(
+                f"arm {self.arm} needs qsl=dict(phi=...) per class: measure_qsl at a pilot fit"
+            )
+        phi = np.asarray(qsl["phi"], dtype=np.float64)
+        if phi.shape != (self.groups.n_classes,) or not np.all(np.isfinite(phi) & (phi >= 1.0)):
+            raise ValueError(f"qsl phi must be {self.groups.n_classes} finite values >= 1: {phi}")
+        *_, fg_cls = self._init_frame_groups(w, m)
+        self.qsl = dict(qsl, phi=phi.tolist(), eta=(1.0 / phi).tolist())
+        self.eta_fg = torch.as_tensor(1.0 / phi[fg_cls], dtype=torch.float64, device=self.device)
 
     # ── parameters ──
     def _model_leaves(self) -> list[tuple[str, Tensor]]:
@@ -474,6 +542,9 @@ class Fit:
         """The arm's data term (no prior) of the frames ``sl`` (whole blocks)."""
         if self.spec["sl"]:
             raise ValueError("the SL arms couple the frames of a window: no per-chunk data term")
+        if self.spec["qsl"]:
+            uniq, s_g, l_g = self._sl_chunk(sl)
+            return l_g.sum() + qsl_group_term(s_g, self.k_fg[uniq], self.eta_fg[uniq]).sum()
         sub = self._sub(sl)
         lam = self.model.forward(sub).index_select(-1, self.band_idx)  # (M, n, Fb)
         obs = sub.power.index_select(-1, self.band_idx)
@@ -682,11 +753,12 @@ class Fit:
                 lam = self.model.forward(sub).index_select(-1, self.band_idx)
                 yield sl, sub.power.index_select(-1, self.band_idx) / lam
 
-    def frame_totals(self) -> dict[str, np.ndarray]:
+    def frame_totals(self, *, kappa: bool = False) -> dict[str, np.ndarray]:
         """Frame-level group totals at the current parameters: one row per
         ``(frame, kind, index)`` present, ``S = sum_{m, f} w I / L`` and
         ``K = sum_{m, f} w`` with the arm's cell weights ``w`` (``a_q`` for O0
-        arms, ``kappa`` otherwise), ``cells`` the (m, f) cell count, plus
+        arms, ``kappa`` otherwise; O1's ``kappa`` (``M_eff = 1``) for any arm with
+        ``kappa=True``), ``cells`` the (m, f) cell count, plus
         ``kind``, ``index``, ``frame``, ``window``, ``block`` and ``cls``
         (:data:`.groups.CLASS_NAMES`; the class of the frame's own mean
         frequency for gap rows)."""
@@ -697,10 +769,14 @@ class Fit:
         n_c = kind.shape[0]
         key = (np.arange(n_c)[:, None] * 2 + kind) * 1_000_000 + index
         uniq, inv = np.unique(key.ravel(), return_inverse=True)
-        w = self.w_cell.detach().cpu().numpy()
+        if kappa:
+            a = np.asarray(self.case.batch.weights.detach().cpu(), dtype=np.float64)
+            w = np.ascontiguousarray(np.broadcast_to(GR.kappa(a, m), kind.shape))
+        else:
+            w = self.w_cell.detach().cpu().numpy()
         s = np.zeros(uniq.size)
         for sl, r in self.iter_ratios():
-            rs = (r.sum(dim=0) * self.w_cell[sl]).detach().cpu().numpy()
+            rs = r.sum(dim=0).detach().cpu().numpy() * w[sl]
             s += np.bincount(inv.reshape(key.shape)[sl].ravel(), weights=rs.ravel(),
                              minlength=uniq.size)  # fmt: skip
         k = np.bincount(inv, weights=w.ravel(), minlength=uniq.size) * m
@@ -991,8 +1067,42 @@ class Fit:
         if sl is not None and self.spec["centre"] == "median":
             sl["mean_power_offsets_db"] = self.mean_power_offsets_db()
         pay["sl"] = sl
+        pay["qsl"] = None if self.qsl is None else dict(self.qsl)
         return pay
 
     @classmethod
-    def from_payload(cls, case: CruiseCase, arm: str, payload: dict[str, Any]) -> Fit:
-        return cls(case, arm, init=coords_from_natural(natural_from_payload(payload), arm))
+    def from_payload(
+        cls,
+        case: CruiseCase,
+        arm: str,
+        payload: dict[str, Any],
+        *,
+        qsl: dict[str, Any] | None = None,
+    ) -> Fit:
+        """``arm`` at ``payload``'s parameters; a QSL arm takes ``qsl`` or else the
+        payload's own ``qsl`` record."""
+        if qsl is None and ARM_SPEC[arm]["qsl"]:
+            qsl = payload.get("qsl")
+        init = coords_from_natural(natural_from_payload(payload), arm)
+        return cls(case, arm, init=init, qsl=qsl)
+
+
+# ── the QSL dispersion ──────────────────────────────────────────────────────
+
+
+def pilot_arm(payload: dict[str, Any]) -> str:
+    """The O0 arm whose forward at ``payload`` is the payload's own (pinned or
+    not, capped or uncapped): the arm a QSL pilot is rebuilt with."""
+    pinned, unc = bool(payload.get("pinned")), bool(payload.get("uncapped"))
+    if pinned and unc:
+        raise ValueError("no O0 arm is pinned and uncapped: cannot rebuild this pilot's forward")
+    return "O0p" if pinned else ("O0u" if unc else "O0")
+
+
+def measure_qsl(pilot: Fit) -> dict[str, Any]:
+    """The QSL dispersion record at ``pilot``'s forward on its case's frames:
+    :func:`.groups.quasi_dispersion` of the frame-level group totals with O1's
+    ``kappa`` (:meth:`Fit.frame_totals` ``kappa=True``), whatever the pilot's arm."""
+    t = pilot.frame_totals(kappa=True)
+    return GR.quasi_dispersion(t["S"], t["K"], t["kind"], t["index"], t["cls"], t["window"],
+                               t["block"])  # fmt: skip

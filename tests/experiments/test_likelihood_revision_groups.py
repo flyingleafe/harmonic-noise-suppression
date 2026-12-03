@@ -1,9 +1,12 @@
 """The cell -> group map of :mod:`experiments.likelihood_revision.groups` on a
-hand-built frame."""
+hand-built frame; the QSL dispersion estimator on synthetic counted gammas."""
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
+import pytest
 
 from experiments.likelihood_revision import groups as GR
 
@@ -58,3 +61,76 @@ def test_kappa() -> None:
     me = np.array([0.5, 4.0, 20.0])
     k = GR.kappa(a, 8, me)
     assert np.allclose(k[0], 4.0 * 18 / 35 * np.array([1.0, 4.0, 8.0]) / 8)
+
+
+_N_CHAIN, _N_WIN, _N_FR, _N_CELL, _KAP = 100, 8, 32, 6, 0.4
+_CLASSES = (0, 2, 7)  # line k1-3, line k9-20, gap 125-250 Hz
+
+
+def _synthetic_rows(seed: int, gain_var: float) -> dict[str, np.ndarray]:
+    """Frame-level rows of chains whose cells are counted gammas,
+    ``kappa I / L ~ Gamma(kappa, 1)``, times a log-normal gain of mean 1 and log
+    variance ``gain_var`` per (chain, time block)."""
+    rng = np.random.default_rng(seed)
+    shape = (len(_CLASSES), _N_CHAIN, _N_WIN, _N_FR)
+    x = rng.gamma(_KAP, 1.0, (*shape, _N_CELL)).sum(axis=-1)
+    blk = np.arange(_N_FR) // GR.BLOCK_FRAMES
+    n_blk = _N_FR // GR.BLOCK_FRAMES
+    sd = np.sqrt(gain_var)
+    gain = np.exp(rng.normal(-0.5 * gain_var, sd, (*shape[:3], n_blk)))[..., blk]
+    c, j, w, q = np.meshgrid(*(np.arange(n) for n in shape), indexing="ij")
+    cls = np.asarray(_CLASSES)[c]
+    return dict(
+        S=(gain * x).ravel(), K=np.full(x.size, _KAP * _N_CELL),
+        kind=np.where(cls < len(GR.ORDER_GROUPS), GR.LINE, GR.GAP).ravel(),
+        index=(c * 1000 + j).ravel(), cls=cls.ravel(), window=w.ravel(),
+        block=(w * n_blk + blk[q]).ravel(),
+    )  # fmt: skip
+
+
+def _dispersion(rows: dict[str, np.ndarray]) -> dict:
+    return GR.quasi_dispersion(*(rows[k] for k in ("S", "K", "kind", "index", "cls", "window",
+                                                   "block")))  # fmt: skip
+
+
+def test_quasi_dispersion_of_counted_gammas_is_one() -> None:
+    rec = _dispersion(_synthetic_rows(0, 0.0))
+    for c in _CLASSES:
+        assert rec["phi_source"]["blk"][c] == rec["phi_source"]["win"][c] == "class"
+        assert rec["dof"]["blk"][c] == _N_CHAIN * _N_WIN * (_N_FR // GR.BLOCK_FRAMES - 1)
+        assert rec["dof"]["win"][c] == _N_CHAIN * (_N_WIN - 1)
+        assert abs(rec["phi_blk"][c] - 1.0) < 0.15
+        assert abs(rec["phi_win"][c] - 1.0) < 0.15
+        assert rec["eta"][c] == 1.0 / rec["phi"][c]
+    # no rows: the kind's pooled value (line classes 0 and 2 / gap class 7)
+    assert rec["phi_source"]["blk"][4] == "kind" and rec["phi_source"]["blk"][12] == "kind"
+
+
+def test_quasi_dispersion_grows_with_a_block_gain() -> None:
+    """A log-normal gain of log variance 0.25 per (chain, block): block totals
+    ``T_B = g X``, ``Var T_B = e^v (1 + 1/K_B) - 1``, so both Pearson
+    dispersions approach ``K_B Var T_B = e^v (K_B + 1) - K_B`` (window totals of
+    independent, equally weighted blocks keep it)."""
+    v = 0.25
+    k_b = GR.BLOCK_FRAMES * _N_CELL * _KAP
+    want = math.exp(v) * (k_b + 1.0) - k_b
+    rec = _dispersion(_synthetic_rows(1, v))
+    for c in _CLASSES:
+        assert rec["phi_blk"][c] == pytest.approx(want, rel=0.15)
+        assert rec["phi_win"][c] == pytest.approx(want, rel=0.15)
+        assert rec["phi"][c] == max(rec["phi_blk"][c], rec["phi_win"][c])
+
+
+def test_quasi_dispersion_small_class_takes_its_kind() -> None:
+    rows = _synthetic_rows(2, 0.25)
+    sel = (rows["cls"] == 7) & (rows["index"] % 1000 == 0) & (rows["window"] == 0)
+    sel &= rows["block"] < 2  # one chain, one window, two blocks: 1 block dof, 0 window dof
+    extra = {k: a[sel] for k, a in rows.items()}
+    extra["cls"] = np.full(sel.sum(), 9)
+    both = {k: np.concatenate([rows[k], extra[k]]) for k in rows}
+    rec = _dispersion(both)
+    assert rec["dof"]["blk"][9] == 1 and rec["dof"]["win"][9] == 0
+    assert rec["phi_source"]["blk"][9] == rec["phi_source"]["win"][9] == "kind"
+    for key in ("blk", "win"):  # 9 and the empty 12 both read the gap kind's pooled value
+        assert rec[f"phi_{key}"][9] == rec[f"phi_{key}"][12]
+        assert rec[f"phi_{key}"][9] == pytest.approx(rec[f"phi_{key}"][7], rel=0.05)
