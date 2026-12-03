@@ -53,7 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from utils.gridrun import Unit, add_gridrun_args, gridrun_from_args  # noqa: E402
 
 ROOT = Path("results/likelihood_revision")
-PILOT_ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CW2")
+PILOT_ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CW2", "SL", "SL2", "SL2u")
 VISIBLE_DB = 3.0
 D_FN_TOL_DB = 0.5
 S3_TOL_DB = 6.0
@@ -375,7 +375,9 @@ def _readouts(fit: Any, pay: dict[str, Any], args: dict[str, Any], uid: str) -> 
         n_cells=n_cells,
         nyquist_ok=ch.meta["nyquist_ok"],
         v1=w_sum / n_cells,
-        v2=fh.data_value() / n_cells if ARM_SPEC[fit.arm]["cw"] else None,
+        v2=fh.data_value() / n_cells
+        if ARM_SPEC[fit.arm]["cw"] or ARM_SPEC[fit.arm]["sl"]
+        else None,
         v3=float(np.mean(np.abs(errs))),
         third_octave_hz=centres,
         third_octave_err_db=errs,
@@ -993,6 +995,7 @@ def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0
         terminations=[x["termination"] for x in per],
         restarts_within_0p5db_and_sensible=ok_restarts,
         spreads=spreads,
+        sl=best["payload"].get("sl"),
         restarts=per,
     )
 
@@ -1089,6 +1092,38 @@ def _write_fits_md(fits: Path, out: dict[str, Any]) -> None:
                     f"| {arm} | adam vs lbfgs best | | | | {by_opt['optimisers_best_d_fn_db']:.2f} | | | | | | | | | |"
                 )
         lines.append("")
+        sl_rows = [
+            (arm, opt, g["sl"])
+            for arm, by_opt in c["arms"].items()
+            for opt, g in by_opt.items()
+            if opt != "optimisers_best_d_fn_db" and g.get("sl")
+        ]
+        if sl_rows:
+            lines += [
+                "SL level hyperparameters per line class (best restart): v, rho (per pool frame), "
+                "phi; sigma2_A = v / (4 sum_r w_r^2), gamma_A = -ln rho / (2 pi hop); "
+                "beside the wander-held pedestal.",
+                "",
+                "| arm | opt | class | v | rho | phi | sum w^2 | sigma2_A | held sigma2_A | "
+                "gamma_A Hz | held gamma_A Hz |",
+                "|---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|",
+            ]
+            for arm, opt, s in sl_rows:
+                held = s["wander_held"]
+                for c_i, name in enumerate(s["classes"]):
+                    lines.append(
+                        f"| {arm} | {opt} | {name} | {f(s['v'][c_i])} | {f(s['rho'][c_i])} | "
+                        f"{f(s['phi'][c_i])} | {f(s['sum_w2'][c_i])} | {f(s['sigma2_A'][c_i])} | "
+                        f"{f(held['sigma2_amp'][c_i])} | {f(s['gamma_A_hz'][c_i])} | "
+                        f"{f(held['gamma_amp_hz'][c_i])} |"
+                    )
+                if s.get("common"):
+                    lines.append(
+                        f"| {arm} | {opt} | common (line, gap) | {f(s['common']['v_c'][0])}, "
+                        f"{f(s['common']['v_c'][1])} | {f(s['common']['rho_c'][0])}, "
+                        f"{f(s['common']['rho_c'][1])} | | | | | | |"
+                    )
+            lines.append("")
         lines.append("Per-restart sense failures:")
         for arm, by_opt in c["arms"].items():
             for opt, g in by_opt.items():

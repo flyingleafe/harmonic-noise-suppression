@@ -60,16 +60,22 @@ __all__ = [
     "natural_start",
 ]
 
-ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2")
+ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u")
+_BASE = dict(weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False)
 ARM_SPEC: dict[str, dict[str, Any]] = {
-    "O0": dict(weight="a", cw=False, uncapped=False, two_level=False),
-    "O0u": dict(weight="a", cw=False, uncapped=True, two_level=False),
-    "O1": dict(weight="kappa", cw=False, uncapped=False, two_level=False),
-    "CW": dict(weight="kappa", cw=True, uncapped=False, two_level=False),
-    "CWu": dict(weight="kappa", cw=True, uncapped=True, two_level=False),
-    "CWm": dict(weight="kappa_m", cw=True, uncapped=False, two_level=False),
-    "CW2": dict(weight="kappa", cw=True, uncapped=False, two_level=True),
+    "O0": dict(_BASE, weight="a"),
+    "O0u": dict(_BASE, weight="a", uncapped=True),
+    "O1": dict(_BASE),
+    "CW": dict(_BASE, cw=True),
+    "CWu": dict(_BASE, cw=True, uncapped=True),
+    "CWm": dict(_BASE, weight="kappa_m", cw=True),
+    "CW2": dict(_BASE, cw=True, two_level=True),
+    "SL": dict(_BASE, sl=True),
+    "SL2": dict(_BASE, sl=True, common=True),
+    "SL2u": dict(_BASE, sl=True, common=True, uncapped=True),
 }
+#: Flat-vector groups of the SL level hyperparameters (:mod:`.level`), in order.
+SL_KEYS = ("sl_log_v", "sl_logit_rho", "sl_log_phi", "sl_common")
 LOG_NU_PRIOR = (math.log(10.0), 2.0)
 LOG_NU_BOX = (math.log(0.5), math.log(1e5))
 LOG_SIGMA_C_PRIOR = (math.log(0.2), 1.0)
@@ -190,6 +196,9 @@ def natural_from_payload(pay: dict[str, Any]) -> dict[str, np.ndarray]:
         nat["log_nu"] = np.asarray(pay["nu"]["log_nu"], dtype=np.float64)
     if pay.get("sigma_c"):
         nat["log_sigma_c"] = np.asarray(pay["sigma_c"]["log_sigma_c"], dtype=np.float64)
+    if pay.get("sl") and pay["sl"].get("hyper"):
+        for key, val in pay["sl"]["hyper"].items():
+            nat[key] = np.asarray(val, dtype=np.float64)
     return nat
 
 
@@ -266,10 +275,44 @@ class Fit:
             self.extra["log_sigma_c"] = torch.tensor(
                 _unbox(ls, LOG_SIGMA_C_BOX), dtype=dt, device=dev
             )
+        if self.spec["sl"]:
+            self._init_sl(init, w, m)
         for t in self.extra.values():
             t.requires_grad_(True)
         self.blocks = self._block_slices()
         self.record: dict[str, Any] = {}
+
+    def _init_sl(self, init: dict[str, Any] | None, w: np.ndarray, m: int) -> None:
+        """Frame-level groups ``(kind, index, frame)``, their K_g and class, the
+        :mod:`.level` layout, and the hyperparameters (``init`` or the prior means)."""
+        from . import level as LV
+
+        gm = self.groups
+        kind = gm.group_kind[gm.cell_group]
+        index = gm.group_index[gm.cell_group]
+        n_c = kind.shape[0]
+        key = (np.arange(n_c)[:, None] * 2 + kind) * 1_000_000 + index
+        uniq, inv = np.unique(key.ravel(), return_inverse=True)
+        self.cell_fg = inv.reshape(key.shape).astype(np.int64)
+        cells = np.bincount(inv, minlength=uniq.size)
+        fb = np.asarray(self.case.batch.grid.freqs_hz)[gm.band_idx]
+        f_mean = np.bincount(inv, weights=np.broadcast_to(fb, key.shape).ravel(),
+                             minlength=uniq.size) / cells  # fmt: skip
+        fg_frame = uniq // 2_000_000
+        fg_kind = (uniq // 1_000_000) % 2
+        fg_index = uniq % 1_000_000
+        fg_cls = np.where(fg_kind == GR.LINE, GR._line_class(fg_index), GR._gap_class(f_mean))
+        self.fg_block = gm.frame_block[fg_frame]
+        self.layout = LV.build_layout(
+            fg_kind, fg_index, fg_frame, fg_cls, self.case.frame_window, gm.n_classes
+        )
+        k_fg = np.bincount(inv, weights=np.asarray(w).ravel(), minlength=uniq.size) * m
+        self.k_fg = torch.as_tensor(k_fg, dtype=torch.float64, device=self.device)
+        start = LV.hyper_init(gm.n_classes, np.random.default_rng(0), common=self.spec["common"],
+                              from_prior=False)  # fmt: skip
+        for k, v in start.items():
+            val = v if init is None or k not in init else np.asarray(init[k], dtype=np.float64)
+            self.extra[k] = torch.tensor(np.asarray(val, dtype=np.float64), device=self.device)
 
     # ── parameters ──
     def _leaves(self) -> list[tuple[str, Tensor]]:
@@ -306,7 +349,14 @@ class Fit:
         if "log_sigma_c" in self.extra:
             mu, sd = LOG_SIGMA_C_PRIOR
             out = out + (0.5 * ((self.log_sigma_c() - mu) / sd) ** 2).sum()
+        if self.spec["sl"]:
+            from . import level as LV
+
+            out = out + LV.hyper_neg_log_prior(self.sl_hyper(), common=self.spec["common"])
         return out
+
+    def sl_hyper(self) -> dict[str, Tensor]:
+        return {k: t for k, t in self.extra.items() if k in SL_KEYS}
 
     # ── blocks and chunks ──
     def _block_slices(self) -> list[slice]:
@@ -341,6 +391,8 @@ class Fit:
     # ── the data term ──
     def data_term(self, sl: slice) -> Tensor:
         """The arm's data term (no prior) of the frames ``sl`` (whole blocks)."""
+        if self.spec["sl"]:
+            raise ValueError("the SL arms couple the frames of a window: no per-chunk data term")
         sub = self._sub(sl)
         lam = self.model.forward(sub).index_select(-1, self.band_idx)  # (M, n, Fb)
         obs = sub.power.index_select(-1, self.band_idx)
@@ -369,6 +421,103 @@ class Fit:
         rest = -(torch.lgamma(nu + k_g) - torch.lgamma(nu)).sum()
         return l_g + rest + cw2_block_term(s_g, k_g, log_nu, bk_t, int(bk_u.size), log_sig).sum()
 
+    # ── the SL arms (level part: :mod:`.level`) ──
+    def _sl_chunk(self, sl: slice) -> tuple[Tensor, Tensor, Tensor]:
+        """``(frame-group ids, S_g, sum_{c in g} kappa log L)`` of the frames ``sl``."""
+        sub = self._sub(sl)
+        lam = self.model.forward(sub).index_select(-1, self.band_idx)
+        obs = sub.power.index_select(-1, self.band_idx)
+        w = self.w_cell[sl]
+        gid = torch.as_tensor(self.cell_fg[sl], device=self.device)
+        uniq, local = torch.unique(gid, return_inverse=True)
+        flat = local.reshape(-1)
+        zero = torch.zeros(int(uniq.numel()), dtype=lam.dtype, device=self.device)
+        s_g = zero.index_add(0, flat, (w * (obs / lam).sum(dim=0)).reshape(-1))
+        l_g = zero.index_add(0, flat, (w * torch.log(lam).sum(dim=0)).reshape(-1))
+        return uniq, s_g, l_g
+
+    def _sl_totals(self) -> tuple[Tensor, Tensor]:
+        """``(S_g, sum kappa log L)`` of every frame group, no graph."""
+        n = int(self.k_fg.numel())
+        s = torch.zeros(n, dtype=torch.float64, device=self.device)
+        lsum = torch.zeros_like(s)
+        with torch.no_grad():
+            for sl in self._chunks():
+                uniq, s_g, l_g = self._sl_chunk(sl)
+                s[uniq], lsum[uniq] = s_g, l_g
+        return s, lsum
+
+    def _sl_level(self, s: Tensor) -> tuple[Tensor, Tensor]:
+        from . import level as LV
+
+        return LV.level_nll(s, self.k_fg, self.layout, self.sl_hyper(), common=self.spec["common"])
+
+    def _sl_data(self) -> tuple[float, Tensor, Tensor]:
+        """``(shape + level, S_g, per-frame level terms)`` without gradient."""
+        from . import level as LV
+
+        s, lsum = self._sl_totals()
+        with torch.no_grad():
+            lev, per_frame = self._sl_level(s)
+            return float(LV.shape_part(lsum, s, self.k_fg) + lev), s, per_frame
+
+    def sl_amplitude(self) -> dict[str, Any]:
+        """Level hyperparameters and the line classes' amplitude process
+        (:func:`.level.derived_amplitude`): ``w_r`` the rotors' shares of each
+        order's power at the fitted profile, mic-mean geometry gain and
+        frame-mean speed^alpha_a, ``sum_r w_r^2`` averaged over the class's
+        orders; ``hop_s`` the pool-frame hop; the wander-held pedestal beside."""
+        from experiments.noise_model import spectrum as SP
+
+        from . import level as LV
+
+        with torch.no_grad():
+            hyper = {k: t.detach().cpu().numpy() for k, t in self.sl_hyper().items()}
+            vals = self.model.values()
+            p_a = vals["p_a"].cpu().numpy()
+            alpha = float(vals["alpha_a"])
+        grid = self.model.grid
+        hop_s = (
+            float(grid.hop)
+            * int(self.case.batch.diagnostics.get("frame_stride", 1))
+            / float(grid.sr)
+        )
+        gbar = (10.0 ** (np.asarray(self.case.data.geometry_db) / 10.0)).mean(axis=1)
+        sbar = np.asarray(self.case.frame_rps).mean(axis=1) / float(SP.AMP_RPS_REF)
+        pw = 10.0 ** (p_a / 10.0) * (gbar * sbar**alpha)[:, None]
+        sw2 = ((pw / pw.sum(axis=0, keepdims=True)) ** 2).sum(axis=0)
+        kcls = GR._line_class(np.arange(1, sw2.size + 1))
+        ped = self.case.data.pedestal
+        n_line = len(GR.ORDER_GROUPS)
+        sum_w2 = np.full(n_line, np.nan)
+        held_s2 = np.full(n_line, np.nan)
+        held_g = np.full(n_line, np.nan)
+        for c in range(n_line):
+            sel = kcls == c
+            if np.any(sel):
+                sum_w2[c] = float(np.mean(sw2[sel]))
+                held_s2[c] = float(np.mean(np.asarray(ped["sigma2_amp"])[sel]))
+                held_g[c] = float(np.mean(np.asarray(ped["gamma_amp_hz"])[sel]))
+        der = LV.derived_amplitude(hyper, sum_w2, hop_s)
+        return dict(
+            {k: (np.asarray(v).tolist() if not isinstance(v, list) else v) for k, v in der.items()},
+            all_classes=list(GR.CLASS_NAMES),
+            phi=np.exp(hyper["sl_log_phi"]).tolist(),
+            v_all=np.exp(hyper["sl_log_v"]).tolist(),
+            rho_all=(1.0 / (1.0 + np.exp(-hyper["sl_logit_rho"]))).tolist(),
+            common=None
+            if "sl_common" not in hyper
+            else dict(
+                kinds=["line", "gap"],
+                v_c=np.exp(hyper["sl_common"][0::2]).tolist(),
+                rho_c=(1.0 / (1.0 + np.exp(-hyper["sl_common"][1::2]))).tolist(),
+            ),
+            hop_s=hop_s,
+            sum_w2=sum_w2.tolist(),
+            wander_held=dict(sigma2_amp=held_s2.tolist(), gamma_amp_hz=held_g.tolist()),
+            hyper={k: np.asarray(v).tolist() for k, v in hyper.items()},
+        )
+
     # ── evaluation ──
     def _zero_grad(self) -> None:
         for _, t in self._leaves():
@@ -384,6 +533,9 @@ class Fit:
         ).clone()
 
     def value(self) -> float:
+        if self.spec["sl"]:
+            with torch.no_grad():
+                return float(self.neg_log_prior()) + self._sl_data()[0]
         with torch.no_grad():
             tot = self.neg_log_prior()
             for sl in self._chunks():
@@ -392,6 +544,8 @@ class Fit:
 
     def data_value(self) -> float:
         """The arm's data term (no prior) over every frame."""
+        if self.spec["sl"]:
+            return self._sl_data()[0]
         with torch.no_grad():
             return float(sum(float(self.data_term(sl)) for sl in self._chunks()))
 
@@ -457,6 +611,22 @@ class Fit:
             nlp = self.neg_log_prior()
             nlp.backward()
             tot = float(nlp.detach())
+            if self.spec["sl"]:
+                # pass 1 (no graph): S_g; the level NLL and its gradient in S_g (and
+                # the hyperparameters); pass 2 per chunk: shape + (dL/dS) . S(theta)
+                s, _ = self._sl_totals()
+                leaf = s.clone().requires_grad_(True)
+                lev, _ = self._sl_level(leaf)
+                lev.backward()
+                assert leaf.grad is not None
+                d_s = leaf.grad
+                tot += float(lev.detach())
+                for sl in self._chunks():
+                    uniq, s_g, l_g = self._sl_chunk(sl)
+                    shape = (l_g + self.k_fg[uniq] * torch.log(s_g)).sum()
+                    (shape + (d_s[uniq] * s_g).sum()).backward()
+                    tot += float(shape.detach())
+                return tot, self._flat_grad()
             for sl in self._chunks():
                 d = self.data_term(sl)
                 d.backward()
@@ -470,12 +640,23 @@ class Fit:
         return self._flat_grad()
 
     def block_terms(self) -> np.ndarray:
-        """``(B,)`` each time block's data term (no prior)."""
+        """``(B,)`` each time block's data term (no prior); the SL level part is
+        attributed to blocks through its per-frame terms."""
+        if not self.spec["sl"]:
+            with torch.no_grad():
+                return np.array([float(self.data_term(sl)) for sl in self.blocks])
+        s, lsum = self._sl_totals()
         with torch.no_grad():
-            return np.array([float(self.data_term(sl)) for sl in self.blocks])
+            _, per_frame = self._sl_level(s)
+            shape = (lsum + self.k_fg * torch.log(s)).cpu().numpy()
+        out = np.bincount(self.fg_block, weights=shape, minlength=self.groups.n_blocks)
+        return out + np.bincount(self.groups.frame_block, weights=per_frame.cpu().numpy(),
+                                 minlength=self.groups.n_blocks)  # fmt: skip
 
     def block_grads(self) -> Tensor:
         """``(B, p)`` gradient of each time block's data term (no prior)."""
+        if self.spec["sl"]:
+            return self._sl_block_grads()
         rows = []
         for sl in self.blocks:
             self._zero_grad()
@@ -484,6 +665,77 @@ class Fit:
             rows.append(self._flat_grad())
         self._zero_grad()
         return torch.stack(rows)
+
+    def _sl_block_grads(self) -> Tensor:
+        """SL: block ``b``'s term is its frames' shape part plus its frames'
+        level terms, which reach the model through every earlier ``S_g`` of the
+        window. One level backward per block gives ``dL_b / d(S, hyper)``; per
+        chunk one batched VJP through the forward model (a loop if the
+        forward does not batch) gives every block's model-parameter row."""
+        n_b = self.groups.n_blocks
+        model_leaves = list(self.model.params.values())
+        hyper_keys = list(self.sl_hyper())
+        s, _ = self._sl_totals()
+        fb = torch.as_tensor(self.groups.frame_block, device=self.device)
+        with torch.enable_grad():
+            leaf = s.clone().requires_grad_(True)
+            _, per_frame = self._sl_level(leaf)
+            lb = torch.zeros(n_b, dtype=torch.float64, device=self.device).index_add(
+                0, fb, per_frame
+            )
+            j_s = torch.zeros(n_b, leaf.numel(), dtype=torch.float64, device=self.device)
+            j_h = []
+            for b in range(n_b):
+                gs = torch.autograd.grad(lb[b], [leaf] + [self.extra[k] for k in hyper_keys],
+                                         retain_graph=True, allow_unused=True)  # fmt: skip
+                if gs[0] is not None:
+                    j_s[b] = gs[0]
+                j_h.append(
+                    torch.cat(
+                        [
+                            (g if g is not None else torch.zeros_like(self.extra[k])).reshape(-1)
+                            for g, k in zip(gs[1:], hyper_keys, strict=True)
+                        ]
+                    )
+                )
+            rows = torch.zeros(n_b, sum(int(t.numel()) for t in model_leaves),
+                               dtype=torch.float64, device=self.device)  # fmt: skip
+
+            def flat(gs: Any, n: int) -> Tensor:
+                return torch.cat(
+                    [
+                        (g if g is not None else torch.zeros(n, *t.shape, dtype=torch.float64,
+                                                             device=self.device)).reshape(n, -1)
+                        for g, t in zip(gs, model_leaves, strict=True)
+                    ],
+                    dim=1,
+                )  # fmt: skip
+
+            for sl in self._chunks():
+                uniq, s_g, l_g = self._sl_chunk(sl)
+                shape_g = l_g + self.k_fg[uniq] * torch.log(s_g)
+                blk = torch.as_tensor(self.fg_block[uniq.cpu().numpy()], device=self.device)
+                ind = torch.nn.functional.one_hot(blk, n_b).T.to(torch.float64)
+                vec = torch.cat([ind, j_s[:, uniq]], dim=1)
+                out = torch.cat([shape_g, s_g])
+                live = torch.nonzero(vec.abs().sum(dim=1) > 0).reshape(-1)
+                try:
+                    gs = torch.autograd.grad(out, model_leaves, grad_outputs=vec[live],
+                                             is_grads_batched=True, allow_unused=True,
+                                             retain_graph=True)  # fmt: skip
+                    part = flat(gs, int(live.numel()))
+                except (RuntimeError, NotImplementedError):
+                    part = torch.cat(
+                        [
+                            flat([None if g is None else g[None] for g in torch.autograd.grad(
+                                out, model_leaves, grad_outputs=vec[b], allow_unused=True,
+                                retain_graph=True)], 1)
+                            for b in live.tolist()
+                        ]
+                    )  # fmt: skip
+                rows[live] += part
+        self._zero_grad()
+        return torch.cat([rows, torch.stack(j_h)], dim=1)
 
     def prior_var(self) -> Tensor:
         """``(p,)`` prior variance of each flat coordinate; ``inf`` where the prior
@@ -498,11 +750,15 @@ class Fit:
             u_bhi=math.inf, z=1.0, log_s=FV.STATIC_SHARE_LN[1] ** 2,
             log_sigma_nu=V4.FLIGHT_SIGMA_NU_LN[1] ** 2, a_sigma=V4.FLIGHT_A_SIGMA[1] ** 2,
             u_s2P=V4.PHASE_SIGMA2_LN[1] ** 2, u_W=math.inf, log_nu=math.inf,
-            log_sigma_c=math.inf,
+            log_sigma_c=math.inf, sl_log_v=1.5**2, sl_logit_rho=1.5**2, sl_log_phi=1.5**2,
+            sl_common=np.array([2.0, 1.5, 2.0, 1.5]) ** 2,
         )  # fmt: skip
         return torch.cat(
             [
-                torch.full((n,), float(var[k]), dtype=torch.float64, device=self.device)
+                torch.as_tensor(
+                    np.broadcast_to(np.asarray(var[k], dtype=np.float64), (n,)).copy(),
+                    device=self.device,
+                )  # fmt: skip
                 for k, n in self.names()
             ]
         )
@@ -583,6 +839,7 @@ class Fit:
             if "log_sigma_c" in self.extra
             else None
         )
+        pay["sl"] = self.sl_amplitude() if self.spec["sl"] else None
         return pay
 
     @classmethod

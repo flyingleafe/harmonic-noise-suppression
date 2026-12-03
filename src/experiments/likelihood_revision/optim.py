@@ -42,7 +42,7 @@ from experiments.noise_model import flight_v4 as FV
 from experiments.noise_model import v4_priors as V4
 
 from . import groups as GR
-from .objective import Fit, coords_from_natural, natural_start
+from .objective import ARM_SPEC, Fit, coords_from_natural, natural_start
 
 __all__ = [
     "DEADLINE_S",
@@ -63,7 +63,9 @@ ADAM_STEPS, ADAM_LR0, ADAM_LR1 = 4000, 0.02, 0.001
 LBFGS_MAX_ITER, LBFGS_HISTORY, LBFGS_WINDOW, LBFGS_RTOL = 2000, 20, 20, 1e-10
 CONV_RTOL = 1e-9
 TRACE_EVERY = 10
-MOVE_TOL = dict(FV.MOVE_TOL, log_nu=0.05, log_sigma_c=0.05)
+#: Extra movement groups (choice): the dispersion / level hyperparameters at 0.05.
+_EXTRA_GROUPS = ("log_nu", "log_sigma_c", "sl_log_v", "sl_logit_rho", "sl_log_phi", "sl_common")
+MOVE_TOL = dict(FV.MOVE_TOL, **{k: 0.05 for k in _EXTRA_GROUPS})
 
 
 def _sync(dev: torch.device) -> None:
@@ -72,19 +74,23 @@ def _sync(dev: torch.device) -> None:
 
 
 def snapshot(fit: Fit) -> dict[str, np.ndarray]:
-    """The movement groups of ``fit`` (flight_v4's plus ``log_nu``/``log_sigma_c``)."""
+    """The movement groups of ``fit`` (flight_v4's plus the extra hyperparameters,
+    ``log_nu`` / ``log_sigma_c`` in their natural (boxed) values)."""
     out = fit.model.snapshot()
     with torch.no_grad():
         if "log_nu" in fit.extra:
             out["log_nu"] = fit.log_nu().cpu().numpy()
         if "log_sigma_c" in fit.extra:
             out["log_sigma_c"] = fit.log_sigma_c().cpu().numpy()
+        for key in _EXTRA_GROUPS[2:]:
+            if key in fit.extra:
+                out[key] = fit.extra[key].detach().cpu().numpy().copy()
     return out
 
 
 def _movement(a: dict[str, np.ndarray], b: dict[str, np.ndarray]) -> dict[str, float]:
     out = FV.movement(a, b)
-    for key in ("log_nu", "log_sigma_c"):
+    for key in _EXTRA_GROUPS:
         if key in a and key in b:
             out[key] = float(np.max(np.abs(b[key] - a[key])))
     return out
@@ -305,8 +311,8 @@ def restart_init(case: Any, arm: str, restart: int) -> dict[str, Any] | None:
     if int(restart) == 0:
         return None
     nat = natural_start(case)
-    rng, r_ped, r_nu = (
-        np.random.default_rng(s) for s in np.random.SeedSequence([int(restart), 20261202]).spawn(3)
+    rng, r_ped, r_nu, r_sl = (
+        np.random.default_rng(s) for s in np.random.SeedSequence([int(restart), 20261202]).spawn(4)
     )
     nat["p_a"] = nat["p_a"] + rng.normal(0.0, 6.0, np.shape(nat["p_a"]))
     nat["p_m"] = nat["p_m"] + rng.normal(0.0, 6.0, np.shape(nat["p_m"]))
@@ -325,4 +331,9 @@ def restart_init(case: Any, arm: str, restart: int) -> dict[str, Any] | None:
     nat["W"] = _truncated(lambda: abs(r_ped.normal(0.0, V4.C_W)), V4.W_MAX_HZ, k)
     out = coords_from_natural(nat, arm)
     out["log_nu"] = r_nu.uniform(math.log(2.0), math.log(200.0), len(GR.CLASS_NAMES))
+    if ARM_SPEC[arm]["sl"]:
+        from . import level as LV
+
+        out.update(LV.hyper_init(len(GR.CLASS_NAMES), r_sl, common=bool(ARM_SPEC[arm]["common"]),
+                                 from_prior=True))  # fmt: skip
     return out

@@ -167,13 +167,42 @@ def test_o0_is_the_incumbent_objective(tiny_case) -> None:
 
 
 def test_payload_roundtrip(tiny_case) -> None:
-    for arm in ("CW2", "CWu"):
+    for arm in ("CW2", "CWu", "SL2"):
         fit = OB.Fit(tiny_case, arm)
         x = fit.get_flat() + 0.1
         fit.set_flat(x)
         pay = fit.payload()
-        assert pay["schema"] == "noise-v4-fit/3" and pay["arm"] == arm and pay["nu"]
+        assert pay["schema"] == "noise-v4-fit/3" and pay["arm"] == arm
+        assert bool(pay["nu"]) == (arm != "SL2") and bool(pay["sl"]) == (arm == "SL2")
         back = OB.Fit.from_payload(tiny_case, arm, pay)
         assert back.value() == pytest.approx(fit.value(), rel=1e-8)
         mm = fit.expected_mic_mean()
         assert mm.shape == tiny_case.batch.power.shape[1:]
+    sl = OB.Fit(tiny_case, "SL").sl_amplitude()
+    assert {"sigma2_A", "gamma_A_hz", "hop_s", "sum_w2", "wander_held", "hyper"} <= set(sl)
+    assert sl["hop_s"] == pytest.approx(4 * 512 / 16000)
+
+
+def test_sl_level_gradient_matches_o1() -> None:
+    """With v -> 1e-8 and phi = 1 the SL level part's gradient in a common level
+    shift of the model equals O1's (the gamma level score) within 10 % for
+    K_g >= 5, in expectation over gamma group totals."""
+    from experiments.likelihood_revision import level as LV
+
+    rng = np.random.default_rng(4)
+    n = 4000
+    k = rng.uniform(5.0, 40.0, n)
+    s_true = rng.gamma(k, 1.0)  # S_g / u ~ Gamma(K, 1) at the true level
+    layout = LV.build_layout(np.zeros(n), np.arange(n), np.zeros(n), np.zeros(n), [0], 13)
+    hyper = {
+        "sl_log_v": torch.full((13,), math.log(1e-8), dtype=torch.float64),
+        "sl_logit_rho": torch.zeros(13, dtype=torch.float64),
+        "sl_log_phi": torch.zeros(13, dtype=torch.float64),
+    }
+    for delta in (0.1, -0.1):  # the model is e^delta too high
+        d = torch.tensor(delta, dtype=torch.float64, requires_grad=True)
+        s = T(s_true) * torch.exp(-d)
+        nll, _ = LV.level_nll(s, T(k), layout, hyper, common=False)
+        (g_sl,) = torch.autograd.grad(nll, d)
+        g_o1 = float(np.sum(k - s_true * math.exp(-delta)))  # d/dd [K d + S e^-d]
+        assert float(g_sl) == pytest.approx(g_o1, rel=0.1)
