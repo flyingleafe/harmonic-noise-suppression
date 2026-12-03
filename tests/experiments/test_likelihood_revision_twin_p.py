@@ -310,3 +310,39 @@ def test_real_stage_on_a_pinned_arm(stub, tmp_path: Path, monkeypatch) -> None:
     again = law_se(rec["flat"], rec["names"], arr["Hinv"] @ arr["J"] @ arr["Hinv"], arr["Hinv"],
                    held=C.held_laws(OB.PINNED_LAWS))  # fmt: skip
     assert again["log_sigma_nu"]["se_sandwich"] == pytest.approx(s["se_sandwich"])
+
+
+def test_coverage_gate(tmp_path: Path) -> None:
+    import lr_twinp_coverage as COV
+
+    sha, unit = "ab" * 32, "md2__SL2p__lbfgs__r0"
+    tw = dict(variant="P", truth_unit=unit, truth_sha256=sha)
+    (tmp_path / "manifest").mkdir()
+    (tmp_path / "manifest" / "md2.json").write_text(json.dumps(dict(unit=unit, sha256=sha)))
+    for stage in ("fit", "polish", "hess"):
+        (tmp_path / stage / "raw").mkdir(parents=True)
+    (tmp_path / "hess" / "arrays").mkdir()
+    uids = [f"md2__O0p__s{s}__r0__vP" for s in range(3)] + ["md2__O0p__s0__r1__vP"]
+    for u in uids:
+        (tmp_path / "fit" / "raw" / f"{u}.json").write_text(json.dumps(dict(twin=tw)))
+        (tmp_path / "polish" / "raw" / f"{u}.json").write_text(
+            json.dumps(dict(twin=tw, ok=u != uids[1]))
+        )
+    for s in (0, 1):
+        u = f"md2__O0p__s{s}__r0__vP"
+        (tmp_path / "hess" / "raw" / f"{u}.json").write_text(json.dumps(dict(twin=tw)))
+        (tmp_path / "hess" / "arrays" / f"{u}.npz").write_bytes(b"")
+    args = (tmp_path, {"md2": (unit, sha)}, ["O0p"], 3, [1], [0, 1])
+    res = COV.coverage(*args)
+    assert res["complete"] and res["unpolished"] == [uids[1]]
+    assert res["counts"] == dict(manifests=1, fit=4, hess_json=2, hess_npz=2, polish=4)
+    (tmp_path / "polish" / "raw" / f"{uids[3]}.json").unlink()
+    (tmp_path / "fit" / "raw" / "md2__O0p__s0__r0__vP.err").write_text("boom")
+    res = COV.coverage(*args)
+    assert not res["complete"]
+    assert (
+        f"polish: missing {uids[3]}" in res["gaps"]
+        and "fit: md2__O0p__s0__r0__vP.err" in res["gaps"]
+    )
+    res = COV.coverage(tmp_path, {"md2": (unit, "cd" * 32)}, ["O0p"], 3, [1], [0, 1])
+    assert "md2: manifest names md2__SL2p__lbfgs__r0 abababababab" in res["gaps"]
