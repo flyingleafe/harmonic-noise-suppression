@@ -154,6 +154,49 @@ starts is 6.9×, 14.5× and 30.2×. The AM variance was held, not recovered.
 Close spectra are therefore a necessary acoustic check, not a test of
 AM/PM compatibility. Source: `joint-modulation/adam-reference-repeatability/`.
 
+### Blind separation result: compatible estimates need not be identified
+
+With neither the total nor the split supplied, the three Adam starts
+were compatible on **64/64** measurable paired-draw class fits. Only
+**23/64** met the independent data-information test. The full polar
+fit chose the correct dominant component on 52/64 draws, against
+50/64 using log-power covariance alone. Both methods passed the joint
+fraction, direction and total-variance criteria in **3/9** recording/class
+cells; D3SET orders 1–3 had no training-visible observations.
+
+| Recording | Full polar: classes passing | Radial only: classes passing | Data-informed / measurable full fits |
+|---|---|---|---:|
+| D3SET hover | 4–8 | 4–8 | 0/16 |
+| MD2 | 1–3, 9–20 | 4–8, 9–20 | 15/24 |
+| FLY018 | none | none | 8/24 |
+
+The useful exception is MD2 orders 1–3: adding phase raises the
+correct-direction count from 4/8 to 8/8, with 7/8 data-informed.
+It is not a general resolution of the split. Of 61 numerically usable
+90% posterior intervals, 60 included the planted fraction, but **only
+one excluded an even split**. Their median width was .753 on the 0–1
+fraction scale. The remaining three integrations were unresolved.
+These draws share trajectories and nuisance; this is not an unconditional
+coverage estimate. On the separate mixed-total seed, the full fit chose
+the right side in 5 of 8 measurable classes.
+
+Across the measured paired-draw fits, opposing prior centres moved the
+estimated fraction by a median .221 (39/64 moved by more than .20).
+At the original prior centre, changing the likelihood power from
+one-half to two moved the fraction by a median .055, maximum .152.
+Individual component variances differed by as much as 2.48× across
+those powers. The default was not changed to favour any test result.
+In an exploratory check on the paired AM-heavy/PM-heavy worlds, the
+absolute change in mean log-power covariance was 0.63–1.71 reference
+single-window SDs, across the eight measurable class/cases. None of
+the 22 measurable angular-feature changes exceeded 0.23 SD. These
+contrasts reverse several classes together; they measure sensitivity
+of the observations, not isolated per-order effects.
+
+Evidence: `joint-modulation/matched/<case>/{summary.json,calibration.npz}`
+(`lr-polar-matched-dd21cc`, fit code `a608b723`) and
+`joint-modulation/balance/matched/<case>.json` (`scripts/lr_joint_balance.py`).
+
 ## Setup (pre-registered 2026-12-02, before any run)
 
 ### Hypotheses
