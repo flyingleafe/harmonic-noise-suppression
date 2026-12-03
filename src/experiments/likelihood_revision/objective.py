@@ -1055,7 +1055,8 @@ class Fit:
         return dict(
             classes=list(GR.CLASS_NAMES),
             db=db,
-            rule="4.3429 (v_class + v_c(kind)) dB added to a median-centred level gives the mean power",
+            rule="10 log10(exp((v_class + v_c(kind))/2)) dB (= 2.1715 (v_class + v_c)) added "
+            "to a median-centred level gives the mean power",
         )
 
     # ── export ──

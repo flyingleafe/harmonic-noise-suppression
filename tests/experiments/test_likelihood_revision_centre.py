@@ -94,7 +94,7 @@ def test_fit_mean_convention_is_the_mean_centred_model(tiny_case) -> None:
     torch.testing.assert_close(e_mean, e_med * fac, rtol=1e-12, atol=0.0)
     off_band = np.setdiff1d(np.arange(fac.shape[-1]), fit.groups.band_idx)
     assert torch.all(fac[:, off_band] == 1.0)
-    # payload offsets: 4.3429 (v_class + v_c(kind)) dB
+    # payload offsets: 10 log10(exp((v_class + v_c(kind))/2)) dB
     offs = fit.payload()["sl"]["mean_power_offsets_db"]
     v = torch.exp(hyper["sl_log_v"]).detach().numpy()
     vc = torch.exp(hyper["sl_common"][0::2]).detach().numpy()

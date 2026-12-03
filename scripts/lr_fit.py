@@ -1237,8 +1237,9 @@ STATIC_OP_MIN = 1e-2
 
 def _mean_offsets_db(pay: dict[str, Any]) -> Any:
     """Per class (:data:`.groups.CLASS_NAMES`) the dB a median-centred arm's level
-    adds to become the mean power, ``4.3429 (v_class + v_c(kind))``, plus the
-    line kind's ``4.3429 v_c`` as the last entry; ``None`` for mean-centred arms.
+    adds to become the mean power, ``10 log10(exp((v_class + v_c(kind))/2))`` (=
+    2.1715 (v_class + v_c) dB), plus the line kind's ``10 log10(exp(v_c/2))`` as the
+    last entry; ``None`` for mean-centred arms.
     From ``payload.sl.mean_power_offsets_db`` or, for older units, ``payload.sl``."""
     import numpy as np
 
@@ -2438,9 +2439,10 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
         "restart tables in summary_detail.md. Cross-arm and cross-flight tables: clean = the "
         "S3c-clean control frequencies of the reference (both flights). Median-centred arms "
         "(SL2zp) fit the median spectrum; their L_k and floor here are in the mean-power "
-        "convention: L_k + 4.3429 (v + v_c) of the order's line class and kind, the floor at a "
+        "convention: L_k + 10 log10(exp((v + v_c)/2)) (= 2.1715 (v + v_c) dB) of the order's "
+        "line class and kind, the floor at a "
         "control frequency + that of the gap class whose octave (31.25 Hz x 2^o, o = 0..7) "
-        "holds it, or + 4.3429 v_c(line) where no gap octave covers it (30 Hz, 8 kHz). "
+        "holds it, or + 10 log10(exp(v_c(line)/2)) where no gap octave covers it (30 Hz, 8 kHz). "
         "† on V1-V4: some restart's readouts are still in the median convention (rerun "
         "`lr_fit.py readout`).",
         "",
