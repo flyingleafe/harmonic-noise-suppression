@@ -1,19 +1,25 @@
 #!/usr/bin/env python
 """Likelihood revision -- reduce the bounded-solver (L-BFGS-B, ``lr_profiled.py``)
-units of ``QSLpw`` against the campaign's original fits. Reads only; writes its
-own ``summary.json`` / ``summary.md``.
+units of one target against the campaign's original fits. Reads only; writes its
+own ``summary.json`` / ``summary.md``. Targets (``--arm``): ``QSLpw`` (the QSL
+pilot dispersion of the fixed O0p r0 pilot; units ``profiled``) and ``O1pw``
+(amendment 22, counted Whittle, every level weight 1, no pilot; units
+``profiled-o1pw``); one target per run, its own default output.
 
-    python scripts/lr_profiled_summary.py \\
+    python scripts/lr_profiled_summary.py --arm QSLpw \\
         --bounded results/likelihood_revision/profiled \\
         --fits results/likelihood_revision/fits \\
+        --curvature results/likelihood_revision/profiled-curvature \\
         --out results/likelihood_revision/profiled-verdict
+    python scripts/lr_profiled_summary.py --arm O1pw
 
 Per case with bounded units (and every expected case/start, reported missing
 when absent; nothing passes on absent data):
 
 * the reference: the lowest-objective original ``O0`` unit over its optimisers;
   V4 on its held-out visible orders (>= 3 dB over the floor), as ``lr_fit``;
-* the fixed QSL pilot ``<case>__O0p__lbfgs__r0``: the recorded
+* the fixed QSL pilot ``<case>__O0p__lbfgs__r0`` (``QSLpw`` only; ``O1pw``
+  has no pilot, pilot cost 0, no ``phi`` comparison): the recorded
   ``qsl.pilot_payload_sha256`` against the pilot unit's actual payload sha256
   (exact pilot identity). Per start, kept apart from it: the QSL class list and
   ``phi`` shape, and the maximal relative ``phi`` difference against the matched
@@ -31,9 +37,14 @@ when absent; nothing passes on absent data):
   counts over the bounded starts present (not the pre-registered 4-start,
   two-optimiser A1, nor A3), the lowest-objective endpoint's V3/V4 against the
   reference and its held-out ``D_fn`` to it;
-* with both November cases: the original A4 visible mean profile
-  (``lr_fit._a4_profile``) at the named bounded endpoints; the A4 law gate is
-  missing (no time-block sandwich at these endpoints).
+* with both November cases, A4 at one named endpoint pair for both gates: the
+  prespecified r0 pair when both r0 units have an amendment-20 curvature unit
+  (``--curvature``) matching EXACTLY (``source.raw_sha256`` = the bounded unit
+  file's sha256, ``endpoint.x_sha256`` = sha256 of its reduced natural vector),
+  else the lowest-objective endpoints with the law gate missing. Visible mean
+  profile: ``lr_fit._a4_profile``. Shared laws (:data:`SHARED_LAWS`): ``|d| /
+  hypot(se_sandwich)`` <= 3 only where both are certified, finite, positive and
+  not at a bound (an active bound has no two-sided se); otherwise missing.
 
 Stationarity is read only from the units' own convergence records; nothing here
 re-evaluates the model.
@@ -54,9 +65,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lr_fit as LF  # noqa: E402
 
 ROOT = LF.ROOT
-ARM = "QSLpw"
+#: Bounded targets: default unit directory, default output, objective.
+TARGETS: dict[str, dict[str, Any]] = {
+    "QSLpw": dict(bounded=ROOT / "profiled", out=ROOT / "profiled-verdict",
+                  objective="QSL: level weights from the fixed O0p r0 pilot dispersion"),
+    "O1pw": dict(bounded=ROOT / "profiled-o1pw", out=ROOT / "profiled-o1pw-verdict",
+                 objective="counted Whittle (O1 kappa weights): every level weight 1; no pilot"),
+}  # fmt: skip
 PILOT = "{case}__O0p__lbfgs__r0"
 ORIGINAL_UNIT = "{case}__QSLpw__lbfgs__r{restart}"
+#: Shared (non-held) laws of the pinned bounded targets with an amendment-20 SE.
+SHARED_LAWS = ("log_sigma_nu",)
 #: Largest relative ``phi`` difference labelled "close" (reported, never "identical").
 PHI_CLOSE_RTOL = 1e-6
 EXPECT_CASES = ("md2", "nov18", "d3hover")
@@ -142,9 +161,9 @@ def _pilot(case: str, fits: list[dict[str, Any]], bounded: list[dict[str, Any]])
 
 
 def _case(
-    case: str, bounded_dir: Path, fits_dir: Path, restarts: tuple[int, ...]
+    case: str, arm: str, bounded_dir: Path, fits_dir: Path, restarts: tuple[int, ...]
 ) -> dict[str, Any]:
-    bounded = _rows(bounded_dir / "raw", f"{case}__{ARM}__lbfgsb*__r*.json")
+    bounded = _rows(bounded_dir / "raw", f"{case}__{arm}__lbfgsb*__r*.json")
     fits = _rows(fits_dir / "raw", f"{case}__*.json")
     res: dict[str, Any] = dict(case=case, n_bounded=len(bounded))
     o0 = [r for r in fits if r["arm"] == "O0"]
@@ -177,11 +196,13 @@ def _case(
             v4=refx["v4"],
             v4_orders=vis_o0.tolist(),
         ),  # fmt: skip
-        pilot=_pilot(case, fits, bounded),
+        pilot=_pilot(case, fits, bounded)
+        if arm == "QSLpw"
+        else dict(uid=None, check=f"n/a (no pilot: {arm})", evaluations=0),
         groups={},
     )
     by_uid = {r["uid"]: r for r in bounded}
-    originals = {r["uid"]: r for r in fits if r["arm"] == ARM}
+    originals = {r["uid"]: r for r in fits if r["arm"] == "QSLpw"}
     for opt in sorted({r["optimiser"] for r in bounded}):
         rows = [r for r in bounded if r["optimiser"] == opt]
         g = LF._summarize_group(rows, spectra, vis_o0, f_op)
@@ -198,6 +219,8 @@ def _case(
                     file_sha256=_sha(bounded_dir / "raw" / f"{x['uid']}.json"),
                     spectra_sha256=_sha(bounded_dir / "spectra" / f"{x['uid']}.npz"),
                     git=r.get("git"),
+                    arm=r["arm"],
+                    score=r.get("score"),
                     termination=r["termination"],
                     solver_message=r.get("solver_message"),
                     converged=bool(cv.get("converged")),
@@ -224,7 +247,9 @@ def _case(
                     ),  # fmt: skip
                     phi=_phi_check(
                         r, originals.get(ORIGINAL_UNIT.format(case=case, restart=x["restart"]))
-                    ),
+                    )
+                    if arm == "QSLpw"
+                    else dict(check=f"n/a (no pilot weights: {arm})"),
                 )
             )
         present = {s["restart"] for s in starts}
@@ -252,28 +277,120 @@ def _case(
     return res
 
 
-def _a4(cases: dict[str, Any], bounded_dir: Path) -> list[dict[str, Any]]:
+def _x_sha256(row: dict[str, Any], order: list[Any]) -> str:
+    """sha256 of the float64 bytes of the unit's reduced natural vector in ``order``."""
+    import numpy as np
+
+    nat = row["payload"]["profiled"]["natural"]
+    names = [o if isinstance(o, str) else o[0] for o in order]
+    x = np.concatenate([np.asarray(nat[n], dtype=np.float64).ravel() for n in names])
+    return hashlib.sha256(x.tobytes()).hexdigest()
+
+
+def _curvature(curv: Path | None, bounded_dir: Path, uid: str) -> tuple[dict[str, Any] | None, str]:
+    """The amendment-20 curvature unit of ``uid`` if it matches the A4 input exactly."""
+    if curv is None:
+        return None, "no curvature input"
+    p = curv / "raw" / f"{uid}.json"
+    if not p.is_file():
+        return None, f"no curvature unit for {uid}"
+    rec = json.loads(p.read_text())
+    src = bounded_dir / "raw" / f"{uid}.json"
+    if (rec.get("source") or {}).get("raw_sha256") != _sha(src):
+        return None, f"{uid}: curvature source.raw_sha256 differs from the A4 input"
+    ep = rec.get("endpoint") or {}
+    order = ep.get("reduced_order") or []
+    if not order or ep.get("x_sha256") != _x_sha256(json.loads(src.read_text()), order):
+        return None, f"{uid}: curvature endpoint.x_sha256 differs from the A4 input"
+    return rec, "exact match"
+
+
+def _curv_laws(c18: dict[str, Any], c22: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Shared laws from two exactly matched curvature units (certified, finite,
+    positive sandwich SEs off the bounds) or missing with the reason."""
+    import math
+
+    res = {}
+    for law in SHARED_LAWS:
+        why, vals = [], {}
+        for c, cv in (("nov18", c18), ("nov22", c22)):
+            d = cv.get(law) or {}
+            se = d.get("se_sandwich")
+            if not d:
+                why.append(f"{c}: no {law}")
+            elif not (d.get("certified") and (cv.get("sandwich") or {}).get("certified")):
+                why.append(f"{c}: sandwich not certified")
+            elif d.get("bound"):
+                why.append(f"{c}: at bound {d['bound']} (no two-sided se)")
+            elif se is None or not math.isfinite(se) or se <= 0:
+                why.append(f"{c}: no finite sandwich se")
+            else:
+                vals[c] = (float(d["estimate"]), float(se))
+        if why:
+            res[law] = dict(check="missing (" + "; ".join(why) + ")")
+            continue
+        (a, sa), (b, sb) = vals["nov18"], vals["nov22"]
+        z = abs(b - a) / math.hypot(sa, sb)
+        res[law] = dict(nov18=a, nov22=b, se18=sa, se22=sb, z=z,
+                        check="pass" if z <= LF.A4_LAW_Z else "fail")  # fmt: skip
+    return res
+
+
+def _a4(cases: dict[str, Any], bounded_dir: Path, curv: Path | None) -> list[dict[str, Any]]:
     if not all(cases.get(c, {}).get("status") == "present" for c in ("nov18", "nov22")):
         return []
     res = []
     for opt in sorted(set(cases["nov18"]["groups"]) & set(cases["nov22"]["groups"])):
-        ends = {c: cases[c]["groups"][opt]["selected"]["uid"] for c in ("nov18", "nov22")}
+        groups = {c: cases[c]["groups"][opt] for c in ("nov18", "nov22")}
+        r0 = {
+            c: next((s["uid"] for s in g["starts"] if s["restart"] == 0), None)
+            for c, g in groups.items()
+        }
+        recs, reasons = {}, []
+        for c, uid in r0.items():
+            if uid is None:
+                reasons.append(f"{c}: no r0 start")
+                continue
+            rec, why = _curvature(curv, bounded_dir, uid)
+            if rec is None:
+                reasons.append(why)
+            else:
+                recs[c] = rec
+        if len(recs) == 2:
+            ends = {c: u for c, u in r0.items() if u is not None}
+            policy = "prespecified r0 pair (exactly matched amendment-20 curvature)"
+            laws = _curv_laws(recs["nov18"], recs["nov22"])
+        else:
+            ends = {c: g["selected"]["uid"] for c, g in groups.items()}
+            policy = "lowest-objective endpoints (" + "; ".join(reasons) + ")"
+            laws = {k: dict(check="missing (no exactly matched curvature at both r0 endpoints)")
+                    for k in SHARED_LAWS}  # fmt: skip
         rows = {
             c: json.loads((bounded_dir / "raw" / f"{u}.json").read_text()) for c, u in ends.items()
         }
-        res.append(dict(optimiser=opt, endpoints=ends, visible_profile=LF._a4_profile(rows["nov18"], rows["nov22"]),
-                        laws="missing (no time-block sandwich at these bounded endpoints)"))  # fmt: skip
+        prof = LF._a4_profile(rows["nov18"], rows["nov22"])
+        checks = [prof["check"]] + [d["check"] for d in laws.values()]
+        overall = (
+            "fail"
+            if "fail" in checks
+            else "incomplete"
+            if any(ch.startswith("missing") for ch in checks)
+            else "pass"
+        )
+        res.append(dict(optimiser=opt, endpoints=ends, policy=policy, visible_profile=prof,
+                        laws=laws, overall=overall))  # fmt: skip
     return res
 
 
 def _md(v: dict[str, Any]) -> str:
     f = LF._f
     lines = [
-        "# Bounded solver (L-BFGS-B, QSLpw): reduction against the original fits",
+        f"# Bounded solver (L-BFGS-B, {v['arm']}): reduction against the original fits",
         "",
-        f"Bounded units `{v['bounded']}`, original fits `{v['fits']}`. A1/A1c here count the "
-        "bounded starts present only (not the pre-registered 4-start, two-optimiser A1; no A3). "
-        "Stationarity is the units' own strict-window record. Missing data is reported missing.",
+        f"Target `{v['arm']}`: {v['objective']}. Bounded units `{v['bounded']}`, original fits "
+        f"`{v['fits']}`. A1/A1c here count the bounded starts present only (not the "
+        "pre-registered 4-start, two-optimiser A1; no A3). Stationarity is the units' own "
+        "strict-window record. Missing data is reported missing.",
         "",
         "| case | status | reference O0 | pilot sha | group | starts | missing | conv | max D_fn dB | "
         "obj range nats | A1 | A1c | selected | dV3 dB | dV4 dB | D_fn vs O0 dB |",
@@ -319,17 +436,25 @@ def _md(v: dict[str, Any]) -> str:
                     f"{f(s['cost']['fit_evaluations'], 'd')} |"
                 )
     if v["a4"]:
-        lines += ["", "A4 visible mean profile at the bounded endpoints (law gate missing):", ""]
+        lines += ["", "A4 (nov22 vs nov18), one endpoint pair for the profile and law gates:", ""]
         for x in v["a4"]:
             p = x["visible_profile"]
+            laws = ", ".join(
+                f"{k} z {f(d['z'], '.2f')} {d['check']}" if "z" in d else f"{k} {d['check']}"
+                for k, d in x["laws"].items()
+            )
             lines.append(
-                f"- {x['optimiser']}: {x['endpoints']['nov18']} vs {x['endpoints']['nov22']}: rms "
-                f"{f(p['rms_db'], '.2f')} dB over {p['n_orders']} orders, {p['check']}; laws {x['laws']}"
+                f"- {x['optimiser']}: {x['endpoints']['nov18']} vs {x['endpoints']['nov22']} "
+                f"[{x['policy']}]: visible profile rms {f(p['rms_db'], '.2f')} dB over "
+                f"{p['n_orders']} orders, {p['check']}; laws {laws}; A4 {x['overall']}"
             )
     pilots = [(k, c["pilot"]) for k, c in v["cases"].items() if c["status"] == "present"]
-    lines += ["", "Pilots (fixed O0p L-BFGS r0):", ""]
-    lines += [f"- {k}: {p['uid']} actual {p.get('actual_sha256')} recorded {p['recorded_sha256']} -> {p['check']}"
-              for k, p in pilots]  # fmt: skip
+    if v["arm"] == "QSLpw" and pilots:
+        lines += ["", "Pilots (fixed O0p L-BFGS r0):", ""]
+        lines += [f"- {k}: {p['uid']} actual {p.get('actual_sha256')} recorded {p.get('recorded_sha256')} -> {p['check']}"
+                  for k, p in pilots]  # fmt: skip
+    elif pilots:
+        lines += ["", f"No pilot: {v['arm']} reads no pilot (pilot cost 0, no phi comparison)."]
     return "\n".join(lines) + "\n"
 
 
@@ -337,20 +462,32 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--bounded", default=str(ROOT / "profiled"))
+    ap.add_argument("--arm", choices=sorted(TARGETS), default="QSLpw", help="bounded target")
+    ap.add_argument("--bounded", default=None, help="default: the target's directory")
     ap.add_argument("--fits", default=str(ROOT / "fits"))
-    ap.add_argument("--out", default=str(ROOT / "profiled-verdict"))
+    ap.add_argument("--out", default=None, help="default: the target's verdict directory")
+    ap.add_argument(
+        "--curvature", default=None, help="amendment-20 curvature units (raw/<uid>.json)"
+    )
     ap.add_argument("--expect", nargs="*", default=list(EXPECT_CASES), help="cases expected")
     ap.add_argument("--restarts", nargs="*", type=int, default=list(EXPECT_RESTARTS))
     args = ap.parse_args(argv)
-    bounded, fits, out = Path(args.bounded), Path(args.fits), Path(args.out)
-    present = sorted({p.name.split("__")[0] for p in (bounded / "raw").glob(f"*__{ARM}__*.json")})
+    t = TARGETS[args.arm]
+    bounded = Path(args.bounded or t["bounded"])
+    out = Path(args.out or t["out"])
+    fits = Path(args.fits)
+    curv = Path(args.curvature) if args.curvature else None
+    present = sorted(
+        {p.name.split("__")[0] for p in (bounded / "raw").glob(f"*__{args.arm}__*.json")}
+    )
     cases = {
-        c: _case(c, bounded, fits, tuple(args.restarts))
+        c: _case(c, args.arm, bounded, fits, tuple(args.restarts))
         for c in sorted(set(present) | set(args.expect))
     }
-    v = dict(bounded=str(bounded), fits=str(fits), expected=dict(cases=args.expect, restarts=args.restarts),
-             cases=cases, a4=_a4(cases, bounded))  # fmt: skip
+    v = dict(arm=args.arm, objective=t["objective"], bounded=str(bounded), fits=str(fits),
+             curvature=str(curv) if curv else None,
+             expected=dict(cases=args.expect, restarts=args.restarts),
+             cases=cases, a4=_a4(cases, bounded, curv))  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(json.dumps(LF._finite(v), indent=1))
     (out / "summary.md").write_text(_md(v))

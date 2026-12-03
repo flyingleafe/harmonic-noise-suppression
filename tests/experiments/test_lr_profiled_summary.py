@@ -52,3 +52,99 @@ def test_phi_rounding_is_reported(reducer) -> None:
     far = reducer._phi_check(unit([2.0, 3.3]), unit([2.0, 3.0], "o"))
     assert "phi differs" in far["check"]
     assert reducer._phi_check(unit([2.0, 3.0]), None)["check"].startswith("missing")
+
+
+def _bounded(tmp: Path, uid: str, pbar: list[float], lsn: float) -> dict:
+    row = dict(
+        uid=uid,
+        payload=dict(
+            pool=dict(k_max=4),
+            hierarchy=dict(pbar_aero_db=pbar),
+            params={},
+            profiled=dict(natural=dict(p_a_db=[[1.0, 2.0], [3.0, 4.0]], log_sigma_nu=[lsn])),
+        ),
+        readouts=dict(fit_orders=dict(exp=[10.0, 10.0, 1.0, 1.0], floor=[1.0] * 4)),
+    )
+    (tmp / "raw").mkdir(parents=True, exist_ok=True)
+    (tmp / "raw" / f"{uid}.json").write_text(json.dumps(row))
+    return row
+
+
+def _curv(reducer, tmp: Path, bounded: Path, row: dict, est: float, se: float, **kw) -> None:
+    order = ["p_a_db", "log_sigma_nu"]
+    rec = dict(
+        uid=row["uid"],
+        source=dict(raw_sha256=reducer._sha(bounded / "raw" / f"{row['uid']}.json")),
+        endpoint=dict(
+            reduced_order=order, x_sha256=kw.pop("x_sha256", None) or reducer._x_sha256(row, order)
+        ),
+        sandwich=dict(certified=True),
+        log_sigma_nu=dict(
+            estimate=est, se_sandwich=se, certified=True, bound=kw.pop("bound", None)
+        ),
+    )
+    (tmp / "raw").mkdir(parents=True, exist_ok=True)
+    (tmp / "raw" / f"{row['uid']}.json").write_text(json.dumps(rec))
+
+
+def _cases(u18: list[str], u22: list[str], sel18: str, sel22: str) -> dict:
+    def grp(uids: list[str], sel: str) -> dict:
+        starts = [dict(uid=u, restart=int(u.rsplit("__r", 1)[1])) for u in uids]
+        return dict(
+            status="present", groups=dict(lbfgsb=dict(starts=starts, selected=dict(uid=sel)))
+        )
+
+    return dict(nov18=grp(u18, sel18), nov22=grp(u22, sel22))
+
+
+def test_a4_law_gate_needs_exactly_matched_r0_curvature(reducer, tmp_path) -> None:
+    b = tmp_path / "bounded"
+    r18 = _bounded(b, "nov18__QSLpw__lbfgsb__r0", [-60.0, -62.0, -64.0, -70.0], 1.5)
+    _bounded(b, "nov18__QSLpw__lbfgsb__r1", [-61.0, -62.0, -64.0, -70.0], 1.6)
+    r22 = _bounded(b, "nov22__QSLpw__lbfgsb__r0", [-59.0, -61.0, -50.0, -70.0], 1.9)
+    cases = _cases(["nov18__QSLpw__lbfgsb__r0", "nov18__QSLpw__lbfgsb__r1"],
+                   ["nov22__QSLpw__lbfgsb__r0"], "nov18__QSLpw__lbfgsb__r1",
+                   "nov22__QSLpw__lbfgsb__r0")  # fmt: skip
+    # positive: both r0 matched exactly -> the r0 pair for both gates, law measured
+    ok = tmp_path / "curv_ok"
+    _curv(reducer, ok, b, r18, 1.5, 0.3)
+    _curv(reducer, ok, b, r22, 1.9, 0.4)
+    (a4,) = reducer._a4(cases, b, ok)
+    assert a4["endpoints"] == {"nov18": r18["uid"], "nov22": r22["uid"]}
+    assert a4["policy"].startswith("prespecified r0 pair")
+    assert a4["laws"]["log_sigma_nu"]["z"] == pytest.approx(0.4 / 0.5)
+    assert a4["visible_profile"]["orders"] == [1, 2] and a4["overall"] == "pass"
+    # negative: endpoint digest differs -> lowest-objective endpoints, law missing, no pass
+    bad = tmp_path / "curv_bad"
+    _curv(reducer, bad, b, r18, 1.5, 0.3)
+    _curv(reducer, bad, b, r22, 1.9, 0.4, x_sha256="0" * 64)
+    (a4,) = reducer._a4(cases, b, bad)
+    assert a4["endpoints"]["nov18"] == "nov18__QSLpw__lbfgsb__r1"
+    assert "x_sha256 differs" in a4["policy"]
+    assert (
+        a4["laws"]["log_sigma_nu"]["check"].startswith("missing") and a4["overall"] == "incomplete"
+    )
+    # negative: an active bound has no two-sided se -> missing, not pass
+    bnd = tmp_path / "curv_bound"
+    _curv(reducer, bnd, b, r18, 1.5, 0.3, bound="lower")
+    _curv(reducer, bnd, b, r22, 1.9, 0.4)
+    (a4,) = reducer._a4(cases, b, bnd)
+    assert "at bound lower" in a4["laws"]["log_sigma_nu"]["check"] and a4["overall"] == "incomplete"
+    # no curvature input at all
+    (a4,) = reducer._a4(cases, b, None)
+    assert (
+        a4["laws"]["log_sigma_nu"]["check"].startswith("missing")
+        and "no curvature input" in a4["policy"]
+    )
+
+
+def test_o1pw_selects_only_its_own_units(reducer, tmp_path) -> None:
+    b = tmp_path / "bounded"
+    _bounded(b, "d3hover__QSLpw__lbfgsb__r0", [-60.0] * 4, 1.5)  # another target's unit
+    (tmp_path / "fits" / "raw").mkdir(parents=True)
+    out = tmp_path / "v"
+    reducer.main(["--arm", "O1pw", "--bounded", str(b), "--fits", str(tmp_path / "fits"),
+                  "--out", str(out), "--expect", "d3hover"])  # fmt: skip
+    v = json.loads((out / "summary.json").read_text())
+    assert v["arm"] == "O1pw" and "no pilot" in v["objective"]
+    assert v["cases"]["d3hover"]["status"].startswith("missing (no bounded unit")
