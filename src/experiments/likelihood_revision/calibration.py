@@ -30,6 +30,7 @@ from typing import Any
 
 import numpy as np
 
+from experiments.likelihood_revision import groups as GR
 from experiments.noise_model import v4_priors as V4
 from utils.arrays import to_numpy
 
@@ -604,33 +605,22 @@ def p1d_verdict(
     return _verdict(cases)
 
 
-#: Line-class order groups (spec § Dispersions), inclusive.
-ORDER_GROUPS = ((1, 3), (4, 8), (9, 20), (21, 40), (41, 10**9))
-#: P1e tolerances: ``sigma2_A`` within x1.5, ``gamma_A`` within x2.
+#: P1e tolerances: ``sigma2_A`` within x1.5, ``gamma_A`` within x2 (the fitted
+#: values come from ``level.derived_amplitude``, keys ``sigma2_A``/``gamma_A_hz``).
 P1E_FACTORS = dict(sigma2_amp=1.5, gamma_amp_hz=2.0)
 
 
-def amplitude_from_sl(v: Any, rho: Any, share_sq_sum: Any, hop_s: float) -> dict[str, np.ndarray]:
-    """The amplitude process of a line class from its SL level chain:
-    ``sigma2_A = v / (4 sum_r w_r^2)``, ``gamma_A = -ln rho / (2 pi hop)``."""
-    v, rho, w2 = (np.asarray(a, dtype=np.float64) for a in (v, rho, share_sq_sum))
-    return dict(
-        sigma2_amp=v / (4.0 * w2),
-        gamma_amp_hz=-np.log(rho) / (2.0 * math.pi * float(hop_s)),
-    )
-
-
 def planted_by_class(pedestal: Mapping[str, Any], k_max: int) -> dict[str, np.ndarray]:
-    """Median over the orders ``<= k_max`` of each line class of the planted
-    ``sigma2_amp`` / ``gamma_amp_hz`` (per-order arrays of a payload pedestal);
-    ``nan`` for a class without orders."""
+    """Median over the orders ``<= k_max`` of each line class
+    (``groups.ORDER_GROUPS``) of the planted ``sigma2_amp`` / ``gamma_amp_hz``
+    (per-order arrays of a payload pedestal); ``nan`` for a class without orders."""
     out = {}
     for key in ("sigma2_amp", "gamma_amp_hz"):
         a = np.asarray(pedestal[key], dtype=np.float64)[: int(k_max)]
         k = np.arange(1, a.size + 1)
         out[key] = np.array(
             [np.median(a[(k >= lo) & (k <= hi)]) if ((k >= lo) & (k <= hi)).any() else np.nan
-             for lo, hi in ORDER_GROUPS]
+             for lo, hi in GR.ORDER_GROUPS]
         )  # fmt: skip
     return out
 

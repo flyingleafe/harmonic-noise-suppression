@@ -460,6 +460,7 @@ def summarize(out: Path) -> dict[str, Any]:
     import numpy as np
 
     from experiments.likelihood_revision import calibration as C
+    from experiments.likelihood_revision import groups as GR
 
     fits = {r["uid"]: r for r in _load(out / "fit")}
     hess = {r["uid"]: r for r in _load(out / "hess")}
@@ -634,7 +635,8 @@ def summarize(out: Path) -> dict[str, Any]:
             if frow is None or not frow["payload"].get("sl"):
                 continue
             sl = frow["payload"]["sl"]
-            n_line = len(C.ORDER_GROUPS)
+            n_line = len(GR.ORDER_GROUPS)
+            # level.derived_amplitude keys -> the planted pedestal's keys
             fitted = {
                 "sigma2_amp": [np.nan if v is None else v for v in sl["sigma2_A"][:n_line]],
                 "gamma_amp_hz": [np.nan if v is None else v for v in sl["gamma_A_hz"][:n_line]],
@@ -645,7 +647,7 @@ def summarize(out: Path) -> dict[str, Any]:
             ok = [
                 i
                 for i in range(n_line)
-                if np.isfinite(planted["sigma2_amp"][i]) and sl["sum_w2"][i] is not None
+                if np.isfinite(planted["sigma2_amp"][i]) and np.isfinite(fitted["sigma2_amp"][i])
             ]
             amp[variant] = C.p1e_amplitude(fitted, planted, classes=ok) | {"classes": ok}
         p1e[case] = {

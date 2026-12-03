@@ -225,11 +225,8 @@ def test_prior_hessian_and_effective_prior_var() -> None:
     np.testing.assert_allclose(pv, [4.0, 0.5, np.inf])
 
 
-def test_p1e_amplitude_mapping() -> None:
-    hop = 0.01
-    amp = C.amplitude_from_sl([0.4, 0.2], [np.exp(-2 * np.pi * 5 * hop)] * 2, [0.25, 0.5], hop)
-    np.testing.assert_allclose(amp["sigma2_amp"], [0.4, 0.1])
-    np.testing.assert_allclose(amp["gamma_amp_hz"], [5.0, 5.0])
+def test_p1e_amplitude_against_planted() -> None:
+    amp = dict(sigma2_amp=np.array([0.44, 0.08]), gamma_amp_hz=np.array([5.5, 3.0]))
     ped = dict(sigma2_amp=[0.4] * 3 + [0.1] * 5 + [0.2] * 12, gamma_amp_hz=[5.0] * 20)
     planted = C.planted_by_class(ped, k_max=8)
     np.testing.assert_allclose(planted["sigma2_amp"][:2], [0.4, 0.1])
