@@ -455,6 +455,20 @@ Each is dated and states what it changes; nothing above was edited.
     distinguish pooled values from independent estimates. This checks
     sensitivity of the weights only. It does not show that the final
     optimizer is insensitive or that the pilot can be dropped.
+22. **Does the successful numerical procedure need a fitted dispersion
+    pilot at all?** Compare bounded `QSLpw` with `O1pw`: set every level
+    weight `η_g` to one. The QSL term then reduces exactly to the counted
+    Whittle term `Σ κ_c (log Λ_c + I_c/Λ_c)`. The taper/mic counts, original
+    priors, held laws/widths, physical starts, hierarchy elimination,
+    diagonal scaling rule and stock L-BFGS-B budget remain the same.
+    `O1pw` needs the measured initialization but **no optimization of a
+    separate O0p pilot**. Do not substitute the very different no-step
+    weights for `η=1` or tune weights on held-out sound. First run r0 on
+    D3SET hover, MD2, FLY018 and FLY022; add r1 on cases that pass strict
+    stationarity, per-start physical checks and both original A2 margins.
+    Compare held-out error and flags, not raw objective values across
+    different losses. This is an ablation of empirical level weighting,
+    not a claim that the observations have become independent.
 
 ## Results
 
@@ -963,6 +977,16 @@ V3/V4 change by +0.270/−0.086 dB. The amended physical flags pass, while
 ten phase variances reach their cap and the original floor flag fails.
 This single start is not a restart-consistency result. `profiled-verdict/`
 holds the reduction against the original O0 order sets and reference fits.
+
+In the forward-only pilot audit, all 16 archived `O0p` pilots hit 2,000
+iterations. Nevertheless, switching among their starts changed the final
+line-class dispersion `φ` by at most 3.5% relative to r0 on any case.
+The possible gap changes are larger, notably 0.65–1.12 times r0 on MD2.
+At the **unfitted** data-driven start, line `φ` is only 0.25–0.44 of r0
+on D3SET hover, 0.048–0.45 on MD2, 0.051–0.26 on FLY018 and 0.026–0.17
+on FLY022. Thus the pilot's converged parameters are not needed to get
+similar **line weights across the tested endpoints**; dropping its fit is
+not the same procedure. Source: `pilot-sensitivity/summary.md`.
 
 ## Conclusion
 
