@@ -493,6 +493,10 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
 
 def cmd_fit(args: argparse.Namespace) -> int:
     out = Path(args.out or ROOT / "fits")
+    deadline_min: dict[str, float] = {}
+    for item in args.deadline_min or []:
+        opt, _, val = item.rpartition("=")
+        deadline_min[opt or "*"] = float(val)
     units = [
         Unit(
             uid=f"{c}__{a}__{o}__r{r}",
@@ -503,7 +507,9 @@ def cmd_fit(args: argparse.Namespace) -> int:
                 restart=r,
                 device=args.device,
                 threads=args.threads,
-                deadline_s=60.0 * args.deadline_min if args.deadline_min else None,
+                deadline_s=60.0 * dl
+                if (dl := deadline_min.get(o, deadline_min.get("*")))
+                else None,
                 out=str(out),
             ),
         )  # fmt: skip
@@ -512,6 +518,11 @@ def cmd_fit(args: argparse.Namespace) -> int:
         for o in args.optimisers
         for r in args.restarts
     ]
+    if args.only:
+        unknown = set(args.only) - {u.uid for u in units}
+        if unknown:
+            raise SystemExit(f"--only: not in the grid: {sorted(unknown)}")
+        units = [u for u in units if u.uid in set(args.only)]
     res = gridrun_from_args(
         args, units, _fit_worker, out, mp_context="spawn",
         summarize=lambda rows: dict(n_units=len(rows)),
@@ -1295,7 +1306,14 @@ def main(argv: list[str] | None = None) -> int:
     fp.add_argument("--arms", nargs="+", choices=ARMS, default=list(PILOT_ARMS))
     fp.add_argument("--optimisers", nargs="+", choices=OPTIMISERS, default=list(OPTIMISERS))
     fp.add_argument("--restarts", nargs="+", type=int, default=[0, 1, 2, 3])
-    fp.add_argument("--deadline-min", type=float, default=None, help="default: the spec's per case")
+    fp.add_argument(
+        "--deadline-min",
+        nargs="+",
+        default=None,
+        help="minutes per fit, all optimisers (N) or per optimiser (adam=45); "
+        "default: the spec's per case",
+    )
+    fp.add_argument("--only", nargs="*", help="unit ids to run (default: all)")
     dp = sub.add_parser("dispersion", help="spec M-b at the incumbent payload")
     common(dp)
     dp.add_argument("--twin", choices=("A", "B", "C"), default=None)
