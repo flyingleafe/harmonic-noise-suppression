@@ -416,6 +416,24 @@ Each is dated and states what it changes; nothing above was edited.
     2,000 accepted iterations. Validate objective/gradient equivalence and
     report the projected gradient in physical coordinates alongside the
     unchanged 10%-window convergence test.
+19. **Does a coupled numerical metric resolve a remaining bounded-solver
+    failure?** A diagonal scale cannot rotate a line-power/floor trade. Use
+    the same `QSLpw` target, profiled coordinates, starts and L-BFGS-B as
+    amendment 18. At the common data-driven start only, set a separate
+    metric calculation's power observation equal to its model expectation.
+    For a perturbation `d_c = δ log Λ_c`, its exact data curvature there is
+    `Σ_g [Σ κ_c d_c² − (1−η_g)(Σ κ_c d_c)²/K_g]`: weighted within-group
+    shape information plus `η_g` times the level information. Add the
+    profiled prior curvature. This positive data metric is **not** an
+    uncertainty estimate or a different loss for the actual fit.
+    Whiten the free levels and floor jointly; residualise them against the
+    bounded shaft and phase coordinates and scale those separately, so their
+    original boxes remain boxes. Charge the full one-off gradient count.
+    Only launch on a primary case where the diagonal fit misses numerical
+    stationarity; compare r0/r1 under the same evaluation criteria.
+    A line-search failure, a physical-gradient residual without agreement,
+    or worse held-out sound is not a success. Do not promote solely on the
+    synthetic curvature or on a smaller gradient in transformed coordinates.
 
 ## Results
 
@@ -730,6 +748,17 @@ third-octave bands FLY022 minus FLY018 is −2.44 dB on average, 3.56 dB
 RMS, and 2.58 dB RMS after removing the overall offset. These are
 channel-corrected total powers, not the isolated aerodynamic levels in A4.
 They rule out treating the two observations as identical calibration tones.
+
+This mismatch is not just the distinction between arithmetic and geometric
+rotor means. On **the same 27 orders, at the same reference speed**, `SL2p`
+differs by 5.78 dB RMS for `pbar_aero_db`, 5.94 dB for the arithmetic mean
+of rotor levels in dB, and 5.74 dB when linear rotor powers are summed
+before converting to dB. Including the coincident motor lines gives 5.77 dB.
+Held-out *observed* total cluster power on those orders differs by 5.35 dB
+RMS; e.g. FLY022 is 8.98 dB lower at order 17 and 5.56 dB lower at order
+23. These are sums inside the local order masks, not identified powers of
+individual rotors. They neither rescue A4 nor justify enforcing a common
+source profile just to pass it.
 
 ### Real-data uncertainty and fixed dispersion
 
