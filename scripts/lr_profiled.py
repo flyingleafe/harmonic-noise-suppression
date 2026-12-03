@@ -52,10 +52,12 @@ use ``lr_profiled_cohort.py --arm QSLrelpw``.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -106,6 +108,10 @@ START_RTOL = 1e-10
 RELATIVE_SOURCE_KEYS = (
     "weight_source", "weights_sha256", "training_forward_s", "pilot_optimizer_evaluations",
 )  # fmt: skip
+#: The solver memory of every default target (``profiled.LBFGSB["maxcor"]``); another
+#: value is an optimizer-history control (amendment 27) on these targets only.
+HISTORY_DEFAULT = 20
+HISTORY_TARGETS = {("O1pw", "diagonal")}
 
 
 @lru_cache(maxsize=4)
@@ -123,6 +129,52 @@ def _relative_qsl(case: str, device: str) -> dict[str, Any]:
 class MetricCacheMismatch(RuntimeError):
     """A cached per-case metric does not match this unit's restart-0 reference,
     pilot, arm or coordinates exactly (the unit fails; nothing is substituted)."""
+
+
+class BaselineMismatch(RuntimeError):
+    """A history-control unit's start or metric differs from its default-memory baseline."""
+
+
+def _baseline(
+    p: Mapping[str, Any], prof: Any, metric: dict[str, Any], arm: str, kind: str
+) -> dict[str, Any] | None:
+    """The default-memory unit of the same target, case and restart under
+    ``baseline_root``: raw start, start objective, metric reference and
+    fingerprint must match (else :class:`BaselineMismatch`); ``None`` without a root."""
+    root = p.get("baseline_root")
+    if not root:
+        return None
+    uid = UIDS[(arm, kind)].format(case=p["case"], restart=p["restart"])
+    path = Path(root) / "raw" / f"{uid}.json"
+    if not path.is_file():
+        raise BaselineMismatch(f"no baseline unit {path}")
+    row = json.loads(path.read_text())
+    base_hist = row["settings"]["maxcor"]
+    pairs = dict(
+        identity=((row["case"], row["arm"], row["restart"], base_hist),
+                  (p["case"], arm, p["restart"], HISTORY_DEFAULT)),
+        raw_start_sha256=(row["start"]["raw_start_sha256"], prof.raw_start_sha256),
+        metric_x_ref_sha256=(row["metric"]["x_ref_sha256"], metric["x_ref_sha256"]),
+        metric_fingerprint=(row["metric"]["fingerprint"], metric["fingerprint"]),
+    )  # fmt: skip
+    bad = [f"{k}: baseline {a}, this {b}" for k, (a, b) in pairs.items() if a != b]
+    rel = abs(prof.start_original - row["start_objective"]) / abs(row["start_objective"])
+    if not rel <= START_RTOL:
+        bad.append(f"start_objective: baseline {row['start_objective']!r}, "
+                   f"this {prof.start_original!r} (rel {rel:.3g})")  # fmt: skip
+    if bad:
+        raise BaselineMismatch(f"{path}: " + "; ".join(bad))
+    return dict(
+        uid=uid,
+        file_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        history=base_hist,
+        start_objective=row["start_objective"],
+        start_objective_rel_diff=rel,
+        final_objective=row["final_objective"],
+        checked=sorted(pairs) + ["start_objective"],
+        rule="same raw start, start objective (<= START_RTOL) and metric identity; "
+        "only the solver memory differs",
+    )
 
 
 def _metric_files(case: str, kind: str, out: Path) -> tuple[Path, Path | None]:
@@ -277,9 +329,13 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     t1 = time.time()
     coords, metric = _metric(case, cc, qsl, out, kind, arm)
     metric_s = time.time() - t1
+    history = int(p["history"])
+    if PR.LBFGSB["maxcor"] != HISTORY_DEFAULT:
+        raise RuntimeError(f"solver default maxcor {PR.LBFGSB['maxcor']} != {HISTORY_DEFAULT}")
+    baseline = _baseline(p, prof, metric, arm, kind)
     prof.set_x(x_start)
     deadline = 60.0 * float(p["deadline_min"])
-    rec = PR.run_lbfgsb(prof, coords, deadline_s=deadline)
+    rec = PR.run_lbfgsb(prof, coords, deadline_s=deadline, maxcor=history)
     x_rt = coords.to_x(coords.to_y(x_start))
     start_coords = dict(
         kind=coords.kind,
@@ -346,12 +402,13 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
             uid=unit.uid,
             case=case,
             arm=arm,
-            optimiser=PR.OPTIMISER,
+            optimiser=_optimiser(history),
             metric_kind=kind,
             restart=restart,
             start_objective=prof.start_original,
             **{k: v for k, v in rec.items() if k != "optimiser"},
             start=dict(
+                baseline=baseline,
                 raw_start_sha256=prof.raw_start_sha256,
                 rule=f"optim.restart_init(case, {arm!r}, restart): the original arm's start",
                 original_arm_objective=prof.start_original,
@@ -414,18 +471,40 @@ def _target(args: argparse.Namespace) -> tuple[str, str]:
     if key not in OUTS:
         raise SystemExit(f"--arm {args.arm} --metric {args.metric}: not a supported target "
                          f"({sorted(OUTS)})")  # fmt: skip
+    history = args.history
+    if history != HISTORY_DEFAULT:
+        if key not in HISTORY_TARGETS:
+            raise SystemExit(f"--history {history}: only {sorted(HISTORY_TARGETS)} "
+                             f"(default {HISTORY_DEFAULT} elsewhere)")  # fmt: skip
+        if not args.baseline_root:
+            raise SystemExit("--history other than the default needs --baseline-root")
     return key
 
 
+def _optimiser(history: int) -> str:
+    """``lbfgsb`` at the default memory, ``lbfgsb-h<m>`` otherwise."""
+    return "lbfgsb" if history == HISTORY_DEFAULT else f"lbfgsb-h{history}"
+
+
 def _out(args: argparse.Namespace) -> Path:
-    return Path(args.out) if args.out else OUTS[_target(args)]
+    key, history = _target(args), args.history
+    if args.out:
+        return Path(args.out)
+    d = OUTS[key]
+    return d if history == HISTORY_DEFAULT else d.with_name(f"{d.name}-h{history}")
+
+
+def _uid(args: argparse.Namespace, case: str, restart: int) -> str:
+    uid = UIDS[_target(args)].format(case=case, restart=restart)
+    return uid.replace("__lbfgsb__", f"__{_optimiser(args.history)}__")
 
 
 def _units(args: argparse.Namespace) -> list[Unit]:
     out, fits = _out(args), Path(args.fits)
+    history, baseline = args.history, args.baseline_root
     return [
         Unit(
-            uid=UIDS[_target(args)].format(case=c, restart=r),
+            uid=_uid(args, c, r),
             params=dict(
                 case=c,
                 restart=r,
@@ -436,6 +515,8 @@ def _units(args: argparse.Namespace) -> list[Unit]:
                 deadline_min=args.deadline_min,
                 out=str(out),
                 fits=str(fits),
+                history=history,
+                baseline_root=baseline,
             ),
         )  # fmt: skip
         for c in args.case
@@ -449,7 +530,7 @@ def cmd_fit(args: argparse.Namespace) -> int:
     if out.resolve() == fits.resolve():
         raise SystemExit("--out must not be the campaign fits directory")
     for other, d in OUTS.items():
-        if other != key and out.resolve() == d.resolve():
+        if (other != key or args.history != HISTORY_DEFAULT) and out.resolve() == d.resolve():
             raise SystemExit(f"--out is the {other[0]} {other[1]} metric's directory")
     if args.arm == "QSLpw":
         for c in args.case:
@@ -488,6 +569,12 @@ def main(argv: list[str] | None = None) -> int:
     fp.add_argument("--device", default="cuda")
     fp.add_argument("--threads", type=int, default=4)
     fp.add_argument("--deadline-min", type=float, default=DEADLINE_MIN)
+    fp.add_argument("--history", type=int, default=HISTORY_DEFAULT,
+                    help="L-BFGS-B memory (maxcor); a non-default value is an optimizer-history "
+                    "control with its own uid/out (O1pw diagonal only)")  # fmt: skip
+    fp.add_argument("--baseline-root", default=None,
+                    help="with --history: root of the default-memory units whose raw start, "
+                    "start objective and metric must match exactly")  # fmt: skip
     fp.add_argument("--fits", default=str(ROOT / "fits"),
                     help="QSLpw only: pilot / original units (read)")  # fmt: skip
     fp.add_argument("--out", default=None, help="target-specific directory below " + str(ROOT))

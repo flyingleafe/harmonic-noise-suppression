@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 
 import lr_profiled as P
 import numpy as np
@@ -17,10 +18,17 @@ from experiments.likelihood_revision import profiled as PR
 from tests.experiments.test_likelihood_revision_objective import _stub_windows
 
 
-def _args(metric: str, out: str | None = None, arm: str = "QSLpw") -> argparse.Namespace:
+def _args(
+    metric: str,
+    out: str | None = None,
+    arm: str = "QSLpw",
+    history: int = P.HISTORY_DEFAULT,
+    baseline_root: str | None = None,
+) -> argparse.Namespace:
     return argparse.Namespace(arm=arm, metric=metric, case=["md2", "nov18"], restarts=[0, 1],
                               device="cpu", threads=1, deadline_min=1.0, out=out,
-                              fits=str(P.ROOT / "fits"))  # fmt: skip
+                              fits=str(P.ROOT / "fits"), history=history,
+                              baseline_root=baseline_root)  # fmt: skip
 
 
 def test_units_and_directories_by_metric(tmp_path) -> None:
@@ -151,3 +159,65 @@ def test_relative_fit_freezes_training_weights_without_fits_directory(tmp_path, 
         assert qsl["training_forward_s"] > 0 and (out / "spectra" / f"{uid}.npz").is_file()
     err = (out / "raw" / "nov18__QSLrelpw__lbfgsb__r2.err").read_text()
     assert "MetricCacheMismatch" in err and f"weights_sha256: cached {'0' * 64}, this {sha}" in err
+
+
+def test_history_control_identities_and_refusals() -> None:
+    """Amendment 27: a non-default solver memory has its own uid, optimiser label and
+    root; only O1pw diagonal, only against a default-memory baseline."""
+    units = P._units(_args("diagonal", arm="O1pw", history=128, baseline_root="b"))
+    assert units[0].uid == "md2__O1pw__lbfgsb-h128__r0" and units[0].params["history"] == 128
+    assert units[0].params["out"] == str(P.ROOT / "profiled-o1pw-h128")
+    assert P._optimiser(128) == "lbfgsb-h128" and P._optimiser(P.HISTORY_DEFAULT) == "lbfgsb"
+    assert P._units(_args("diagonal", arm="O1pw"))[0].uid == "md2__O1pw__lbfgsb__r0"
+    with pytest.raises(SystemExit, match="only"):
+        P._units(_args("diagonal", history=128, baseline_root="b"))
+    with pytest.raises(SystemExit, match="needs --baseline-root"):
+        P._units(_args("diagonal", arm="O1pw", history=128))
+    with pytest.raises(SystemExit, match="O1pw diagonal metric's directory"):
+        P.cmd_fit(_args("diagonal", str(P.ROOT / "profiled-o1pw"), "O1pw", 128, "b"))
+    assert PR.LBFGSB["maxcor"] == P.HISTORY_DEFAULT
+
+
+def test_history_control_replays_the_baseline_start_and_metric(tmp_path, monkeypatch) -> None:
+    """Tiny forward: the h128 unit reuses the baseline's metric file (same
+    fingerprint), replays its raw start and start objective, records maxcor 128;
+    a baseline whose raw start differs fails the unit."""
+    monkeypatch.setattr(D, "_nov_windows", _stub_windows)
+    monkeypatch.setattr(D, "K_CAP", 4)
+    monkeypatch.setitem(PR.LBFGSB, "maxiter", 3)
+    base, ctl, bad = tmp_path / "base", tmp_path / "h128", tmp_path / "bad"
+    common = ["fit", "--arm", "O1pw", "--case", "nov18", "--restarts", "0", "--device", "cpu",
+              "--threads", "1", "--fits", str(tmp_path / "absent")]  # fmt: skip
+    P.LF._case.cache_clear()
+    try:
+        assert P.main([*common, "--out", str(base)]) == 0
+        for d in (ctl, bad):
+            (d / "metric").mkdir(parents=True)
+            shutil.copy(base / "metric" / "nov18.json", d / "metric" / "nov18.json")
+        h = ["--history", "128", "--baseline-root"]
+        assert P.main([*common, "--out", str(ctl), *h, str(base)]) == 0
+        row0 = json.loads((base / "raw" / "nov18__O1pw__lbfgsb__r0.json").read_text())
+        tampered = tmp_path / "tampered"
+        (tampered / "raw").mkdir(parents=True)
+        row0["start"]["raw_start_sha256"] = "0" * 64
+        (tampered / "raw" / "nov18__O1pw__lbfgsb__r0.json").write_text(json.dumps(row0))
+        assert P.main([*common, "--out", str(bad), *h, str(tampered)]) == 1
+    finally:
+        P.LF._case.cache_clear()
+    b = json.loads((base / "raw" / "nov18__O1pw__lbfgsb__r0.json").read_text())
+    c = json.loads((ctl / "raw" / "nov18__O1pw__lbfgsb-h128__r0.json").read_text())
+    assert c["optimiser"] == "lbfgsb-h128" and c["settings"]["maxcor"] == 128
+    assert b["optimiser"] == "lbfgsb" and b["settings"]["maxcor"] == 20
+    assert (
+        c["metric"]["reused"] is True and c["metric"]["fingerprint"] == b["metric"]["fingerprint"]
+    )
+    assert c["start"]["raw_start_sha256"] == b["start"]["raw_start_sha256"]
+    assert c["start_objective"] == b["start_objective"]
+    assert c["start"]["baseline"]["uid"] == "nov18__O1pw__lbfgsb__r0"
+    assert c["start"]["baseline"]["history"] == 20
+    assert {k: c["settings"][k] for k in ("maxiter", "ftol", "gtol", "maxfun", "maxls")} == {
+        k: b["settings"][k] for k in ("maxiter", "ftol", "gtol", "maxfun", "maxls")
+    }
+    err = (bad / "raw" / "nov18__O1pw__lbfgsb-h128__r0.err").read_text()
+    assert "BaselineMismatch" in err and f"raw_start_sha256: baseline {'0' * 64}" in err
+    assert not (bad / "raw" / "nov18__O1pw__lbfgsb-h128__r0.json").exists()
