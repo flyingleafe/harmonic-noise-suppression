@@ -2821,9 +2821,10 @@ def main(argv: list[str] | None = None) -> int:
     pp = sub.add_parser("probe", help="seconds per evaluation and peak memory per case and arm")
     common(pp)
     pilot(pp)
-    pp.add_argument(
-        "--arms", nargs="+", choices=ARMS, default=[a for a in ARMS if not ARM_SPEC[a]["qsl"]]
-    )
+    pp.add_argument(  # O1pw (amendment 22) is run by lr_profiled.py only
+        "--arms", nargs="+", choices=ARMS,
+        default=[a for a in ARMS if not ARM_SPEC[a]["qsl"] and a != "O1pw"],
+    )  # fmt: skip
     pp.add_argument("--n-eval", type=int, default=3)
     fp = sub.add_parser("fit", help="units = case x arm x optimiser x restart")
     common(fp)

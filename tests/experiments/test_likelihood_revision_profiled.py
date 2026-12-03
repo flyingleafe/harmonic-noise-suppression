@@ -248,3 +248,49 @@ def test_lbfgsb_on_the_tiny_case(tiny_case) -> None:
     assert "pbar_a" not in pay["pinned"]["coords"]
     np.testing.assert_array_equal(pay["params"]["pedestal"]["sigma2_phase"],
                                   prof.model.s2P().detach().numpy())  # fmt: skip
+
+
+_PHI_ONE = dict(phi=[1.0] * 13)
+
+
+def test_o1pw_is_qslpw_at_phi_one(tiny_case) -> None:
+    """Amendment 22: ``O1pw`` (no qsl) equals ``QSLpw`` with every ``phi = 1`` at
+    the same physical and hierarchical values -- original arms (value, flat
+    gradient, same restart starts) and the profiled reduced value and gradient."""
+    q = _perturbed_original(tiny_case)
+    o1 = OB.Fit(tiny_case, "O1pw")
+    qs = OB.Fit(tiny_case, PR.ARM, qsl=_PHI_ONE)
+    assert [k for k, _ in o1.names()] == [k for k, _ in qs.names()]
+    o1.set_flat(q.get_flat())
+    qs.set_flat(q.get_flat())
+    f_o, g_o = o1.value_and_grad()
+    f_q, g_q = qs.value_and_grad()
+    assert f_o == pytest.approx(f_q, rel=1e-13)
+    torch.testing.assert_close(g_o, g_q, rtol=1e-10, atol=1e-10 * float(g_q.abs().max()))
+    assert o1.qsl is None and o1.payload()["qsl"] is None
+    for r in (0, 1, 2):
+        a, b = OP.restart_init(tiny_case, "O1pw", r), OP.restart_init(tiny_case, PR.ARM, r)
+        assert (a is None) == (b is None)
+        if a is not None and b is not None:
+            assert a.keys() == b.keys() and all(np.array_equal(a[k], b[k]) for k in a)
+    init = {k: t.detach().numpy().copy() for k, t in q.model.params.items()}
+    po = PR.Profiled(tiny_case, None, init=init, arm="O1pw")
+    pq = PR.Profiled(tiny_case, _PHI_ONE, init=init)
+    assert po.raw_start_sha256 == pq.raw_start_sha256 and po.names() == pq.names()
+    assert po.start_original == pytest.approx(f_o, rel=1e-14)
+    x = po.get_x()
+    fo, go = po.value_and_grad(x)
+    fq, gq = pq.value_and_grad(x)
+    assert fo == pytest.approx(fq, rel=1e-13)
+    np.testing.assert_allclose(go, gq, rtol=1e-10, atol=1e-10 * float(np.abs(gq).max()))
+    assert max(abs(v) for v in po.elimination_residual().values()) < 1e-10
+    d = np.random.default_rng(3).normal(size=x.size)
+    d /= np.linalg.norm(d)
+    h = 1e-5
+    fd = (po.value(x + h * d) - po.value(x - h * d)) / (2 * h)
+    assert fd == pytest.approx(float(go @ d), rel=2e-5, abs=1e-7 * abs(fo))
+    with pytest.raises(ValueError, match="takes no qsl"):
+        PR.Profiled(tiny_case, _QSL, arm="O1pw")
+    with pytest.raises(ValueError, match="arm must be one of"):
+        PR.Profiled(tiny_case, _QSL, arm="QSLp")
+    assert PR.Profiled(tiny_case, _QSL, check_start=False).arm == PR.ARM

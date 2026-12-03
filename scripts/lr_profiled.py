@@ -29,6 +29,17 @@ record + ``.npz`` arrays, checked on reuse), units
 
     python scripts/lr_profiled.py fit --metric matched --case CASE --restarts 0 1 \\
         --device cuda --push
+
+``--arm O1pw`` (amendment 22; the default is ``QSLpw``): the same reduced
+representation, starts, priors, held widths, diagonal metric rule and
+L-BFGS-B under ``O1``'s counted Whittle score (every QSL level weight
+``eta = 1``): no pilot is read (``--fits`` is unused), the metric is the
+O1pw objective's own (``<out>/metric/<case>.json``), units
+``<case>__O1pw__lbfgsb__r<k>``, default ``--out`` ``profiled-o1pw``; diagonal
+metric only:
+
+    python scripts/lr_profiled.py fit --arm O1pw --case CASE --restarts 0 \\
+        --device cuda --push
 """
 
 from __future__ import annotations
@@ -49,10 +60,23 @@ import lr_fit as LF  # noqa: E402
 from utils.gridrun import Unit, add_gridrun_args, gridrun_from_args  # noqa: E402
 
 ROOT = LF.ROOT
+ARMS = ("QSLpw", "O1pw")
 METRICS = ("diagonal", "matched")
-OUTS = dict(diagonal=ROOT / "profiled", matched=ROOT / "profiled-matched")
-UIDS = dict(diagonal="{case}__QSLpw__lbfgsb__r{restart}",
-            matched="{case}__QSLpw__lbfgsb-matched__r{restart}")  # fmt: skip
+#: The supported ``(arm, metric)`` targets: output directory and unit id.
+OUTS = {
+    ("QSLpw", "diagonal"): ROOT / "profiled",
+    ("QSLpw", "matched"): ROOT / "profiled-matched",
+    ("O1pw", "diagonal"): ROOT / "profiled-o1pw",
+}
+UIDS = {
+    ("QSLpw", "diagonal"): "{case}__QSLpw__lbfgsb__r{restart}",
+    ("QSLpw", "matched"): "{case}__QSLpw__lbfgsb-matched__r{restart}",
+    ("O1pw", "diagonal"): "{case}__O1pw__lbfgsb__r{restart}",
+}
+SCORES = dict(
+    QSLpw="QSL: level weights eta = 1/phi per class from the fixed O0p L-BFGS r0 pilot",
+    O1pw="counted Whittle (O1 kappa weights): every level weight eta = 1 structurally; no pilot",
+)
 #: Receipt keys of the per-case metric record (any matrix stays in the case's files).
 RECEIPT_KEYS = dict(
     diagonal=("rule", "probes", "eps", "seed", "row_norm_clip", "evaluations", "seconds",
@@ -77,24 +101,29 @@ def _metric_files(case: str, kind: str, out: Path) -> tuple[Path, Path | None]:
 
 
 def _metric(
-    case: str, cc: Any, qsl: dict[str, Any], out: Path, kind: str
+    case: str, cc: Any, qsl: dict[str, Any] | None, out: Path, kind: str, arm: str
 ) -> tuple[Any, dict[str, Any]]:
-    """The case's solver coordinates (``kind`` diagonal or matched): computed at
-    the restart-0 (data-driven) start or read back from ``<out>/metric/`` after
-    checking its reference and pilot (matched: also case, coordinate names,
-    array hashes and the rebuilt factor)."""
+    """The case's solver coordinates (``kind`` diagonal or matched) for ``arm``:
+    computed at the restart-0 (data-driven) start or read back from
+    ``<out>/metric/`` after checking its arm, reference and pilot (``None`` for
+    ``O1pw``; matched: also case, coordinate names, array hashes and the rebuilt
+    factor)."""
     import numpy as np
 
     from experiments.likelihood_revision import coupled_metric as CM
     from experiments.likelihood_revision import profiled as PR
 
-    ref = PR.Profiled(cc, qsl, init=None, check_start=False)
+    ref = PR.Profiled(cc, qsl, init=None, check_start=False, arm=arm)
     x_ref = ref.get_x()
     sha = PR._sha(dict(x=x_ref))
+    pilot_sha = None if qsl is None else qsl["pilot_payload_sha256"]
     path, npz = _metric_files(case, kind, out)
     if path.is_file():
         rec = json.loads(path.read_text())
-        if rec["x_ref_sha256"] != sha or rec["pilot_payload_sha256"] != qsl["pilot_payload_sha256"]:
+        # records written before amendment 22 carry no arm: QSLpw by construction
+        if rec.get("arm", "QSLpw") != arm:
+            raise SystemExit(f"{path}: a metric of arm {rec.get('arm')}, not {arm}")
+        if rec["x_ref_sha256"] != sha or rec["pilot_payload_sha256"] != pilot_sha:
             raise SystemExit(f"{path}: reference or pilot differs from this restart-0 start")
         if npz is None:
             scale = np.asarray(rec["scale"], dtype=np.float64)
@@ -104,15 +133,16 @@ def _metric(
         lo, hi = ref.bounds()
         coords, rec, _ = CM.load_metric(path, npz, lo, hi)
         return coords, dict(rec, reused=True)
-    prov = dict(case=case, reference="restart-0 data-driven QSLpw start, profiled",
-                pilot_unit=qsl["pilot_unit"], pilot_payload_sha256=qsl["pilot_payload_sha256"],
-                git=LF._git())  # fmt: skip
+    prov = dict(case=case, arm=arm, reference=f"restart-0 data-driven {arm} start, profiled",
+                pilot_unit=None if qsl is None else qsl["pilot_unit"],
+                pilot_payload_sha256=pilot_sha, git=LF._git())  # fmt: skip
     path.parent.mkdir(parents=True, exist_ok=True)
     if npz is None:
         scale, rec = PR.diag_metric(ref, x_ref)
         rec.update(prov)
         path.write_text(json.dumps(LF._finite(rec), indent=1))
         return PR.DiagonalCoordinates(scale), dict(rec, reused=False)
+    assert qsl is not None
     coords, rec, arrays = CM.matched_metric(ref, x_ref, qsl)
     rec = CM.save_metric(path, npz, LF._finite(dict(rec, **prov)), arrays)
     return coords, dict(rec, reused=False)
@@ -163,17 +193,18 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
 
     p = unit.params
     case, restart, device = str(p["case"]), int(p["restart"]), str(p["device"])
-    kind = str(p["metric"])
-    out, fits = Path(p["out"]), Path(p["fits"])
+    kind, arm = str(p["metric"]), str(p["arm"])
+    out = Path(p["out"])
     torch.set_num_threads(int(p["threads"]))
     t0 = time.time()
     cc = LF._case(case, "fit", device)
     build_s = time.time() - t0
     LF._reset_peak(device)
-    pilot = PILOT.format(case=case)
-    qsl = LF._qsl_record(case, device, pilot, str(fits))
-    init = OP.restart_init(cc, PR.ARM, restart)
-    prof = PR.Profiled(cc, qsl, init=init)
+    # O1pw reads no pilot and no campaign unit: --fits is QSLpw's only
+    qsl = (LF._qsl_record(case, device, PILOT.format(case=case), str(p["fits"]))
+           if arm == "QSLpw" else None)  # fmt: skip
+    init = OP.restart_init(cc, arm, restart)
+    prof = PR.Profiled(cc, qsl, init=init, arm=arm)
     assert prof.start_original is not None
     x_start = prof.get_x()
     # the same natural values with the raw (unprofiled) hierarchy: the original objective
@@ -187,9 +218,9 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     prof.set_x(x_start)
     start_profiled = prof.value()
     resid_start = prof.elimination_residual()
-    orig = _original_unit(case, restart, fits)
+    orig = _original_unit(case, restart, Path(p["fits"])) if arm == "QSLpw" else None
     t1 = time.time()
-    coords, metric = _metric(case, cc, qsl, out, kind)
+    coords, metric = _metric(case, cc, qsl, out, kind, arm)
     metric_s = time.time() - t1
     prof.set_x(x_start)
     deadline = 60.0 * float(p["deadline_min"])
@@ -229,7 +260,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
         "Fit.from_payload",
     )
     ch = LF._case(case, "heldout", device)
-    fh = PR.Profiled(ch, qsl, init=None, check_start=False)
+    fh = PR.Profiled(ch, qsl, init=None, check_start=False, arm=arm)
     fh.set_x(x, hierarchy=prof.hierarchy())
     with torch.no_grad():
         exact = bool(torch.equal(fh.model.s2P(), prof.model.s2P())) and all(
@@ -252,7 +283,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
         dict(
             uid=unit.uid,
             case=case,
-            arm=PR.ARM,
+            arm=arm,
             optimiser=PR.OPTIMISER,
             metric_kind=kind,
             restart=restart,
@@ -260,7 +291,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
             **{k: v for k, v in rec.items() if k != "optimiser"},
             start=dict(
                 raw_start_sha256=prof.raw_start_sha256,
-                rule="optim.restart_init(case, 'QSLpw', restart): the original arm's start",
+                rule=f"optim.restart_init(case, {arm!r}, restart): the original arm's start",
                 original_arm_objective=prof.start_original,
                 reduced_same_values_objective=same,
                 reduced_same_values_rel_diff=rel,
@@ -269,7 +300,9 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
                 original_unit_start_rel_diff=None
                 if orig is None
                 else abs(orig["start_objective"] - prof.start_original) / abs(prof.start_original),
-                original_unit_same_phi=None if orig is None else orig["qsl_phi"] == qsl["phi"],
+                original_unit_same_phi=None
+                if orig is None or qsl is None
+                else orig["qsl_phi"] == qsl["phi"],
                 solver_coordinates=start_coords,
             ),  # fmt: skip
             elimination=dict(
@@ -283,7 +316,10 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
                 file=str(_metric_files(case, kind, out)[0].relative_to(out)),
                 wall_s_this_unit=metric_s,
             ),
-            qsl_source=dict(
+            score=SCORES[arm],
+            qsl_source=None
+            if qsl is None
+            else dict(
                 pilot_unit=qsl["pilot_unit"],
                 pilot_arm=qsl["pilot_arm"],
                 pilot_payload_sha256=qsl["pilot_payload_sha256"],
@@ -317,18 +353,27 @@ def _push(paths: list[Path]) -> None:
                 print(f"!! push {path} failed ({r.returncode})", flush=True)
 
 
+def _target(args: argparse.Namespace) -> tuple[str, str]:
+    key = (args.arm, args.metric)
+    if key not in OUTS:
+        raise SystemExit(f"--arm {args.arm} --metric {args.metric}: not a supported target "
+                         f"({sorted(OUTS)})")  # fmt: skip
+    return key
+
+
 def _out(args: argparse.Namespace) -> Path:
-    return Path(args.out) if args.out else OUTS[args.metric]
+    return Path(args.out) if args.out else OUTS[_target(args)]
 
 
 def _units(args: argparse.Namespace) -> list[Unit]:
     out, fits = _out(args), Path(args.fits)
     return [
         Unit(
-            uid=UIDS[args.metric].format(case=c, restart=r),
+            uid=UIDS[_target(args)].format(case=c, restart=r),
             params=dict(
                 case=c,
                 restart=r,
+                arm=args.arm,
                 metric=args.metric,
                 device=args.device,
                 threads=args.threads,
@@ -343,15 +388,17 @@ def _units(args: argparse.Namespace) -> list[Unit]:
 
 
 def cmd_fit(args: argparse.Namespace) -> int:
+    key = _target(args)
     out, fits = _out(args), Path(args.fits)
     if out.resolve() == fits.resolve():
         raise SystemExit("--out must not be the campaign fits directory")
-    for other in METRICS:
-        if other != args.metric and out.resolve() == OUTS[other].resolve():
-            raise SystemExit(f"--out is the {other} metric's directory")
-    for c in args.case:
-        if not (fits / "raw" / f"{PILOT.format(case=c)}.json").is_file():
-            raise SystemExit(f"no pilot {fits}/raw/{PILOT.format(case=c)}.json")
+    for other, d in OUTS.items():
+        if other != key and out.resolve() == d.resolve():
+            raise SystemExit(f"--out is the {other[0]} {other[1]} metric's directory")
+    if args.arm == "QSLpw":
+        for c in args.case:
+            if not (fits / "raw" / f"{PILOT.format(case=c)}.json").is_file():
+                raise SystemExit(f"no pilot {fits}/raw/{PILOT.format(case=c)}.json")
     code = 0
     for u in _units(args):
         res = gridrun_from_args(args, [u], _fit_worker, out,
@@ -371,7 +418,10 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = ap.add_subparsers(dest="cmd", required=True)
-    fp = sub.add_parser("fit", help="units = case x restart (L-BFGS-B, profiled QSLpw)")
+    fp = sub.add_parser("fit", help="units = case x restart (L-BFGS-B, profiled QSLpw / O1pw)")
+    fp.add_argument("--arm", choices=ARMS, default="QSLpw",
+                    help="target: QSLpw (default, pilot dispersion) or O1pw (amendment 22, "
+                    "counted Whittle, no pilot; diagonal metric only)")  # fmt: skip
     fp.add_argument("--metric", choices=METRICS, default="diagonal",
                     help="solver coordinates: diagonal scale (default) or matched (amendment 19)")  # fmt: skip
     fp.add_argument("--case", nargs="+", choices=CASES, required=True)
@@ -379,8 +429,10 @@ def main(argv: list[str] | None = None) -> int:
     fp.add_argument("--device", default="cuda")
     fp.add_argument("--threads", type=int, default=4)
     fp.add_argument("--deadline-min", type=float, default=DEADLINE_MIN)
-    fp.add_argument("--fits", default=str(ROOT / "fits"), help="pilot / original units (read)")
-    fp.add_argument("--out", default=None, help="default: profiled / profiled-matched by --metric")
+    fp.add_argument("--fits", default=str(ROOT / "fits"),
+                    help="QSLpw only: pilot / original units (read)")  # fmt: skip
+    fp.add_argument("--out", default=None,
+                    help="default: profiled / profiled-matched / profiled-o1pw by target")  # fmt: skip
     fp.add_argument("--push", action="store_true", help="r2sync push each unit's files")
     add_gridrun_args(fp, jobs=1)
     args = ap.parse_args(argv)

@@ -61,6 +61,11 @@ returns the held values exactly; the shaft size, both line families, the
 floor and every phase VARIANCE ``sigma2_phi,k`` stay free. The payload records
 the held widths and their provenance under ``held_width``.
 
+``O1pw`` (amendment 22): ``O1``'s counted Whittle score (``kappa`` weights,
+``M_eff = 1``) with ``QSLpw``'s pinned laws and held widths, i.e. ``QSLpw``
+with every level weight ``eta = 1`` structurally: no pilot, no dispersion
+record, no ``qsl`` (its payload's ``qsl`` is ``None``).
+
 ``log nu`` per class (:data:`.groups.CLASS_NAMES`) and ``log sigma_c`` per
 kind are extra parameters in box coordinates ``lo + (hi - lo) sigmoid(v)``
 (choice: a smooth box, the analogue of flight_v4's capped coordinates; MAP in
@@ -118,7 +123,7 @@ __all__ = [
 
 ARMS = (
     "O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u", "O0p", "SL2p", "SL2up",
-    "SL2zp", "QSL", "QSLp", "QSLpw",
+    "SL2zp", "QSL", "QSLp", "QSLpw", "O1pw",
 )  # fmt: skip
 _BASE = dict(
     weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False,
@@ -142,6 +147,7 @@ ARM_SPEC: dict[str, dict[str, Any]] = {
     "QSL": dict(_BASE, qsl=True),
     "QSLp": dict(_BASE, qsl=True, pinned=True),
     "QSLpw": dict(_BASE, qsl=True, pinned=True, held_width=True),
+    "O1pw": dict(_BASE, pinned=True, held_width=True),
 }
 #: The pinned arms' speed laws: the prior centres (natural values).
 PINNED_LAWS = dict(

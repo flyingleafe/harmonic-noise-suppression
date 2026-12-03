@@ -33,6 +33,11 @@ Free (reduced) coordinates, natural units: :data:`REDUCED`. ``log_sigma_nu``
 keeps its original box ``[-LOG_BOX, LOG_BOX]``. The model's ``u_s2P`` is set to
 NaN so any accidental use of the old coordinate poisons the objective.
 
+The same representation serves ``O1pw`` (``Profiled(..., arm="O1pw")``,
+amendment 22): ``QSLpw``'s physical parameters, priors, starts and held widths
+under ``O1``'s counted Whittle score (every QSL level weight ``eta = 1``), with
+no pilot and no ``qsl`` record.
+
 :func:`diag_metric` is an optimisation-only diagonal scaling (not a Hessian
 estimate for uncertainty): Rademacher probes of central differences of the
 analytic gradient give each Hessian row's norm; coordinates are scaled by its
@@ -69,6 +74,7 @@ __all__ = [
     "LBFGSB",
     "OPTIMISER",
     "REDUCED",
+    "PROFILED_ARMS",
     "DiagonalCoordinates",
     "NaturalPhaseModel",
     "Profiled",
@@ -79,6 +85,9 @@ __all__ = [
 ]
 
 ARM = "QSLpw"
+#: The targets of :class:`Profiled`: ``QSLpw`` (pilot dispersion ``qsl``) and
+#: ``O1pw`` (amendment 22: the counted Whittle score, ``eta = 1``, no ``qsl``).
+PROFILED_ARMS = (ARM, "O1pw")
 OPTIMISER = "lbfgsb"
 LN_S2P_CAP = math.log(V4.PHASE_SIGMA2_MAX)
 #: ``(reduced name, model key, unit)``; ``ln_sigma2_phase`` is no model key (``ell``).
@@ -138,7 +147,9 @@ def _sha(arrays: dict[str, Any]) -> str:
 
 
 class Profiled:
-    """``QSLpw`` on ``case`` in the reduced coordinates (see the module notes).
+    """``QSLpw`` (default) or ``O1pw`` (``arm``) on ``case`` in the reduced
+    coordinates (see the module notes). ``qsl``: the QSL dispersion record,
+    required for ``QSLpw`` and ``None`` for ``O1pw``.
 
     ``init``: the ORIGINAL arm's start coordinates (:func:`.optim.restart_init`;
     ``None`` is restart 0). The original :class:`.objective.Fit` is built at that
@@ -150,13 +161,18 @@ class Profiled:
     def __init__(
         self,
         case: CruiseCase,
-        qsl: dict[str, Any],
+        qsl: dict[str, Any] | None,
         *,
         init: dict[str, Any] | None = None,
         check_start: bool = True,
+        arm: str = ARM,
     ) -> None:
-        self.case = case
-        self.fit = OB.Fit(case, ARM, init=init, qsl=qsl)
+        if arm not in PROFILED_ARMS:
+            raise ValueError(f"arm must be one of {PROFILED_ARMS}, got {arm!r}")
+        if arm != ARM and qsl is not None:
+            raise ValueError(f"arm {arm} takes no qsl record")
+        self.case, self.arm = case, arm
+        self.fit = OB.Fit(case, arm, init=init, qsl=qsl)
         orig = self.fit.model
         raw = {k: t.detach().cpu().numpy().copy() for k, t in orig.params.items()}
         self.raw_start_sha256 = _sha(raw)
