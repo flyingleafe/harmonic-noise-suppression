@@ -22,6 +22,27 @@ variants for H3:
 Render seed of window ``i`` of split ``s``: ``SeedSequence([seed, s, i])``
 (``s`` 0 for fit, 1 for held-out), so fit and held-out windows of one twin seed
 are independent draws.
+
+Component isolation (``TwinSpec.component``, the twin check
+``scripts/lr_twincheck.py``): ``nolines`` renders the variant with every line
+level at :data:`OFF_DB`, ``nofloor`` with the floor mean (and its absolute
+``ctrl_db``) moved to :data:`OFF_DB`; ``full`` (default) renders it whole.
+
+The truth AS THE FORWARD READS IT is :func:`planted_payload`, not the rendered
+payload. The renderer synthesises the floor at the payload's absolute control
+values ``mean_db + shape_sd_db (L z)``
+(:meth:`data_processing.noise_model.v4.FloorLaw.psd`), whereas
+:meth:`.objective.Fit.from_payload` (through
+:func:`experiments.noise_model.flight_v4.init_from_payload`) keeps only
+``shape_z`` and :class:`~experiments.noise_model.flight_v4.FlightV4Model` puts
+the floor at ``mu + sigma_B (L z)`` with ``(mu, sigma_B)`` MEASURED on the
+case being fitted (``FlightMeasured.floor_mean_db`` / ``floor_shape_sd_db``,
+i.e. on the twin's own audio), so the payload's own ``mean_db`` and
+``shape_sd_db`` are dropped. On twin S of D3SET that put the truth's forward
+floor 3.4 dB above the rendered one (``scripts/lr_twincheck.py``, 2026-12-03).
+:func:`planted_payload` re-expresses the floor in the case's measured
+coordinates (``z' = (sigma_B L)^{-1} (ctrl - mu)``), which is exact: the same
+control values, so the same floor, for the renderer and the forward.
 """
 
 from __future__ import annotations
@@ -35,9 +56,21 @@ import numpy as np
 
 from .data import CASE_SPECS, Window, fetch_input
 
-__all__ = ["VARIANTS", "TwinSpec", "incumbent_payload", "render_windows", "variant_payload"]
+__all__ = [
+    "COMPONENTS",
+    "VARIANTS",
+    "TwinSpec",
+    "component_payload",
+    "incumbent_payload",
+    "planted_payload",
+    "render_windows",
+    "truth_payload",
+    "variant_payload",
+]
 
 VARIANTS = ("A", "B", "C", "S")
+COMPONENTS = ("full", "nolines", "nofloor")
+OFF_DB = -300.0
 B_SIGMA2_PHASE = 0.05
 C_SIGMA2_AMP = 1e-3
 S_B0, S_B1 = 3.0, 0.5
@@ -50,10 +83,13 @@ S_WIDTH_PHASE_MAX_HZ = 12.0
 class TwinSpec:
     variant: str  # "A" | "B" | "C" | "S"
     seed: int
+    component: str = "full"  # COMPONENTS
 
     def __post_init__(self) -> None:
         if self.variant not in VARIANTS:
             raise ValueError(f"twin variant must be one of {VARIANTS}, got {self.variant!r}")
+        if self.component not in COMPONENTS:
+            raise ValueError(f"twin component must be one of {COMPONENTS}, got {self.component!r}")
 
 
 def incumbent_payload(case: str) -> dict[str, Any]:
@@ -98,11 +134,59 @@ def variant_payload(pay: dict[str, Any], variant: str) -> dict[str, Any]:
     return out
 
 
+def component_payload(pay: dict[str, Any], component: str) -> dict[str, Any]:
+    """``pay`` with its lines (``nolines``) or its floor (``nofloor``) removed."""
+    out = copy.deepcopy(pay)
+    pr = out["params"]
+    if component == "nolines":
+        for key in ("profile_aero_db", "profile_motor_db"):
+            pr[key] = np.full(np.shape(pr[key]), OFF_DB).tolist()
+    elif component == "nofloor":
+        fl = pr["floor"]
+        fl["ctrl_db"] = (
+            np.asarray(fl["ctrl_db"], dtype=np.float64) - fl["mean_db"] + OFF_DB
+        ).tolist()
+        fl["mean_db"] = OFF_DB
+    elif component != "full":
+        raise ValueError(f"twin component must be one of {COMPONENTS}, got {component!r}")
+    return out
+
+
+def truth_payload(case: str, twin: TwinSpec) -> dict[str, Any]:
+    """The payload the twin ``twin`` of ``case`` is rendered from."""
+    return component_payload(variant_payload(incumbent_payload(case), twin.variant), twin.component)
+
+
+def planted_payload(pay: dict[str, Any], case: Any) -> dict[str, Any]:
+    """``pay`` with its floor in the coordinates the forward reads on the built
+    :class:`.data.CruiseCase` ``case``: ``mean_db``/``shape_sd_db`` the case's
+    measured ``(mu, sigma_B)`` and ``shape_z`` solving ``mu + sigma_B (L z) =``
+    the payload's absolute control values (module docstring). Rendering the
+    result gives the same floor as rendering ``pay``."""
+    from data_processing.noise_model.v4 import FloorLaw
+
+    law = FloorLaw.from_mapping(pay["params"]["floor"], band_lo_hz=float(pay["band_hz"][0]))
+    target = law.mean_db + law.ctrl_db()
+    basis = case.data.batch.grid.floor
+    ctrl_hz = np.asarray(basis.ctrl_hz, dtype=np.float64)
+    if ctrl_hz.shape != law.ctrl_hz.shape or not np.allclose(ctrl_hz, law.ctrl_hz, rtol=1e-9):
+        raise ValueError("the payload's floor.ctrl_hz differ from the case grid's control points")
+    mu = float(case.measured.floor_mean_db)
+    sd = float(case.measured.floor_shape_sd_db)
+    chol = np.asarray(basis.shape_chol.detach().cpu().numpy(), dtype=np.float64)
+    z = np.linalg.solve(sd * chol, target - mu)
+    out = copy.deepcopy(pay)
+    out["params"]["floor"].update(
+        mean_db=mu, shape_sd_db=sd, shape_z=z.tolist(), ctrl_db=target.tolist()
+    )
+    return out
+
+
 def render_windows(case: str, wins: list[Window], twin: TwinSpec) -> list[Window]:
     """``wins`` with their audio replaced by renders of the variant payload."""
     from data_processing.noise_model.render import render_noise
 
-    pay = variant_payload(incumbent_payload(case), twin.variant)
+    pay = truth_payload(case, twin)
     n_mics = int(pay["n_mics"])
     out = []
     for i, w in enumerate(wins):
