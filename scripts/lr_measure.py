@@ -518,6 +518,9 @@ def render_md(s: dict[str, Any]) -> str:
             f"| {r['case']} | {r['twin']} | {r['estimator']} | {r['groups_pass']}/{r['groups']} | {r['threshold']} | {r['verdict']} |"
         )
     L += ["", "## P3b — mirror cells (I − Q relative to the centre cell, offsets 1–3 pooled)", "",
+          "Offset j bins probes modulation at j × 7.8 Hz: an amplitude OU of γ_A ≪ 7.8 Hz keeps its "
+          "sidebands in the centre cell, so the in-phase part sees only fast amplitude modulation. "
+          "Pass = right sign by ≥ 2 SE.", "",
           "| case | source | orders | I − Q | in-phase excess | quadrature excess | n | expected | verdict |", "|---|---|---|--:|--:|--:|--:|---|---|"]  # fmt: skip
     for r in s["P3b"]:
         L.append(f"| {r['case']} | {r['source']} | {r['subset']} | {_pm(r['value'], r['se'], 5)} | {_f(r.get('inphase'), 5)} | "

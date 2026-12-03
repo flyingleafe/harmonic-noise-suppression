@@ -109,8 +109,12 @@ def test_order_factor_pure_shaft() -> None:
     assert out["interpretable"]
     assert out["share_k"] > 0.95
     assert out["share_free"] >= out["share_k"] - 1e-9
-    spec = np.asarray(out["speed_error_spectrum"]["psd_rps2_per_hz"])
-    assert np.all(np.isfinite(spec)) and spec[1:].max() > 0
+    sp = out["speed_error_spectrum"]
+    f, p = np.asarray(sp["freq_hz"]), np.asarray(sp["psd_rps2_per_hz"])
+    # the planted rate error nu / (2 pi): OU, one-sided 4 lam (sigma / 2 pi)^2 / (lam^2 + w^2)
+    i = int(np.argmin(np.abs(f - 0.5)))
+    theory = (2.0 / (2.0 * np.pi)) ** 2 * 4.0 * 2.0 / (4.0 + (2.0 * np.pi * f[i]) ** 2)
+    assert 0.5 < p[i] / theory < 2.0
 
 
 def test_order_factor_independent_phase() -> None:

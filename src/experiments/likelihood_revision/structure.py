@@ -37,8 +37,9 @@ speeds.
   diagonal, gives the share of the increment variance carried by ONE factor
   with loadings ``prop. to k`` (``k'Sk / (k'k tr S)``) and by the best free
   loading (top eigenvalue over trace); the factor ``u = sum k eps_k / sum k^2``
-  is the shaft (label) phase error, whose Welch spectrum times ``nu^2`` is the
-  speed-error spectrum in (rev/s)^2/Hz.
+  is the shaft (label) phase error; ``du / (2 pi dt)`` on the valid increments
+  gives the speed-error spectrum in (rev/s)^2/Hz (gap-tolerant autocovariance,
+  floor phase noise removed, Parzen-windowed Blackman-Tukey).
 """
 
 from __future__ import annotations
@@ -545,18 +546,18 @@ def order_factor(
     min_snr_db: float = 10.0,
     min_orders: int = 3,
     edge_s: float = 0.25,
-    nperseg: int = 32,
+    max_lag: int = 16,
 ) -> dict[str, Any]:
     """**M-d** over the windows of one case (see module docstring)."""
-    from scipy import signal
-
     from experiments.static_rig.phase_width import unwrap_censored
     from utils.demod import demodulate
 
     fs_d = 2.0 * band_hz
     units = []  # per (window, rotor): S sum (K x K), n, noise diag, orders
-    spectra = []
-    noise_spectra = []
+    lag_s = np.zeros(max_lag + 1)  # speed-error lag products, counts, floor-noise share
+    lag_n = np.zeros(max_lag + 1)
+    lag_noise = np.zeros(max_lag + 1)
+    fs_eff = fs_d
     n_cand = n_iso = n_snr = n_pass = 0
     for wi, win in enumerate(windows):
         audio = np.atleast_2d(np.asarray(win.audio, dtype=np.float64))
@@ -640,15 +641,17 @@ def order_factor(
             units.append(dict(window=wi, rotor=r, orders=ks, s=s_sum, n=n_inc, noise=noise_diag))
             u = np.einsum("k,mkt->mt", kv, e) / float(kv @ kv)
             s2u = float(np.sum(kv**2 * np.asarray(s2n)) / float(kv @ kv) ** 2)
-            # speed-error spectrum on every jointly isolated run of >= nperseg samples
-            edges_ = np.flatnonzero(np.diff(np.concatenate([[0], joint.astype(np.int8), [0]])))
-            for a, b in zip(edges_[::2], edges_[1::2], strict=True):
-                if b - a < nperseg:
-                    continue
-                seg = signal.detrend(u[:, a:b], axis=-1)
-                fq, pu = signal.welch(seg, fs=fs_eff, nperseg=nperseg, axis=-1)
-                spectra.append((fq, pu.mean(axis=0) * fq**2, float(b - a)))
-                noise_spectra.append(2.0 * s2u / fs_eff * fq**2)
+            # speed error d = du / (2 pi dt) on the valid increments: gap-tolerant
+            # lag products (the isolated runs are short), centred per unit
+            d = np.diff(u, axis=-1) * fs_eff / (2.0 * math.pi)  # (M, T - 1)
+            d = np.where(ok_inc[None, :], d - d[:, ok_inc].mean(axis=1, keepdims=True), 0.0)
+            okf = ok_inc.astype(np.float64)
+            nv = s2u * (fs_eff / (2.0 * math.pi)) ** 2  # white phase noise -> MA(1) in d
+            for lag in range(max_lag + 1):
+                n_l = float((okf[: okf.size - lag] * okf[lag:]).sum()) * d.shape[0]
+                lag_s[lag] += float((d[:, : d.shape[1] - lag] * d[:, lag:]).sum())
+                lag_n[lag] += n_l
+                lag_noise[lag] += (2.0 * nv if lag == 0 else -nv if lag == 1 else 0.0) * n_l
     gates = dict(
         band_hz=band_hz,
         orders=list(orders),
@@ -707,20 +710,25 @@ def order_factor(
             d[0] += float(u_["s"][i, i] - u_["noise"][i])
             d[1] += float(u_["n"])
             d[2] += float(u_["noise"][i])
-    # speed-error spectrum: Welch over every jointly isolated run, run-length weighted
-    spec_out = None
-    if spectra:
-        fq0 = spectra[0][0]
-        spec = np.average(
-            np.stack([s[1] for s in spectra]), axis=0, weights=[s[2] for s in spectra]
-        )
-        nspec = np.mean(np.stack(noise_spectra), axis=0)
-        spec_out = dict(
-            freq_hz=fq0.tolist(),
-            psd_rps2_per_hz=spec.tolist(),
-            noise_psd_rps2_per_hz=nspec.tolist(),
-            n_runs=len(spectra),
-        )
+    # speed-error spectrum: Blackman-Tukey (Parzen lag window) of the pooled,
+    # floor-corrected autocovariance of d = du / (2 pi dt); one-sided (rev/s)^2/Hz
+    ok_l = lag_n > 0
+    cov = np.where(ok_l, (lag_s - lag_noise) / np.maximum(lag_n, 1.0), 0.0)
+    cov_noise = np.where(ok_l, lag_noise / np.maximum(lag_n, 1.0), 0.0)
+    lags = np.arange(max_lag + 1)
+    x = lags / (max_lag + 1.0)
+    parzen = np.where(x <= 0.5, 1 - 6 * x**2 + 6 * x**3, 2 * (1 - x) ** 3)
+    fq = np.arange(0.0, fs_eff / 2.0 + 1e-9, 0.25)
+    basis = np.cos(2.0 * np.pi * np.outer(fq, lags) / fs_eff) * np.where(lags == 0, 1.0, 2.0)
+    spec_out = dict(
+        freq_hz=fq.tolist(),
+        psd_rps2_per_hz=(2.0 / fs_eff * basis @ (parzen * cov)).tolist(),
+        noise_psd_rps2_per_hz=(2.0 / fs_eff * basis @ (parzen * cov_noise)).tolist(),
+        autocov_rps2=cov.tolist(),
+        noise_autocov_rps2=cov_noise.tolist(),
+        lag_s=(lags / fs_eff).tolist(),
+        n_pairs=lag_n.tolist(),
+    )
     return dict(
         interpretable=True,
         share_k=sk,
@@ -743,6 +751,8 @@ def order_factor(
             "centred per window; S summed over mics; diagonal minus 2 x the floor phase-noise "
             "variance N_b/(2P) (N_b = 4 B I_f / sr from the local floor, P from the Hann main "
             "lobe); shares pooled over (window, rotor) units, jackknife over units; spectrum: "
-            "Welch of u = sum k eps_k / sum k^2 times nu^2 (rev/s)^2/Hz"
+            f"speed error d = du / (2 pi dt), u = sum k eps_k / sum k^2, gap-tolerant lag-0..{max_lag} "
+            "autocovariance pooled over units and mics, floor phase noise (MA(1)) removed, "
+            "Parzen-windowed Blackman-Tukey, one-sided (rev/s)^2/Hz"
         ),
     )
