@@ -58,12 +58,15 @@ FITS = Path("results/likelihood_revision/fits")
 TWIN_CASES = ("d3set", "nov18", "md2")  # submission order: smallest first
 REAL_CASES = ("md2", "d3set", "nov18", "nov22")
 TWIN_ARMS = ("O0", "CW", "SL", "SL2")
-MD2_EXTRA_ARMS = ("CWm",)
 REAL_ARMS = ("O0", "CW", "SL", "SL2")
 SEEDS = tuple(range(8))
 RESTARTS = (1, 2, 3)
+#: Arms that also fit restarts 1-3 on seed 0 (recovery from a perturbed start).
+RESTART_ARMS = ("O0", "SL2")
 #: Arms that also fit twin B on seed 0 (P1e: the amplitude process from SL).
 VARIANT_B_ARMS = ("SL",)
+#: Per-fit deadline of a twin fit on an A100-class GPU.
+TWIN_DEADLINE_S = dict(d3set=30 * 60.0, nov18=60 * 60.0, md2=120 * 60.0)
 #: "SL2 equals SL" (P1d twin half): per group the median over seeds of
 #: |theta_SL2 - theta_SL| / se_SL at most this.
 SL2_EQ_SE = 0.5
@@ -83,10 +86,6 @@ BASIN_NATS = 1.0
 def _git() -> str | None:
     r = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
     return r.stdout.strip() or None
-
-
-def _arms(case: str, arms: list[str]) -> list[str]:
-    return list(arms) + ([a for a in MD2_EXTRA_ARMS if a not in arms] if case == "md2" else [])
 
 
 def _uid(case: str, arm: str, seed: int, restart: int, variant: str = "A") -> str:
@@ -223,7 +222,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     nat_truth, units = C.natural_vector(truth.payload(), names, x_truth)
     fit = truth if restart == 0 else O.Fit(cc, arm, init=OP.restart_init(cc, arm, restart))
     t1 = time.perf_counter()
-    rec, x_mid, it_mid = _lbfgs_midpoint(OP, fit, OP.DEADLINE_S[case])
+    rec, x_mid, it_mid = _lbfgs_midpoint(OP, fit, TWIN_DEADLINE_S[case])
     fit.record = {k: v for k, v in rec.items() if k != "trace"}
     t_fit = time.perf_counter() - t1
     pay = fit.payload()
@@ -269,8 +268,10 @@ def cmd_fit(args: argparse.Namespace) -> int:
     git = _git()
     units = []
     for case in args.cases:
-        for arm in _arms(case, args.arms):
-            starts = [(s, 0, "A") for s in args.seeds] + [(0, r, "A") for r in args.restarts]
+        for arm in args.arms:
+            starts = [(s, 0, "A") for s in args.seeds]
+            if arm in RESTART_ARMS:
+                starts += [(0, r, "A") for r in args.restarts]
             if arm in VARIANT_B_ARMS:
                 starts.append((0, 0, "B"))
             for seed, restart, variant in starts:
@@ -376,7 +377,7 @@ def cmd_hess(args: argparse.Namespace) -> int:
     out = args.out / "hess"
     units = []
     for case in args.cases:
-        for arm in _arms(case, args.arms):
+        for arm in args.arms:
             for seed in args.seeds:
                 uid = _uid(case, arm, seed, 0)
                 src = args.out / "fit" / "raw" / f"{uid}.json"
@@ -459,7 +460,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
             params=dict(case=case, arm=arm, device=args.device, threads=args.threads, git=git),
         )
         for case in args.cases
-        for arm in _arms(case, args.arms)
+        for arm in args.arms
     ]
     return _run(_only(units, args.only), _probe_worker, args.out / "probe", args)
 
@@ -1028,7 +1029,7 @@ def main() -> int:
         p = sub.add_parser(name)
         p.add_argument("--out", type=Path, default=OUT)
         p.add_argument("--cases", nargs="+", default=list(cases))
-        p.add_argument("--arms", nargs="+", default=list(arms), help="md2 adds CWm in fit/hess")
+        p.add_argument("--arms", nargs="+", default=list(arms))
         p.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
         p.add_argument("--restarts", nargs="*", type=int, default=list(RESTARTS))
         p.add_argument("--only", nargs="*", help="unit ids to run (default: all)")
