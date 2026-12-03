@@ -153,48 +153,52 @@ def test_scores(gp) -> None:
     assert gp.dfn(a + 2.0, a, shape_only=True) == pytest.approx(0.0, abs=1e-12)
 
 
-# ── the mean-one convention of stored payloads ──
+# ── the mean-one convention of archived payloads ──
 
 _OLD_SL2 = "b057d7dea95599d56dc26119e3ac5688424c402c"
 _OLD_SL2P = "46645525af286a2afe6247e5e90a5d434b221255"
-_MEDIAN_ERA = "a23b6d6832b08b0fbc049d95046f355e2d1dd402"  # added centre="median" (SL2zp)
+_LABELLED = "9d58359a3723c179ea832cab969d6e9ca73ff36a"
+_MEDIAN_ERA = "a23b6d6832b08b0fbc049d95046f355e2d1dd402"
+#: ``payload.sl`` keys of the archived legacy SL2/SL2p units (no ``centre``).
+_LEGACY_SL = dict(classes=[], v=[0.1], rho=[0.5], sigma2_A=[], gamma_A_hz=[], all_classes=[],
+                  phi=[1.0], v_all=[], rho_all=[], common=None, hop_s=0.128, sum_w2=[],
+                  wander_held={}, hyper={})  # fmt: skip
 
 
 def _row(arm: str, sha: str, *, pinned: bool, **sl) -> dict:
-    pay = dict(arm=arm, git=sha, pinned=dict(laws={}) if pinned else None, sl=dict(v=[0.1], **sl))
-    return dict(uid=f"x__{arm}__lbfgs__r0", git=sha, payload=pay)
-
-
-def _ok(sha: str) -> dict:
-    return dict(level_blob="fake", arms="ARMS = (...)")
+    """A unit shaped like the archived fit units (unpinned legacy payloads carry no
+    ``pinned`` key)."""
+    pay = dict(arm=arm, git=sha, sl=dict(_LEGACY_SL, **sl))
+    if pinned:
+        pay["pinned"] = dict(laws=dict(alpha_a=5.5), coords=["alpha_a"])
+    return dict(uid=f"nov18__{arm}__adam__r0", git=sha, payload=pay)
 
 
 @pytest.mark.parametrize(("arm", "sha", "pinned"), [("SL2", _OLD_SL2, False),
                                                     ("SL2", _OLD_SL2P, False),
                                                     ("SL2p", _OLD_SL2P, True)])  # fmt: skip
-def test_legacy_mean_units_are_accepted_from_their_producer_source(gp, arm, sha, pinned) -> None:
-    got = gp.centre_provenance(_row(arm, sha, pinned=pinned), arm)  # reads the real commit
-    assert got["centre"] == "mean" and got["producer"] == sha and got["level_blob"]
-    assert gp.centre_provenance(_row(arm, "any", pinned=pinned, centre="mean"), arm) == dict(
-        centre="mean", source="payload.sl.centre"
-    )
+def test_audited_legacy_mean_units_are_accepted(gp, arm, sha, pinned) -> None:
+    got = gp.centre_provenance(_row(arm, sha, pinned=pinned), arm)
+    assert got["centre"] == "mean" and got["producer"] == sha
+    assert got["evidence"] == gp.LEGACY_MEAN_EVIDENCE
+    labelled = _row(arm, _LABELLED, pinned=pinned, centre="mean")
+    assert gp.centre_provenance(labelled, arm) == dict(centre="mean", source="payload.sl.centre")
 
 
 def test_median_conflicting_and_unknown_units_are_rejected(gp) -> None:
-    bad = [
-        (_row("SL2p", _OLD_SL2P, pinned=True, centre="median"), "SL2p", "recorded centre"),
-        (_row("SL2zp", _MEDIAN_ERA, pinned=True), "SL2zp", "not a mean-centred"),
-        (_row("SL2p", _OLD_SL2, pinned=True), "SL2p", "not a known mean-only"),  # SL2p postdates
-        (_row("SL2", "f" * 40, pinned=False), "SL2", "not a known mean-only"),
-        (_row("SL2", _OLD_SL2, pinned=True), "SL2", "pinned record"),
-        (_row("SL2", _OLD_SL2, pinned=False, mean_power_offsets_db={}), "SL2", "median-only"),
-    ]
     other = _row("SL2", _OLD_SL2, pinned=False)
     other["payload"]["git"] = _OLD_SL2P
-    bad.append((other, "SL2", "producer"))
+    bad = [
+        (_row("SL2zp", _MEDIAN_ERA, pinned=True, centre="median"), "SL2zp", "not a mean-centred"),
+        (_row("SL2p", _MEDIAN_ERA, pinned=True, centre="median"), "SL2p", "recorded centre"),
+        (_row("SL2p", _OLD_SL2, pinned=True), "SL2p", "not a known mean-only"),  # SL2p postdates
+        (_row("SL2", _MEDIAN_ERA, pinned=False), "SL2", "not a known mean-only"),
+        (_row("SL2", _OLD_SL2[:12], pinned=False), "SL2", "not a known mean-only"),
+        (_row("SL2", _OLD_SL2, pinned=True), "SL2", "pinned record"),
+        (_row("SL2p", _OLD_SL2P, pinned=False), "SL2p", "pinned record"),
+        (_row("SL2", _OLD_SL2, pinned=False, mean_power_offsets_db={}), "SL2", "median-only"),
+        (other, "SL2", "producer"),
+    ]
     for row, arm, msg in bad:
         with pytest.raises(ValueError, match=msg):
-            gp.centre_provenance(row, arm, verify=_ok)
-    # a listed producer whose source does not prove the convention still fails closed
-    with pytest.raises(ValueError, match="does not prove"):
-        gp.producer_is_mean_only(_MEDIAN_ERA)
+            gp.centre_provenance(row, arm)
