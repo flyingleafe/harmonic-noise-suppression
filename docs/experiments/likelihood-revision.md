@@ -549,6 +549,67 @@ Each is dated and states what it changes; nothing above was edited.
     amended physical flags and both A2 margins pass on FLY018, apply that
     same setting to r0 on the other three recordings. Do not promote a
     start from a different numerical target under the old label.
+28. **Are the pilot-free endpoints constrained local minima? (Registered
+    2026-12-03, before any outcome was inspected.)** Repeat the
+    amendment-20 observed Hessian and KKT analysis with the amendment-25
+    fine stencil: natural-coordinate relative steps `2.5×10⁻⁴` and half
+    that. Do it at the actual `QSLrelpw` r0 endpoint of each of D3SET
+    hover, MD2, FLY018 and FLY022. Use that fit's recorded normalized
+    weights, its own time-block scores and its exact endpoint digest. Use
+    no `O0p` pilot and substitute no `QSLpw` endpoint or result. Keep the
+    same sign, resolution and certification tests. The result is
+    conditional on the measured priors, weights and labels. Compare the
+    November shaft scale against three combined sandwich SEs only if both
+    endpoints pass the same certification. Held laws are not scored, and the
+    registered A4 profile result is unchanged.
+29. **Is the A4 mismatch inherited from each flight's measured profile
+    centre? (Registered 2026-12-03, before any outcome was inspected.)**
+    The prior centre `μ_k` of `pbar_a,k` comes from each flight's measured,
+    floor-dependent line levels. Use no new forward, and start with the
+    certified `QSLpw` r0 pair. Let `R` be the number of rotors, `a` the
+    centre sd and `l` the line sd. Let `E` replicate an order vector over
+    the rotors, with zeros on all other coordinates. Set `D = l² + R a²`,
+    `L = (a²/D) Eᵀ` and `w = l²/D`. With the training nuisance, active face
+    and weights fixed, `dpbar/dμ = w I + L_F H_FF⁻¹ E_F / D`. This is a
+    local derivative, not a finite exchange. At the two flights' midpoint
+    centre, the predicted discrepancy is `d − (S₁₈ + S₂₂)(μ₂₂ − μ₁₈)/2`,
+    with every common order centre as an input. First verify the affine
+    profile against the stored `pbar` and natural coordinates.
+    Report:
+    - the registered 91-order RMS before and after, also split into the
+      amendment-24 groups (strong on both flights, one-sided, weak on both);
+    - the direct centre difference;
+    - conditional per-order sandwich SEs from `L_F V L_Fᵀ`, treating the
+      flights as independent.
+
+    The SEs are rank-limited, so there is no 91-degree-of-freedom test and
+    no posterior or calibration claim. No pooling, no new A4, no tuning on
+    held-out data. Exact common-centre refits are considered only if the
+    local prediction removes at least half of the squared discrepancy.
+    That threshold is a trigger for further work, not an acceptance
+    criterion.
+30. **Noiseless matched recovery control. (Registered 2026-12-03, before
+    any outcome was inspected.)** Use the three seed-0 interior worlds of
+    amendment 23, the same ones used for `QSLrelpw`. Build noiseless
+    training observations `I_mqf = Λ_mqf(θ_true)` per mic, frame and bin
+    under the *working* fixed nuisance. Hold fixed the measured centres,
+    widths, shaft law, AM/receiver, the draw's normalized class weights and
+    the saved numerical diagonal scale. At truth the data score must then
+    vanish (scaled ∞-norm ≤ 10⁻⁶) and the data term is at its minimum; the
+    prior term need not be. Two diagnostic starts: the ordinary measured
+    r0, and the known truth. The truth start is a control only, not
+    deployable. Run 2,000 unchanged stock L-BFGS-B iterations under the
+    strict rule. Compare:
+    - total, data and prior objective changes from the same truth;
+    - the two starts' spectra;
+    - held-out predicted spectra against the matched working truth;
+    - floor and visible levels;
+    - false phase-variance caps where the planted value is ≤ 2.
+
+    This separates residual MAP/prior and geometry error, and finite
+    optimization, from sampling and plug-in error. Because it removes
+    sampling and nuisance error together, it cannot tell those two apart.
+    It is neither A2 nor A3 and changes no real fit.
 
 The interior-draw screen (amendment 23) produced a numerical miss on
 FLY018 despite a close held-out spectrum. Apply the matched numerical
