@@ -382,6 +382,40 @@ Each is dated and states what it changes; nothing above was edited.
     Passing the screen requires the full four-start, two-optimiser check
     before recommending anything. A held width is an assumption, not a
     recovered phase-noise parameter; report its status even on a passing fit.
+17. **Can a time-domain observable distinguish identical mean spectra?**
+    For the paper's aerodynamic line the modulation autocorrelation factor
+    is `exp[s_A (ρ_A−1) + s_φ (ρ_φ−1)]`. Equal OU rates make the expected
+    periodogram depend on **only the sum** of the two variances. For an
+    isolated complex line, by contrast, the covariance of its log intensity
+    at lag τ is `4 s_A ρ_A(τ)`: the unit-modulus phase cancels. Test the
+    latter idea on mixtures, without access to individual line envelopes.
+    On the three P-truth cruise supports hold `s_A + s_φ = 0.06` and both
+    rates at 0.18 Hz for orders 1–20. Fit a bounded AM fraction to lag-one
+    covariance of cluster log power. Simulation anchors (AM fractions
+    0.02 and 0.98) use paired seeds 0–3; test on independent seeds 4–7
+    with alternating class fractions (0.2, 0.8, 0.2) and their complements.
+    Visibility is fixed before seeing test draws. A class needs median
+    absolute fraction error ≤0.2 **and** at least 7/8 classifications on
+    the correct side of 0.5. Report nonpositive calibration contrast,
+    missing gates and endpoint clipping explicitly. This is conditional on
+    the assumed total modulation and rate; it cannot establish recovery
+    of both unconstrained processes on real data.
+18. **Same promoted target, standard bounded solver.** Test whether the
+    remaining numerical failure on `QSLpw` can be removed without changing
+    its data term or prior. For a family with free line levels `p_ik`, the
+    hierarchical mean per order and the zero-sum offset per rotor enter
+    *only* a quadratic prior. Solve that small conditional problem exactly
+    at every evaluation. Optimise the remaining physical coordinates with
+    L-BFGS-B, representing phase variance by `ln σ²_φ ≤ ln 3`, rather than
+    approaching the same upper bound only at an infinite logit. This targets
+    the original constrained MAP in its closure; it does not add a density
+    Jacobian or a second width prior. A diagonal scaling derived from 12
+    fixed finite-difference Hessian probes at the data-driven start is shared
+    by the restarts. Count its 24 gradient evaluations separately. Start at
+    r0 and r1 on each primary dataset, no endpoint initialisation, at most
+    2,000 accepted iterations. Validate objective/gradient equivalence and
+    report the projected gradient in physical coordinates alongside the
+    unchanged 10%-window convergence test.
 
 ## Results
 
@@ -689,9 +723,27 @@ On D3SET hover, the pilot-weighted arm `QSLp` retained good held-out power
 predictions (selected Adam r0, V3/V4 3.19/3.49 dB; `O0` 3.14/3.81 dB).
 The two optimisers' best spectra differ by 0.24 dB, yet only 2/4 Adam and
 0/4 L-BFGS starts pass A1c: the others hit phase-width caps. No start
-converged. The independent-width template screen tests whether estimating
-one width per order is responsible, without calling a preset width a
-measurement.
+converged.
+
+### Holding phase width: screen, not a measured width
+
+At `W_φ = 4.681 Hz`, both L-BFGS starts pass amended A1c and both A2 error
+margins on **each** primary dataset. Thus the separate four-start,
+two-optimiser test is warranted (amendment 16). For the lower-objective
+start in each pair:
+
+| Case | Held-out ΔV3 / ΔV4 vs best O0 (dB) | D_fn between starts (dB) | Corrected A1c | Converged |
+|---|---|---:|---:|---:|
+| D3SET hover | +0.04 / −0.31 | 0.09 | 2/2 | 0/2 |
+| MD2 | +0.27 / −0.09 | 0.03 | 2/2 | 0/2 |
+| November FLY018 | +0.03 / +0.07 | 0.13 | 2/2 | 0/2 |
+
+MD2 is close to the +0.30 dB V3 margin. All six hit 2,000 iterations.
+Both D3SET starts pass the physical *movement* tolerances but still miss
+the objective-change tolerance. Floor controls move 0.11–0.51 dB on MD2
+and 0.20–0.54 dB on FLY018 over the final 200 iterations. Original A1 fails
+all six: some **variances** touch their cap. These results support carrying
+a prior width as an assumption; they do not validate inference of it.
 
 ## Conclusion
 
