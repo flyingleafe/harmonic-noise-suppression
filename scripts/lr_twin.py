@@ -279,7 +279,8 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     t0 = time.perf_counter()
     cc = D.build_case(case, "fit", device=dev, twin=T.TwinSpec(variant, seed))
     t_build = time.perf_counter() - t0
-    planted = T.variant_payload(T.incumbent_payload(case), variant)
+    # the truth as the forward reads it: its floor in the twin case's measured coordinates
+    planted = T.planted_payload(T.variant_payload(T.incumbent_payload(case), variant), cc)
     truth = O.Fit.from_payload(cc, arm, planted)
     names = [(str(n), int(s)) for n, s in truth.names()]
     x_truth = truth.get_flat()
@@ -664,7 +665,7 @@ def _recover_worker(unit: Unit) -> dict[str, Any]:
     dev = _device(prm["device"])
     t0 = time.perf_counter()
     cc = D.build_case(case, "fit", device=dev, twin=T.TwinSpec(RECOVER_VARIANT, 0))
-    planted = T.variant_payload(T.incumbent_payload(case), RECOVER_VARIANT)
+    planted = T.planted_payload(T.variant_payload(T.incumbent_payload(case), RECOVER_VARIANT), cc)
     truth = O.Fit.from_payload(cc, arm, planted)
     x_truth = truth.get_flat()
     obj_truth = float(truth.value_and_grad()[0])
