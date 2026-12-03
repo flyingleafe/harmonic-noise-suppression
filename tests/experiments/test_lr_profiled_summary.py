@@ -45,11 +45,10 @@ def test_phi_rounding_is_reported(reducer) -> None:
         )
 
     same = reducer._phi_check(unit([2.0, 3.0]), unit([2.0, 3.0], "o"))
-    assert same["check"] == "identical"
-    tiny = reducer._phi_check(unit([2.0, 3.0 * (1 + 8.75e-13)]), unit([2.0, 3.0], "o"))
-    assert tiny["check"].startswith("equal to backend rounding") and tiny[
-        "max_rel"
-    ] == pytest.approx(8.75e-13, rel=1e-3)
+    assert same["check"] == "same pilot sha; phi bitwise identical"
+    close = reducer._phi_check(unit([2.0, 3.0 * (1 + 1.96e-8)]), unit([2.0, 3.0], "o"))
+    assert "phi close, not bitwise" in close["check"] and "identical" not in close["check"]
+    assert close["max_rel"] == pytest.approx(1.96e-8, rel=1e-3) and close["same_pilot_sha"]
     far = reducer._phi_check(unit([2.0, 3.3]), unit([2.0, 3.0], "o"))
-    assert far["check"].startswith("differs")
+    assert "phi differs" in far["check"]
     assert reducer._phi_check(unit([2.0, 3.0]), None)["check"].startswith("missing")
