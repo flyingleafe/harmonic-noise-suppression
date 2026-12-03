@@ -533,16 +533,26 @@ brackets is the spread of a law where it matters.
   and runs to −92 on `md2` without the cap; the floor exponent sits at zero;
   19–29 pedestal coordinates are at a cap; restarts with the same spectrum
   differ by 400–1,500 nats.
-- **The shape–level objective removes the runaways.** Without caps (`SL2u`)
-  nothing runs away on `md2` or `nov18`, the objective spread falls to 12–75
-  nats, and held-out error stays within 0.2 dB of the incumbent (better on
-  `nov22`).
+- **Fixing a motor exponent is not fixing every runaway.** Under the relaxed
+  bounds, `SL2u` puts the MD2 motor exponent at −1.78…−1.17, versus
+  −92.3…−91.1 for `O0u`. Its maximum visible-order width is 19.1–21.6 Hz
+  rather than 61.7–78.5 Hz. But every `SL2u` restart has 16–17 visible
+  orders with phase variance above 3, and three of four reach the relaxed
+  cap of 30. On FLY018 the excesses are smaller (1–2 orders, maximum
+  3.07–4.01). H2 is supported for the motor law, not as a general claim
+  that a dependence-aware objective makes physical constraints unnecessary.
 - **It does not make the speed laws sensible on steady flights.** `α_a` is
-  −1.75 on `nov18` and 5.56 on `nov22`, `a_σ` 0.75 and 6.8. The mean rotor
-  speed varies by 0.2–0.4 % between windows (about 1 % for one rotor); no
-  likelihood can read an exponent there. At
-  the operating speed the two flights agree on the shaft size under `SL2`
-  (5.39 and 5.54 rad/s) and differ under `O0` (5.44 and 6.94).
+  −1.75 on `nov18` and 5.56 on `nov22`, `a_σ` 0.75 and 6.8. At operating
+  speed the shaft sizes under `SL2` are 5.39 and 5.54 rad/s (under `O0`:
+  5.44 and 6.94). The aero power of order k is proportional to
+  `10^(p_ik/10) · (r_i/r_ref)^α`. With each rotor at a constant speed,
+  increasing `α` by one and subtracting `10 log10(r_i/r_ref)` from that
+  rotor's levels leaves every line power unchanged. It is **within-rotor**
+  speed change, not the spread *between* rotors, that breaks this symmetry.
+  After subtracting each rotor's mean log speed, a one-unit change of `α`
+  produces just 0.074 dB RMS change of line power on FLY018, 0.107 on
+  FLY022, 0.112 on MD2 and 0.105 on D3SET hover (128 ms speed summaries).
+  The old D3SET support gives 0.668 dB, but those tracks are commands.
 - **Floor against pedestal.** On held-out `md2` both objectives predict the
   order-cluster power within 1.3 dB above order 10, with different parts:
   `O0` gives 26–54 % of it to the floor at orders 22–40, `SL2` under 1 %. On
@@ -656,6 +666,11 @@ At the selected real endpoints it differs by **6.30 dB** (`O0`, 93 orders),
 errors are wide. The criterion tests replication across two recordings;
 failure is not proof that their true acoustic parameters were identical.
 Decisions and endpoint IDs: `results/likelihood_revision/verdict/verdict.md`.
+The observed held-out recordings themselves differ: across 24 common
+third-octave bands FLY022 minus FLY018 is −2.44 dB on average, 3.56 dB
+RMS, and 2.58 dB RMS after removing the overall offset. These are
+channel-corrected total powers, not the isolated aerodynamic levels in A4.
+They rule out treating the two observations as identical calibration tones.
 
 ### Real-data uncertainty and fixed dispersion
 
