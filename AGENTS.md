@@ -106,6 +106,9 @@ and § "Job results"; workflow: the `run-experiment` skill.
 
 - pyright indexing is slow here: `lsp references` may time out at 20 s; pass a
   larger `timeout` or fall back to `grep` for callsites.
+- Edits/writes to `.py` return pyright + ruff diagnostics (omp `lsp.diagnosticsOnEdit`;
+  `.lsp.json` disables basedpyright so the server is the devShell's pyright, the
+  pre-commit hook's version). Start omp inside the devShell so both resolve.
 - Browser verification uses Brave via CDP (user-wide policy), not Playwright.
 - Tests deselect slow/GPU markers by default — `tests/AGENTS.md`.
 - Notebook outputs live on disk only: the devShell's git filter
