@@ -491,6 +491,7 @@ def variance_ratio(
     names: Sequence[tuple[str, int]],
     prior_var: np.ndarray,
     *,
+    exclude: np.ndarray | None = None,
     n_boot: int = 2000,
     level: float = 0.9,
     seed: int = 0,
@@ -502,7 +503,9 @@ def variance_ratio(
     ``mean_seeds(se^2)/prior_var < 0.5``. Per group: the median over its
     identified coordinates of ``var_seeds(theta)/mean_seeds(se^2)`` (``ddof=1``)
     and a ``level`` percentile-bootstrap interval resampling seeds, plus the
-    coordinate counts and the shrinkage values.
+    coordinate counts and the shrinkage values. ``exclude`` ``(p,)`` bool:
+    coordinates left out of the ratio (at a cap or edge, :func:`capped_coords`);
+    ``n_capped`` counts the identified ones among them.
     """
     est = np.asarray(estimates, dtype=np.float64)
     s2 = np.asarray(se2, dtype=np.float64)
@@ -511,17 +514,20 @@ def variance_ratio(
     if S < 3:
         raise ValueError("the variance ratio needs at least three seeds")
     shrink = s2.mean(axis=0) / np.where(np.isfinite(pv) & (pv > 0), pv, np.inf)
+    ex = np.zeros(est.shape[1], dtype=bool) if exclude is None else np.asarray(exclude, dtype=bool)
     rng = np.random.default_rng(seed)
     boots = [rng.integers(0, S, size=S) for _ in range(int(n_boot))]
     boots = [b for b in boots if np.unique(b).size > 1]
     q = (0.5 * (1.0 - level), 0.5 * (1.0 + level))
     out: dict[str, Any] = {}
     for name, sl in group_slices(names).items():
-        cols = np.arange(sl.start, sl.stop)[shrink[sl] < SHRINK_MAX]
+        ident = np.arange(sl.start, sl.stop)[shrink[sl] < SHRINK_MAX]
+        cols = ident[~ex[ident]]
         row: dict[str, Any] = dict(
             family=FAMILY.get(name, "other"),
             n_coords=int(sl.stop - sl.start),
-            n_identified=int(cols.size),
+            n_identified=int(ident.size),
+            n_capped=int(ident.size - cols.size),
             shrinkage=[float(v) for v in shrink[sl]],
             ratio=float("nan"),
             lo=float("nan"),
@@ -532,6 +538,58 @@ def variance_ratio(
             bs = [_group_median_ratio(est[b], s2[b], cols) for b in boots]
             row["lo"], row["hi"] = (float(v) for v in np.quantile(bs, q))
         out[name] = row
+    return out
+
+
+#: A coordinate is "at a cap or edge" within this fraction of the bound (as in
+#: ``scripts/lr_fit.py`` ``_sense``, S1).
+CAP_FRAC = 0.99
+#: Floor edge exponents under this are at the ``b >= 0`` edge (``V4.floor_coords`` ``b_min``).
+B_EDGE_MIN = 0.01
+
+
+def capped_coords(
+    natural: Any, names: Sequence[tuple[str, int]], *, uncapped: bool = False
+) -> np.ndarray:
+    """``(p,)`` bool: the flat coordinates whose natural value (:func:`natural_vector`)
+    sits at a cap or edge of its map: ``|alpha_m| >= 0.99 A``; the low/high floor
+    edge exponent ``b0 + b1 log2(f_edge / f_ref) < 0.01`` (``u_blo``/``u_bhi``);
+    ``|log s|``, ``|log sigma_nu| >= 0.99 LOG_BOX``; ``sigma2_phi >= 0.99`` cap,
+    ``W_phi >= 0.99 W_MAX`` (none uncapped); ``log nu``/``log sigma_c`` within
+    1 % of their box. Groups an arm does not fit are absent from ``names``."""
+    from experiments.noise_model import flight_v4 as FV
+
+    from . import objective as OB
+
+    x = _f64(natural)
+    sl = group_slices(names)
+    out = np.zeros(x.size, dtype=bool)
+
+    def mark(g: str, hit: Any) -> None:
+        if g in sl:
+            out[sl[g]] = np.asarray(hit, dtype=bool)
+
+    def get(g: str) -> np.ndarray:
+        return x[sl[g]]
+
+    if "u_alpha_m" in sl and not uncapped:
+        mark("u_alpha_m", np.abs(get("u_alpha_m")) >= CAP_FRAC * V4.ALPHA_MOTOR_MAX)
+    if "u_blo" in sl and "u_bhi" in sl:
+        b0, b1 = float(get("u_blo")[0]), float(get("u_bhi")[0])
+        for g, f in zip(("u_blo", "u_bhi"), V4.B_EDGES_HZ, strict=True):
+            mark(g, [b0 + b1 * math.log2(f / V4.B_F_REF_HZ) < B_EDGE_MIN])
+    for g in ("log_s", "log_sigma_nu"):
+        if g in sl:
+            mark(g, np.abs(get(g)) >= CAP_FRAC * FV.LOG_BOX)
+    if "u_s2P" in sl:
+        cap = OB.UNCAPPED_S2P_MAX if uncapped else V4.PHASE_SIGMA2_MAX
+        mark("u_s2P", get("u_s2P") >= math.log(CAP_FRAC * cap))
+    if "u_W" in sl and not uncapped:
+        mark("u_W", get("u_W") >= math.log(CAP_FRAC * V4.W_MAX_HZ))
+    for g, (lo, hi) in (("log_nu", OB.LOG_NU_BOX), ("log_sigma_c", OB.LOG_SIGMA_C_BOX)):
+        if g in sl:
+            pos = (get(g) - lo) / (hi - lo)
+            mark(g, (pos < 1.0 - CAP_FRAC) | (pos > CAP_FRAC))
     return out
 
 
@@ -708,12 +766,27 @@ def _verdict(cases: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
 
 def a3_verdict(vr: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     """A3 for one arm: ``vr[case]`` a :func:`variance_ratio` result; every group
-    with an identified coordinate within [1/3, 3] on every case."""
+    with an identified coordinate within [1/3, 3] on every case. Per case the
+    failing groups split into ``conservative`` (< 1/3) and ``overconfident``
+    (> 3), and ``at_cap``: ``{group: [n_capped, n_identified]}`` of the groups
+    with identified coordinates at a cap or edge (left out of their ratio; a
+    group with all of them there has no ratio)."""
     cases = {}
     for case, groups in vr.items():
         rated = _rated(groups)
         bad = {g: v for g, v in rated.items() if not _in_band(v)}
-        cases[case] = {"pass": not bad and bool(rated), "failing": bad, "n_groups": len(rated)}
+        cases[case] = {
+            "pass": not bad and bool(rated),
+            "failing": bad,
+            "conservative": {g: v for g, v in bad.items() if v < BAND[0]},
+            "overconfident": {g: v for g, v in bad.items() if v > BAND[1]},
+            "at_cap": {
+                g: [int(r["n_capped"]), int(r["n_identified"])]
+                for g, r in groups.items()
+                if r.get("n_capped", 0) > 0
+            },
+            "n_groups": len(rated),
+        }
     return _verdict(cases)
 
 

@@ -17,7 +17,15 @@ variants for H3:
   measured centre (``shape_z = 0``, ``ctrl_db = mean_db``, the measured mean the
   shape prior is centred on); static share ``2.5e-3`` (its prior median);
   ``sigma2_phase_k = min(fitted, 2)``, ``W_phi,k = min(fitted, 12 Hz)``
-  (``gamma_phase`` recomputed); everything else as fitted.
+  (``gamma_phase`` recomputed); everything else as fitted;
+* ``P`` parametric bootstrap of a real fit (added 2026-12-03, round 2): the
+  truth is the ``payload`` of a named real-data fit unit
+  (``results/likelihood_revision/fits/raw/<case>__<arm>__<opt>__r<k>.json``,
+  :func:`fit_truth`), unchanged; :class:`TwinSpec` carries the unit JSON path
+  and the sha256 of its payload (:func:`payload_sha256`), checked on every
+  read. Works for cases without an incumbent (``d3hover``). The renderer
+  draws the v4 model of the payload; the objective's own blocks (``nu``,
+  ``sigma_c``, the SL level process) are not rendered.
 
 Render seed of window ``i`` of split ``s``: ``SeedSequence([seed, s, i])``
 (``s`` 0 for fit, 1 for held-out), so fit and held-out windows of one twin seed
@@ -63,8 +71,11 @@ through the decimator lie above 7.9 kHz).
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -73,17 +84,21 @@ from .data import CASE_SPECS, Window, fetch_input, inputs_manifest
 
 __all__ = [
     "COMPONENTS",
+    "FITS",
     "VARIANTS",
     "TwinSpec",
     "component_payload",
+    "fit_truth",
     "incumbent_payload",
+    "parse_truth_units",
+    "payload_sha256",
     "planted_payload",
     "render_windows",
     "truth_payload",
     "variant_payload",
 ]
 
-VARIANTS = ("A", "B", "C", "S")
+VARIANTS = ("A", "B", "C", "S", "P")
 COMPONENTS = ("full", "nolines", "nofloor")
 OFF_DB = -300.0
 B_SIGMA2_PHASE = 0.05
@@ -97,19 +112,81 @@ S_WIDTH_PHASE_MAX_HZ = 12.0
 TRANSFER_WORK_RATE = 32000
 #: Reflection padding (samples) of the zero-phase FFT filter of :func:`forward_transfer`.
 TRANSFER_PAD = 4096
+#: The real-data fit stage whose units serve as twin P truths.
+FITS = Path("results/likelihood_revision/fits")
 
 
 @dataclass(frozen=True)
 class TwinSpec:
-    variant: str  # "A" | "B" | "C" | "S"
+    variant: str  # VARIANTS
     seed: int
     component: str = "full"  # COMPONENTS
+    #: Twin P: the fit unit JSON holding the truth payload, and its payload's sha256.
+    truth: str = ""
+    truth_sha256: str = ""
 
     def __post_init__(self) -> None:
         if self.variant not in VARIANTS:
             raise ValueError(f"twin variant must be one of {VARIANTS}, got {self.variant!r}")
         if self.component not in COMPONENTS:
             raise ValueError(f"twin component must be one of {COMPONENTS}, got {self.component!r}")
+        if (self.variant == "P") != bool(self.truth):
+            raise ValueError("twin P needs its truth (a fit unit JSON); other variants take none")
+
+
+def payload_sha256(pay: dict[str, Any]) -> str:
+    """sha256 of ``pay`` as canonical JSON (sorted keys, no whitespace)."""
+    blob = json.dumps(pay, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(blob).hexdigest()
+
+
+def parse_truth_units(values: Sequence[str]) -> dict[str, str]:
+    """``{case: unit}`` of ``--truth-unit`` values, each ``<unit>`` (case = the
+    unit id's first ``__`` field) or ``<case>=<unit>``; one truth per case."""
+    out: dict[str, str] = {}
+    for v in values:
+        case, sep, unit = v.partition("=")
+        if not sep:
+            case, unit = v.split("__", 1)[0], v
+        if unit.split("__", 1)[0] != case:
+            raise ValueError(f"truth unit {unit!r} is not a fit unit of case {case!r}")
+        if out.get(case, unit) != unit:
+            raise ValueError(f"two truth units for {case}: {out[case]!r}, {unit!r}")
+        out[case] = unit
+    return out
+
+
+def fit_truth(case: str, unit: str, fits: Path | str = FITS) -> dict[str, Any]:
+    """The twin P truth record of fit unit ``unit`` of ``case`` (``fits/raw/<unit>.json``):
+    ``case``, ``unit``, ``path``, the payload's ``sha256``, the fit's ``arm`` and
+    ``optimiser``."""
+    path = Path(fits) / "raw" / f"{unit}.json"
+    if not path.exists():
+        raise FileNotFoundError(
+            f"truth unit {unit}: no {path} (r2sync pull likelihood_revision/fits)"
+        )
+    row = json.loads(path.read_text())
+    if row.get("case") != case or row.get("uid", unit) != unit:
+        raise ValueError(
+            f"{path}: case {row.get('case')!r} / uid {row.get('uid')!r}, not {case}/{unit}"
+        )
+    return dict(case=case, unit=unit, path=str(path), sha256=payload_sha256(row["payload"]),
+                arm=row.get("arm"), optimiser=row.get("optimiser"))  # fmt: skip
+
+
+def _fit_payload(case: str, twin: TwinSpec) -> dict[str, Any]:
+    row = json.loads(Path(twin.truth).read_text())
+    pay = row["payload"]
+    if row.get("case") != case:
+        raise ValueError(f"{twin.truth}: a fit of {row.get('case')!r}, not {case!r}")
+    sha = payload_sha256(pay)
+    if twin.truth_sha256 and sha != twin.truth_sha256:
+        raise ValueError(
+            f"{twin.truth}: payload sha256 {sha[:12]}, expected {twin.truth_sha256[:12]}"
+        )
+    if pay.get("pole_pairs") is None:
+        pay["pole_pairs"] = 0
+    return pay
 
 
 def incumbent_payload(case: str) -> dict[str, Any]:
@@ -127,7 +204,7 @@ def incumbent_payload(case: str) -> dict[str, Any]:
 
 
 def variant_payload(pay: dict[str, Any], variant: str) -> dict[str, Any]:
-    """``pay`` with its pedestal set to twin ``variant``."""
+    """``pay`` with its pedestal set to twin ``variant`` (``P``: as given)."""
     from experiments.noise_model import v4_priors as V4
 
     out = copy.deepcopy(pay)
@@ -152,7 +229,7 @@ def variant_payload(pay: dict[str, Any], variant: str) -> dict[str, Any]:
         ped["sigma2_phase"] = s2p.tolist()
         ped["width_phase_hz"] = w.tolist()
         ped["gamma_phase_hz"] = (w * (-np.expm1(-s2p)) / s2p).tolist()
-    elif variant != "A":
+    elif variant not in ("A", "P"):
         raise ValueError(f"twin variant must be one of {VARIANTS}, got {variant!r}")
     out["twin"] = dict(variant=variant, source_rig=pay.get("rig"))
     return out
@@ -178,7 +255,8 @@ def component_payload(pay: dict[str, Any], component: str) -> dict[str, Any]:
 
 def truth_payload(case: str, twin: TwinSpec) -> dict[str, Any]:
     """The payload the twin ``twin`` of ``case`` is rendered from."""
-    return component_payload(variant_payload(incumbent_payload(case), twin.variant), twin.component)
+    base = _fit_payload(case, twin) if twin.variant == "P" else incumbent_payload(case)
+    return component_payload(variant_payload(base, twin.variant), twin.component)
 
 
 def planted_payload(pay: dict[str, Any], case: Any) -> dict[str, Any]:

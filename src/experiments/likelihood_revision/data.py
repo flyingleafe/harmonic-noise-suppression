@@ -881,7 +881,10 @@ def build_case(
         ],
         wander=const.wander,
         nyquist_ok=bool(nyquist_ok),
-        twin=None if twin is None else dict(variant=twin.variant, seed=int(twin.seed)),
+        twin=None
+        if twin is None
+        else dict(variant=twin.variant, seed=int(twin.seed))
+        | ({"truth": twin.truth, "truth_sha256": twin.truth_sha256} if twin.truth else {}),
         labels=CASE_SPECS[case].labels,
     )
     return CruiseCase(

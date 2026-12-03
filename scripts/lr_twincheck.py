@@ -123,25 +123,35 @@ def seed_stats(fit: Any) -> dict[str, Any]:
 
 
 def check_one(
-    case: str, variant: str, component: str, seeds: list[int], device: Any
+    case: str,
+    variant: str,
+    component: str,
+    seeds: list[int],
+    device: Any,
+    truth: dict[str, Any] | None = None,
 ) -> dict[str, dict]:
     """Per truth reading (:data:`TRUTHS`) the result of one (case, variant,
-    component) over ``seeds``; each seed's case is built (rendered) once."""
+    component) over ``seeds``; each seed's case is built (rendered) once. Twin
+    P: ``truth`` is its :func:`.twin.fit_truth` record and the forward is the
+    truth fit's own arm (a pinned arm holds its laws), else ``O0``."""
     import torch
 
     from experiments.likelihood_revision import data as D
     from experiments.likelihood_revision import objective as O
     from experiments.likelihood_revision import twin as TW
 
-    truth = TW.truth_payload(case, TW.TwinSpec(variant, 0, component))
+    tw = dict(truth=truth["path"], truth_sha256=truth["sha256"]) if truth else {}
+    arm = str(truth["arm"]) if truth else "O0"
+    truth_pay = TW.truth_payload(case, TW.TwinSpec(variant, 0, component, **tw))
     rows: dict[str, list[dict]] = {t: [] for t in TRUTHS}
     for s in seeds:
         t0 = time.time()
-        cc = D.build_case(case, "fit", device=device, twin=TW.TwinSpec(variant, s, component))
+        spec = TW.TwinSpec(variant, s, component, **tw)
+        cc = D.build_case(case, "fit", device=device, twin=spec)
         t_build = time.time() - t0
         for mode in TRUTHS:
-            pay = truth if mode == "as_built" else TW.planted_payload(truth, cc)
-            fit = O.Fit.from_payload(cc, "O0", pay)
+            pay = truth_pay if mode == "as_built" else TW.planted_payload(truth_pay, cc)
+            fit = O.Fit.from_payload(cc, arm, pay)
             st = seed_stats(fit)
             st.update(
                 seed=int(s),
@@ -157,7 +167,7 @@ def check_one(
         del cc
         if device.type == "cuda":
             torch.cuda.empty_cache()
-    pay_ctrl = payload_ctrl_db(truth)
+    pay_ctrl = payload_ctrl_db(truth_pay)
     out = {}
     for mode, rr in rows.items():
         rat = np.asarray([r["ratio"] for r in rr])  # (S, 2, O)
@@ -175,6 +185,9 @@ def check_one(
             variant=variant,
             component=component,
             truth=mode,
+            truth_unit=truth["unit"] if truth else None,
+            truth_sha256=truth["sha256"] if truth else None,
+            forward_arm=arm,
             seeds=list(seeds),
             git=_git(),
             ratio_db=db.tolist(),
@@ -184,8 +197,8 @@ def check_one(
             excess_nats_weighted=float(np.mean([r["excess_nats_weighted"] for r in rr])),
             excess_per_cell=float(np.mean([r["excess_per_cell"] for r in rr])),
             payload_ctrl_db=pay_ctrl.tolist(),
-            payload_mean_db=float(truth["params"]["floor"]["mean_db"]),
-            payload_shape_sd_db=float(truth["params"]["floor"]["shape_sd_db"]),
+            payload_mean_db=float(truth_pay["params"]["floor"]["mean_db"]),
+            payload_shape_sd_db=float(truth_pay["params"]["floor"]["shape_sd_db"]),
             forward_minus_payload_ctrl_db=float(
                 np.mean([np.mean(np.asarray(r["forward_ctrl_db"]) - pay_ctrl) for r in rr])
             ),
@@ -251,7 +264,13 @@ def summarize(out: Path) -> None:
 
 
 def main() -> None:
-    from experiments.likelihood_revision.twin import COMPONENTS, VARIANTS
+    from experiments.likelihood_revision.twin import (
+        COMPONENTS,
+        FITS,
+        VARIANTS,
+        fit_truth,
+        parse_truth_units,
+    )
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="stage", required=True)
@@ -262,6 +281,9 @@ def main() -> None:
     ck.add_argument("--seeds", type=int, default=8)
     ck.add_argument("--device", default="cpu")
     ck.add_argument("--out", type=Path, default=OUT)
+    ck.add_argument("--truth-unit", action="append", metavar="[CASE=]UNIT",
+                    help="twin P: the real fit unit whose payload is its case's truth")  # fmt: skip
+    ck.add_argument("--fits", type=Path, default=FITS)
     ck.add_argument("--push", action="store_true", help="r2sync push the output after each unit")
     sm = sub.add_parser("summarize")
     sm.add_argument("--out", type=Path, default=OUT)
@@ -274,10 +296,15 @@ def main() -> None:
     dev = torch.device("cuda" if a.device == "auto" and torch.cuda.is_available()
                        else ("cpu" if a.device == "auto" else a.device))  # fmt: skip
     (a.out / "raw").mkdir(parents=True, exist_ok=True)
+    units = parse_truth_units(a.truth_unit or [])
     for case in a.cases:
         for v in a.variants:
+            if v == "P" and case not in units:
+                raise SystemExit(f"twin P of {case} needs --truth-unit")
+            truth = fit_truth(case, units[case], a.fits) if v == "P" else None
             for comp in a.components:
-                for mode, res in check_one(case, v, comp, list(range(a.seeds)), dev).items():
+                checks = check_one(case, v, comp, list(range(a.seeds)), dev, truth)
+                for mode, res in checks.items():
                     path = a.out / "raw" / f"{case}__{v}__{comp}__{mode}.json"
                     path.write_text(json.dumps(res, indent=1))
                 if a.push:

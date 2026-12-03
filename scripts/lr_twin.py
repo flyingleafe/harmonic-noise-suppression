@@ -15,13 +15,25 @@ Stages (outputs under ``--out``, default ``results/likelihood_revision/twins``):
   at the truth of twin seed 0, ``p`` and the estimated seconds per Hessian:
   ``probe/raw/<case>__<arm>.json``.
 * ``fit`` — twin A of each case, seeds 0-7 started at the truth (the incumbent
-  payload; dispersion and SL hyperparameters, which the truth lacks, at their
-  prior centres) plus restarts 1-3 on seed 0 for :data:`RESTART_ARMS`; twin B
-  on seed 0 for :data:`VARIANT_B_ARMS`; plain ``lbfgs``. Unit
+  payload in the twin's measured floor coordinates, ``twin.planted_payload``;
+  dispersion and SL hyperparameters, which the truth lacks, at their prior
+  centres) plus restarts 1-3 on seed 0 for :data:`RESTART_ARMS`; twin B on seed
+  0 for :data:`VARIANT_B_ARMS`; plain ``lbfgs``. Unit
   ``fit/raw/<case>__<arm>__s<seed>__r<restart>[__vB].json``: final flat vector
   and its natural-unit image, the truth's, payload, trace, termination,
   objective, the 50 % iterate (``midpoint``) with the spectral movement from it
-  to the end, timings.
+  to the end, timings, the twin (variant, seed, truth).
+
+  TWIN P (``--truth-unit <case>__<arm>__<opt>__r<k>``, repeatable, or
+  ``<case>=<unit>``): the parametric bootstrap of that real fit unit
+  (``--fits``/raw/<unit>.json, ``twin.fit_truth``) for its case; every arm,
+  seeds 0-7 from the truth and restarts 1-3 on seed 0, units ``...__vP``. The
+  truth (unit, path, payload sha256, arm) is written to
+  ``<out>/manifest/<case>.json`` (pushed with ``--push``); a stage refuses to
+  run when that manifest names another truth, and ``hess``/``polish``/
+  ``summarize`` read the case's variant from it. Check the twin against the
+  forward at the truth first: ``scripts/lr_twincheck.py check --variants P
+  --truth-unit <unit>``.
 * ``hess`` — at the seed-0 and seed-1 lbfgs endpoints (restart 0): the FD
   Hessian of the full objective (:func:`calibration.hessian_fd`), the time-block
   sandwich and :func:`calibration.spectrum_report` of ``H`` and of the data-only
@@ -44,6 +56,10 @@ Stages (outputs under ``--out``, default ``results/likelihood_revision/twins``):
 ``--push`` publishes the stage directory after every unit
 (``scripts/r2sync.py push``), so a killed job loses at most the running unit.
 Each unit JSON is written by :mod:`utils.gridrun` (skip-if-exists resume).
+``summarize`` on twin P cases: the variance ratio leaves out coordinates at a
+cap or edge at any seed's estimate or the truth (``calibration.capped_coords``)
+and A3 lists those groups apart from the conservative (< 1/3) and
+overconfident (> 3) failures.
 """
 
 from __future__ import annotations
@@ -56,6 +72,7 @@ import sys
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -78,7 +95,7 @@ RESTART_ARMS = ("O0", "SL2")
 #: Arms that also fit twin B on seed 0 (P1e: the amplitude process from SL).
 VARIANT_B_ARMS = ("SL",)
 #: Per-fit deadline of a twin fit on an A100-class GPU.
-TWIN_DEADLINE_S = dict(d3set=30 * 60.0, nov18=60 * 60.0, md2=120 * 60.0)
+TWIN_DEADLINE_S = dict(d3set=30 * 60.0, d3hover=30 * 60.0, nov18=60 * 60.0, md2=120 * 60.0)
 #: "SL2 equals SL" (P1d twin half): per group the median over seeds of
 #: |theta_SL2 - theta_SL| / se_SL at most this.
 SL2_EQ_SE = 0.5
@@ -162,9 +179,62 @@ def _prefetch(cases: list[str]) -> None:
     from experiments.likelihood_revision import twin as T
 
     for case in cases:
-        T.incumbent_payload(case)
+        if f"incumbents/{case}.json" in D.inputs_manifest()["r2_files"]:
+            T.incumbent_payload(case)
         for split in ("fit", "heldout"):
             D.load_windows(case, split)
+
+
+def _manifest(out: Path, case: str) -> Path:
+    return out / "manifest" / f"{case}.json"
+
+
+def _truths(args: argparse.Namespace) -> dict[str, dict[str, Any]]:
+    """``{case: truth record}`` of the twin P cases among ``args.cases``: the
+    ``--truth-unit`` ones (written to their manifest, refused when the manifest
+    names another truth) and those whose manifest exists in ``--out``."""
+    from experiments.likelihood_revision import twin as T
+
+    given = T.parse_truth_units(args.truth_unit or [])
+    if set(given) - set(args.cases):
+        raise SystemExit(
+            f"--truth-unit for cases not in --cases: {sorted(set(given) - set(args.cases))}"
+        )
+    out: dict[str, dict[str, Any]] = {}
+    for case in args.cases:
+        path = _manifest(args.out, case)
+        have = json.loads(path.read_text()) if path.exists() else None
+        if case not in given:
+            if have is not None:
+                out[case] = have
+            continue
+        rec = T.fit_truth(case, given[case], args.fits)
+        if have is not None and (have["unit"], have["sha256"]) != (rec["unit"], rec["sha256"]):
+            raise SystemExit(
+                f"{path} names truth {have['unit']} (sha256 {have['sha256'][:12]}) for {case}, "
+                f"not {rec['unit']} (sha256 {rec['sha256'][:12]}): use another --out"
+            )
+        if have is None and not args.list:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(rec, indent=1))
+            if args.push:
+                _push(path)
+        out[case] = rec
+    return out
+
+
+def _twin_params(rec: dict[str, Any] | None) -> dict[str, Any]:
+    """Unit params naming a case's twin P truth (``{}`` for the incumbent twins)."""
+    if rec is None:
+        return {}
+    return dict(truth=rec["path"], truth_sha256=rec["sha256"], truth_unit=rec["unit"])
+
+
+def _twin_spec(variant: str, seed: int, tw: Mapping[str, Any]) -> Any:
+    from experiments.likelihood_revision import twin as T
+
+    return T.TwinSpec(variant, seed, truth=str(tw.get("truth") or ""),
+                      truth_sha256=str(tw.get("truth_sha256") or ""))  # fmt: skip
 
 
 def _run(units: list[Unit], worker: Any, out: Path, args: argparse.Namespace) -> int:
@@ -275,12 +345,13 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     torch.set_num_threads(int(prm["threads"]))
     case, arm, seed, restart = prm["case"], prm["arm"], int(prm["seed"]), int(prm["restart"])
     variant = str(prm.get("variant", "A"))
+    spec = _twin_spec(variant, seed, prm)
     dev = _device(prm["device"])
     t0 = time.perf_counter()
-    cc = D.build_case(case, "fit", device=dev, twin=T.TwinSpec(variant, seed))
+    cc = D.build_case(case, "fit", device=dev, twin=spec)
     t_build = time.perf_counter() - t0
     # the truth as the forward reads it: its floor in the twin case's measured coordinates
-    planted = T.planted_payload(T.variant_payload(T.incumbent_payload(case), variant), cc)
+    planted = T.planted_payload(T.truth_payload(case, spec), cc)
     truth = O.Fit.from_payload(cc, arm, planted)
     names = [(str(n), int(s)) for n, s in truth.names()]
     x_truth = truth.get_flat()
@@ -309,7 +380,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
         arm=arm,
         seed=seed,
         restart=restart,
-        twin=dict(variant=variant, seed=seed),
+        twin=dict(variant=variant, seed=seed, **_twin_params_of(prm)),
         planted_pedestal=planted["params"]["pedestal"],
         names=names,
         units=units,
@@ -331,16 +402,25 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     )
 
 
+def _twin_params_of(prm: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: prm[k] for k in ("truth", "truth_sha256", "truth_unit") if k in prm}
+
+
 def cmd_fit(args: argparse.Namespace) -> int:
     git = _git()
+    truths = _truths(args)
     units = []
     for case in args.cases:
+        rec = truths.get(case)
         for arm in args.arms:
-            starts = [(s, 0, "A") for s in args.seeds]
-            if arm in RESTART_ARMS:
-                starts += [(0, r, "A") for r in args.restarts]
-            if arm in VARIANT_B_ARMS:
-                starts.append((0, 0, "B"))
+            if rec is not None:  # twin P: seeds from the truth, restarts on seed 0, every arm
+                starts = [(s, 0, "P") for s in args.seeds] + [(0, r, "P") for r in args.restarts]
+            else:
+                starts = [(s, 0, "A") for s in args.seeds]
+                if arm in RESTART_ARMS:
+                    starts += [(0, r, "A") for r in args.restarts]
+                if arm in VARIANT_B_ARMS:
+                    starts.append((0, 0, "B"))
             for seed, restart, variant in starts:
                 units.append(
                     Unit(
@@ -355,6 +435,7 @@ def cmd_fit(args: argparse.Namespace) -> int:
                             deadline_scale=args.deadline_scale,
                             threads=args.threads,
                             git=git,
+                            **_twin_params(rec),
                         ),
                     )
                 )
@@ -424,11 +505,11 @@ def _rebuild(row: dict[str, Any], dev: Any) -> Any:
 
     from experiments.likelihood_revision import data as D
     from experiments.likelihood_revision import objective as O
-    from experiments.likelihood_revision import twin as T
 
     tw = row.get("twin") or dict(variant="A", seed=row["seed"])
-    spec = T.TwinSpec(str(tw["variant"]), int(tw["seed"]))
-    cc = D.build_case(row["case"], "fit", device=dev, twin=spec)
+    cc = D.build_case(
+        row["case"], "fit", device=dev, twin=_twin_spec(str(tw["variant"]), int(tw["seed"]), tw)
+    )
     fit = O.Fit.from_payload(cc, row["arm"], row["payload"])
     if [list(n) for n in fit.names()] != [list(n) for n in row["names"]]:
         raise RuntimeError(f"{row['uid']}: parameter layout differs from the fit unit")
@@ -453,6 +534,7 @@ def _hess_worker(unit: Unit) -> dict[str, Any]:
         arm=row["arm"],
         seed=int(row["seed"]),
         restart=int(row["restart"]),
+        twin=row.get("twin"),
         arrays=_save_arrays(Path(prm["out"]), unit.uid, arrays),
         timings=dict(build_s=t_build, wall_s=time.perf_counter() - t0),
         device=str(dev),
@@ -463,12 +545,14 @@ def _hess_worker(unit: Unit) -> dict[str, Any]:
 
 def cmd_hess(args: argparse.Namespace) -> int:
     git = _git()
+    truths = _truths(args)
     out = args.out / "hess"
     units = []
     for case in args.cases:
+        variant = "P" if case in truths else "A"
         for arm in args.arms:
             for seed in args.seeds:
-                uid = _uid(case, arm, seed, 0)
+                uid = _uid(case, arm, seed, 0, variant)
                 src = args.out / "fit" / "raw" / f"{uid}.json"
                 if not src.exists():
                     print(f"!! {uid}: no fit unit at {src}; skipped", flush=True)
@@ -558,13 +642,15 @@ def cmd_polish(args: argparse.Namespace) -> int:
     """One unit per fit unit of the requested cases and arms (every seed, restart
     and twin variant) whose (case, arm) has a seed-0 ``hess`` record."""
     git = _git()
+    truths = _truths(args)
     out = args.out / "polish"
     units = []
     for src in sorted((args.out / "fit" / "raw").glob("*.json")):
         case, arm = src.stem.split("__")[:2]
         if case not in args.cases or arm not in args.arms:
             continue
-        hj = args.out / "hess" / "raw" / f"{_uid(case, arm, 0, 0)}.json"
+        variant = "P" if case in truths else "A"
+        hj = args.out / "hess" / "raw" / f"{_uid(case, arm, 0, 0, variant)}.json"
         if not hj.exists():
             print(f"!! {src.stem}: no seed-0 Hessian at {hj}; skipped", flush=True)
             continue
@@ -982,6 +1068,13 @@ def summarize(out: Path) -> dict[str, Any]:
     fits = {r["uid"]: r for r in _load(out / "fit")}
     hess = {r["uid"]: r for r in _load(out / "hess")} if (out / "hess").exists() else {}
     pol = {r["uid"]: r for r in _load(out / "polish")} if (out / "polish").exists() else {}
+    # twin P cases (their truth manifests); every other case is twin A
+    mdir = out / "manifest"
+    truths = {p.stem: json.loads(p.read_text()) for p in sorted(mdir.glob("*.json"))}
+
+    def uid(case: str, arm: str, seed: int, restart: int) -> str:
+        return _uid(case, arm, seed, restart, "P" if case in truths else "A")
+
     order = {c: i for i, c in enumerate(TWIN_CASES)} | {a: i for i, a in enumerate(TWIN_ARMS)}
     pairs = sorted(
         {(r["case"], r["arm"]) for r in fits.values()},
@@ -998,14 +1091,14 @@ def summarize(out: Path) -> dict[str, Any]:
         return (p, True) if p is not None and p["ok"] else (row, False)
 
     for case, arm in pairs:
-        seeds = [s for s in SEEDS if _uid(case, arm, s, 0) in fits]
-        f0 = [fits[_uid(case, arm, s, 0)] for s in seeds]
+        seeds = [s for s in SEEDS if uid(case, arm, s, 0) in fits]
+        f0 = [fits[uid(case, arm, s, 0)] for s in seeds]
         cell: dict[str, Any] = dict(seeds=seeds, n_seeds=len(seeds), trace=_trace_diag(f0))
         cells[case][arm] = cell
         p0 = [pol[r["uid"]] for r in f0 if r["uid"] in pol]
         if p0:
             cell["polish"] = _polish_diag(p0)
-        h0, h1 = hess.get(_uid(case, arm, 0, 0)), hess.get(_uid(case, arm, 1, 0))
+        h0, h1 = hess.get(uid(case, arm, 0, 0)), hess.get(uid(case, arm, 1, 0))
         if h0 is None:
             cell["missing"] = "no seed-0 Hessian"
             continue
@@ -1021,9 +1114,15 @@ def summarize(out: Path) -> dict[str, Any]:
         pv = np.array([np.inf if v is None else v for v in h0["prior_var"]])
         shrink = se2_0 / pv
         ident = shrink < C.SHRINK_MAX
+        capped = np.zeros(se2_0.size, dtype=bool)
+        if case in truths:  # twin P: coordinates at a cap or edge at any estimate or the truth
+            unc = bool(f0[0]["payload"].get("uncapped"))
+            for nat in [p["natural"] for p, _ in src] + [f0[0]["natural_truth"]]:
+                capped |= C.capped_coords(nat, names, uncapped=unc)
         vr = {}
         if len(seeds) >= 3:
-            vr = C.variance_ratio(est, np.tile(se2_0, (len(seeds), 1)), names, pv)
+            vr = C.variance_ratio(est, np.tile(se2_0, (len(seeds), 1)), names, pv,
+                                  exclude=capped)  # fmt: skip
             vr_by_arm[arm][case] = vr
         # sandwich at every polished seed (seed 0/1 fall back to the hess record)
         sws = []
@@ -1044,9 +1143,7 @@ def summarize(out: Path) -> dict[str, Any]:
             C.recovery(p["natural"], r["natural_truth"], names)
             for r, (p, _) in zip(f0, src, strict=True)
         ]
-        restarts = {
-            k: fits[_uid(case, arm, 0, k)] for k in RESTARTS if _uid(case, arm, 0, k) in fits
-        }
+        restarts = {k: fits[uid(case, arm, 0, k)] for k in RESTARTS if uid(case, arm, 0, k) in fits}
         rs_src = {k: polished(row) for k, row in restarts.items()}
         rec_rs = {
             k: C.recovery(p["natural"], restarts[k]["natural_truth"], names)
@@ -1060,6 +1157,7 @@ def summarize(out: Path) -> dict[str, Any]:
                 unit=f0[0]["units"].get(g, "coord"),
                 n_coords=sl.stop - sl.start,
                 n_identified=int(ident[sl].sum()),
+                n_capped=int((ident & capped)[sl].sum()),
                 shrinkage_median=float(np.median(shrink[sl])),
                 se_seed1_over_seed0=agree.get(g),
             )
@@ -1118,17 +1216,16 @@ def summarize(out: Path) -> dict[str, Any]:
                     basin_left.append(dict(uid=restarts[k]["uid"], kind="restart",
                                            objective_gap=gap, max_group_se=worst,
                                            groups={g: v for g, v in dist.items() if v > BASIN_SE}))  # fmt: skip
-        if arm in ("SL2", "SL2u"):
-            sl = C.group_slices(names).get("sl_common")
-            if sl is not None:
-                # level.py order: [log v_c line, logit rho_c line, log v_c gap, logit rho_c gap]
-                vc = np.exp(np.array([p["natural"] for p, _ in src])[:, sl][:, [0, 2]])
-                cell["common_v"] = dict(
-                    per_kind_median=np.median(vc, axis=0).tolist(),
-                    per_kind_min=vc.min(axis=0).tolist(),
-                    per_kind_max=vc.max(axis=0).tolist(),
-                    kinds=["line", "gap"],
-                )
+        sl = C.group_slices(names).get("sl_common")  # the arms with common gains (SL2*)
+        if sl is not None:
+            # level.py order: [log v_c line, logit rho_c line, log v_c gap, logit rho_c gap]
+            vc = np.exp(np.array([p["natural"] for p, _ in src])[:, sl][:, [0, 2]])
+            cell["common_v"] = dict(
+                per_kind_median=np.median(vc, axis=0).tolist(),
+                per_kind_min=vc.min(axis=0).tolist(),
+                per_kind_max=vc.max(axis=0).tolist(),
+                kinds=["line", "gap"],
+            )
     # prior-dominated under CW, data-dominated under O0
     shifts = []
     for case, arms in cells.items():
@@ -1141,7 +1238,11 @@ def summarize(out: Path) -> dict[str, Any]:
     # P1d, twin half: the common gains vanish and SL2 equals SL (polished, seed-0 se of SL)
     p1d_twin = {}
     for case, arms in cells.items():
-        if "groups" not in arms.get("SL2", {}) or "groups" not in arms.get("SL", {}):
+        if (
+            case in truths
+            or "groups" not in arms.get("SL2", {})
+            or "groups" not in arms.get("SL", {})
+        ):
             continue
         vc = arms["SL2"].get("common_v", {}).get("per_kind_median", [])
         se_sl = np.sqrt(np.asarray(hess[_uid(case, "SL", 0, 0)]["se2"], dtype=float))
@@ -1164,7 +1265,7 @@ def summarize(out: Path) -> dict[str, Any]:
                           "common_v": vc, "median_abs_diff_se": diffs}  # fmt: skip
     # P1e: SL calibrated on every group, and the amplitude process from twins A and B
     p1e = {}
-    for case in sorted({c for c, _ in pairs}, key=lambda c: order.get(c, 99)):
+    for case in sorted({c for c, _ in pairs if c not in truths}, key=lambda c: order.get(c, 99)):
         amp = {}
         for variant in ("A", "B"):
             frow = fits.get(_uid(case, "SL", 0, 0, variant))
@@ -1195,6 +1296,7 @@ def summarize(out: Path) -> dict[str, Any]:
     )
     return dict(
         cells=cells,
+        truths=truths,
         recovery=_recovery_summary(out),
         verdicts=verdicts,
         prior_dominated_cw_data_o0=shifts,
@@ -1247,6 +1349,19 @@ _MOVE_SHORT = dict(levels_db="lev", floor_ctrl_db="floor", exponents="exp",
                    log_s="lns", log_nu="lnν")  # fmt: skip
 
 
+def _a3_split(c: dict[str, Any]) -> str:
+    """A3 of one twin P case: failures by side, and the groups at a cap or edge."""
+
+    def ratios(d: dict[str, float]) -> str:
+        return ", ".join(f"{g} {_f(x)}" for g, x in d.items()) or "none"
+
+    cap = ", ".join(f"{g} {k}/{n}" for g, (k, n) in c.get("at_cap", {}).items()) or "none"
+    return (
+        f" (conservative < 1/3: {ratios(c.get('conservative', {}))}; overconfident > 3: "
+        f"{ratios(c.get('overconfident', {}))}; at a cap or edge, identified coords: {cap})"
+    )
+
+
 def summary_md(s: dict[str, Any]) -> str:
     v = s["verdicts"]
     L = ["# Likelihood revision — twin calibration", ""]
@@ -1255,14 +1370,22 @@ def summary_md(s: dict[str, Any]) -> str:
         "of seed 0; sandwich at the polished points. Cell = `identified/coords · variance ratio "
         "[90%] · sandwich median (identified) / trace · recovery median (natural units)`."
     )
+    truths = s.get("truths") or {}
+    if truths:
+        L += ["", "Twin P (parametric bootstrap of a real fit) truths: " + "; ".join(
+            f"{case} `{t['unit']}` (sha256 {t['sha256'][:12]})" for case, t in truths.items()
+        ) + ". Their variance ratios leave out coordinates at a cap or edge at any seed's "
+            "estimate or the truth (`n capped` in the cells)."]  # fmt: skip
     L += ["", "## Verdicts", ""]
     L.append(f"- **P1c** {_pf(v['P1c'])} (O0 ≥ 5 on line levels and laws: {_pf(v['P1c']['o0'])};"
              f" CW in [1/3, 3]: {_pf(v['P1c']['cw'])})")  # fmt: skip
     for case, c in v["P1c"]["o0"]["cases"].items():
         L.append(f"  - O0 {case}: {_pf(c)}{_fail(c)}")
     for arm, a in v["A3"].items():
-        L.append(f"- **A3** {arm}: {_pf(a)}; " + "; ".join(
-            f"{case} {_pf(c)}{_fail(c)}" for case, c in a["cases"].items()))  # fmt: skip
+        label = "A3 (identified groups not at a cap)" if truths else "A3"
+        L.append(f"- **{label}** {arm}: {_pf(a)}; " + "; ".join(
+            f"{case} {_pf(c)}" + (_a3_split(c) if case in truths else _fail(c))
+            for case, c in a["cases"].items()))  # fmt: skip
     L.append(f"- **P1d (twin half)** {_pf(v['P1d_twin'])}; " + "; ".join(
         f"{case}: SL2 v_c (line, gap) {[_f(x, 3) for x in c['common_v']]} vanished "
         f"{c['common_v_low']}, SL2 = SL {c['sl2_equals_sl']}"
@@ -1292,7 +1415,9 @@ def summary_md(s: dict[str, Any]) -> str:
                     continue
                 unit = r["unit"]
                 cells.append(
-                    f"{r['n_identified']}/{r['n_coords']} · {_f(r.get('variance_ratio'))} "
+                    f"{r['n_identified']}/{r['n_coords']}"
+                    + (f" ({r['n_capped']} capped)" if r.get("n_capped") else "")
+                    + f" · {_f(r.get('variance_ratio'))} "
                     f"[{_f(r.get('vr_lo'))}–{_f(r.get('vr_hi'))}] · "
                     f"{_f(r['sandwich_median_ratio_identified'])}/{_f(r['sandwich_trace_ratio'])}"
                     f" · {_f(r.get('recovery_truth_median'))}"
@@ -1626,6 +1751,13 @@ def main() -> int:
             help="fit: multiply the per-fit deadline (packed jobs share one GPU)",
         )
         p.add_argument("--fits", type=Path, default=FITS)
+        p.add_argument(
+            "--truth-unit",
+            action="append",
+            metavar="[CASE=]UNIT",
+            help="twin P: the real fit unit (--fits/raw/<UNIT>.json) whose payload is the "
+            "truth of its case (repeat per case)",
+        )
         p.add_argument("--push", action="store_true", help="r2sync push after every unit")
         p.add_argument(
             "--redo-without-midpoint",
