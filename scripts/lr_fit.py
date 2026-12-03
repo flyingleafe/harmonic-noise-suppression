@@ -516,6 +516,127 @@ def cmd_readout(args: argparse.Namespace) -> int:
     return 0
 
 
+#: |J_replayed - J_stored| / |J_stored| above which the replay is flagged.
+STAGED_REL_TOL = 1e-6
+
+
+def cmd_staged(args: argparse.Namespace) -> int:
+    """Replay (no refit) each case's stored incumbent payload, the paper's staged
+    fit, under ``O0`` on the case's exact fit and held-out supports (as
+    ``_probe_worker``): the replayed against the stored objective, the source
+    hashes, :func:`_readouts`, and V3/V4/``D_fn`` against the case's best plain
+    ``O0`` unit (V4 on that unit's held-out visible-order mask). Context for A2,
+    not an A2 row; no convergence claim. Writes ``<out>/raw/<case>.json`` and
+    ``<out>/spectra/<case>__staged.npz`` only, never ``fits/``; a case already
+    written is skipped."""
+    import numpy as np
+
+    from experiments.likelihood_revision.data import inputs_manifest
+    from experiments.likelihood_revision.objective import Fit
+    from experiments.likelihood_revision.twin import incumbent_payload, payload_sha256
+
+    out, fits = Path(args.out), Path(args.fits)
+    (out / "raw").mkdir(parents=True, exist_ok=True)
+    for case in args.case:
+        dst = out / "raw" / f"{case}.json"
+        if dst.is_file():
+            print(f"{case}: {dst} exists; skipped", flush=True)
+            continue
+        t0 = time.time()
+        rel = f"incumbents/{case}.json"
+        inc = incumbent_payload(case)
+        fit = Fit.from_payload(_case(case, "fit", args.device), "O0", inc)
+        j, stored = fit.value(), float(inc["objective"]["total_nats"])
+        uid = f"{case}__staged"
+        ro = _readouts(fit, inc, dict(device=args.device, out=str(out)), uid)
+        o0 = [json.loads(p.read_text()) for p in sorted((fits / "raw").glob(f"{case}__O0__*.json"))]
+        if not o0:
+            raise SystemExit(f"{case}: no plain O0 unit under {fits / 'raw'}")
+        ref = min(o0, key=lambda r: r["final_objective"])
+        rh = ref["readouts"]["heldout"]
+        vis = _visible(rh["order_exp"], rh["order_floor"], int(ref["payload"]["pool"]["k_max"]))
+
+        def v4(h: dict[str, Any], vis: Any = vis) -> float | None:
+            o, e = np.asarray(h["order_obs"]), np.asarray(h["order_exp"])
+            kk = np.asarray([k for k in vis if k <= o.size], dtype=np.int64) - 1
+            return (
+                float(np.sqrt(np.mean((10.0 * np.log10(o[kk] / e[kk])) ** 2))) if kk.size else None
+            )
+
+        spectra: dict[str, dict[str, Any]] = {}
+        for name, path in (
+            (uid, out / "spectra" / f"{uid}.npz"),
+            (ref["uid"], fits / "spectra" / f"{ref['uid']}.npz"),
+        ):
+            if path.is_file():
+                with np.load(path) as z:
+                    spectra[name] = {
+                        k: np.asarray(z[f"{k}_db"], dtype=np.float64)
+                        for k in ("heldout", "fit")
+                        if f"{k}_db" in z.files
+                    }
+        flags, d_fn = [], {}
+        rel_diff = abs(j - stored) / abs(stored)
+        if rel_diff > STAGED_REL_TOL:
+            flags.append(f"objective mismatch (rel {rel_diff:.2e})")
+        for key in ("heldout", "fit"):
+            a, b = spectra.get(uid, {}).get(key), spectra.get(ref["uid"], {}).get(key)
+            if a is None or b is None or a.shape != b.shape:
+                flags.append(f"{key} spectra missing or of another shape")
+                d_fn[key] = None
+            else:
+                d_fn[key] = _dfn(spectra, uid, ref["uid"], key)
+        h = ro["heldout"]
+        v3_s, v4_s, v4_r = h["v3"], v4(h), v4(rh)
+        rec = dict(
+            case=case,
+            uid=uid,
+            arm_replayed="O0",
+            source=dict(
+                file=rel,
+                file_sha256=inputs_manifest()["r2_files"][rel]["sha256"],
+                payload_sha256=payload_sha256(inc),
+            ),
+            objective=dict(replayed=j, stored=stored, abs_diff=abs(j - stored), rel_diff=rel_diff),
+            heldout=dict(
+                n_frames=int(_case(case, "heldout", args.device).batch.power.shape[1]),
+                n_cells=h["n_cells"],
+                v1=h["v1"],
+                v3=v3_s,
+                v4=v4_s,
+            ),
+            reference=dict(
+                uid=ref["uid"],
+                objective=ref["final_objective"],
+                v3=rh["v3"],
+                v4=v4_r,
+                v4_orders=vis.tolist(),
+                d_v3_db=v3_s - rh["v3"],
+                d_v4_db=None if v4_s is None or v4_r is None else v4_s - v4_r,
+            ),  # fmt: skip
+            d_fn_vs_reference_db=d_fn,
+            flags=flags,
+            readouts=ro,
+            seconds=time.time() - t0,
+            git=_git(),
+        )
+        tmp = dst.with_name(dst.name + ".tmp")
+        tmp.write_text(json.dumps(_finite(rec)))
+        tmp.replace(dst)
+        print(
+            f"{case}: J {j:.10g} vs stored {stored:.10g} (rel {rel_diff:.1e}); V3 {v3_s:.3f} "
+            f"vs {ref['uid']} {rh['v3']:.3f}; D_fn held {_f(d_fn['heldout'], '.2f')} dB; "
+            f"flags {flags or 'none'}",
+            flush=True,
+        )
+        if args.push:
+            for path in (dst, out / "spectra" / f"{uid}.npz"):
+                r = subprocess.run([sys.executable, "scripts/r2sync.py", "push", str(path)])
+                if r.returncode:
+                    raise SystemExit(f"push {path} failed ({r.returncode})")
+    return 0
+
+
 # ── fit ─────────────────────────────────────────────────────────────────────
 
 
@@ -2751,6 +2872,12 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--only", nargs="*", default=None, help="unit ids")
     rp.add_argument("--device", default="cuda")
     rp.add_argument("--push", action="store_true", help="push each rewritten unit to R2")
+    gp = sub.add_parser("staged", help="replay the stored incumbent (staged) fits under O0")
+    gp.add_argument("--case", nargs="+", choices=CASES, required=True)
+    gp.add_argument("--fits", default=str(ROOT / "fits"))
+    gp.add_argument("--out", default=str(ROOT / "staged-reference"))
+    gp.add_argument("--device", default="cpu")
+    gp.add_argument("--push", action="store_true", help="push each case's JSON and spectra to R2")
     args = ap.parse_args(argv)
     return dict(
         probe=cmd_probe,
@@ -2758,6 +2885,7 @@ def main(argv: list[str] | None = None) -> int:
         dispersion=cmd_dispersion,
         spectra=cmd_spectra,
         readout=cmd_readout,
+        staged=cmd_staged,
         summarize=cmd_summarize,
     )[args.cmd](args)
 
