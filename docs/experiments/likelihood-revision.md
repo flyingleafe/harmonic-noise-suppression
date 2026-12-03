@@ -1407,6 +1407,33 @@ linear expected power to relative error <1.2×10⁻¹⁰; their errors in dB
 need not add. Thus it would also be wrong to discard all weak orders as
 acoustically irrelevant. Source: `profile-transport-partition/summary.md`.
 
+**The measured profile centres do not explain the mismatch (amendment 29).**
+At the certified fine-stencil `QSLpw` r0 pair, the two flights' prior
+centres differ by only 1.346 dB RMS on the 91 A4 orders, against a native
+profile difference of 6.6864 dB. The local midpoint-centre prediction moves
+the profiles by 0.357 dB RMS and leaves a 6.621 dB discrepancy. That is 98.1%
+of the original squared discrepancy, and neither flight's face predicts a box
+or multiplier crossing. The predeclared exact common-centre refit was
+therefore not run. Within the amendment-24 groups, the 9 orders strong on
+both flights go from 2.543 to 2.469 dB and the 71 weak on both from 7.432
+to 7.362 dB. 25 of the 91 orders exceed three combined conditional sandwich
+SEs, and they carry 83.0% of the squared mismatch. Their combined covariance
+has rank 62 from only 32 blocks per flight, and the SEs condition on fixed nuisance, `φ` and
+empirical centres. The count is not a joint p-value and claims no
+unconditional accuracy. Source: `profile-prior-response/summary.{json,md}`.
+
+An exploratory external coverage check, not preregistered, uses
+`results/static_rig/single_rotor/amplitude_jitter.json` (git blob
+`cd2745ab3885a7c235c4bb0583c00fdd8d54e780`). 35 of the 91 A4 orders are odd,
+have `k > 20`, and are weak
+in their own order on both flights. Together they carry 81.5% of the squared
+mismatch. DREGON has 20 independent motor/throttle records; take each
+record's median `snr_db` over its good mics. Only 2 of the 35 orders reach
+6 dB in at least half the records. 19 never reach 6 dB in any record, and
+those alone carry 41.7% of the total squared mismatch. These are presence
+screens for total line power on another rig, not measurements of
+aerodynamic level. No bench profile is imposed at high orders.
+
 ### Recovery when every planted phase variance is interior
 
 One new synthetic draw per primary case with `σ²_φ ≤ 2` throughout.
@@ -1470,7 +1497,10 @@ bounded solve with unit weights (`O1pw`).
   exactly matched November r0 curvature pair, the shaft-scale law passes
   (1.76 SE), but the visible profile fails (6.69 dB), so A4 fails. That law
   comparison belongs to these pilot-QSLpw endpoints. It is not
-  interchangeable with any pilot-free comparison.
+  interchangeable with any pilot-free comparison. The local midpoint
+  prediction leaves 98.1% of the squared mismatch; no common-centre refit was
+  warranted. Most of the mismatch sits on high odd orders that a bench check
+  on another rig rarely detects.
 - **What does not converge.** 0 of 286 ordinary-coordinate fit units are
   strict. `O1pw` stops at 2,000 iterations on all four recordings, and still
   does with 128 correction pairs on FLY018. The coupled matched metric failed
