@@ -1047,6 +1047,18 @@ ten phase variances reach their cap and the original floor flag fails.
 This single start is not a restart-consistency result. `profiled-verdict/`
 holds the reduction against the original O0 order sets and reference fits.
 
+At the exact MD2 r0 endpoint, all ten active variances have the correct
+upper-bound gradient sign. One (order 25) has a weak multiplier. The
+observed free-coordinate Hessian has no negative eigenvalues, but the
+predeclared finite-difference test leaves 16 of its 446 modes unresolved;
+its sandwich is **not numerically certified**. As a sensitivity check,
+including the weak bound's inward direction still gives positive
+symmetrised Hessians at both step sizes. Their generalised eigenvalues
+range from 0.99998 to 1.00352, close relative to each other despite the
+wide range of physical coordinate scales. Agreement between two step
+sizes is supporting evidence, not proof of a local or global minimum.
+Source: `profiled-curvature/{raw,arrays}/md2__QSLpw__lbfgsb__r0.*`.
+
 The same r0 procedure then passed on FLY018 in 1,567 iterations.
 Relative objective change was 1.00×10⁻¹¹ and the largest late floor
 change was 0.00713 dB. Held-out V3/V4 moved +0.0361/+0.0853 dB relative
@@ -1068,15 +1080,14 @@ on FLY022. Thus the pilot's converged parameters are not needed to get
 similar **line weights across the tested endpoints**; dropping its fit is
 not the same procedure. Source: `pilot-sensitivity/summary.md`.
 
-At 14:27 the complete FLY018 `QSLpw` grid in the **original**
-coordinates passed the two-optimizer A1c test: 4/4 Adam and 4/4 L-BFGS
-starts passed; their best spectra differed by 0.077 dB. It also passed
-A2 (+0.0325/+0.0677 dB). Original A1 was 0/4 for each optimizer and none
-of the eight fits passed stationarity. At the then-available FLY022
-endpoint, +0.32975 dB missed the +0.30 dB V3 cutoff; +0.29969 dB
-narrowly passed V4. The November visible reference-speed profiles differed
-by 5.51 dB over 25 orders, not within 2 dB. Those FLY022 and A4 readouts
-are provisional pending its other starts; the eight FLY018 results are not.
+For the complete **original-coordinate** `QSLpw` grids on MD2, FLY018
+and FLY022, every Adam and L-BFGS start passes per-start A1c and each
+optimizer pair passes the 0.5 dB agreement gate. None of the 24 fits
+passes stationarity or original A1. The two best spectra differ by
+0.121, 0.077 and 0.190 dB, respectively. The selected FLY018 endpoint
+passes A2 (+0.0325/+0.0677 dB); MD2 passes narrowly (+0.2977/−0.0313);
+FLY022 fails on V3 (+0.3678/+0.2791). The selected original-coordinate
+November endpoints differ by 5.57 dB on 30 commonly visible orders.
 
 **Independent November replication, 14:57 UTC.** FLY022 r0 and r1 both
 passed stationarity in 1,326 and 1,670 accepted L-BFGS-B iterations. Their
@@ -1085,6 +1096,10 @@ held-out spectra differ by 0.000033 dB RMS and their objectives by
 reach their cap (0.027% of in-band aerodynamic source power); neither passes
 original A1. Against FLY022's best `O0`, the selected fit changes V3/V4 by
 **+0.31199/+0.25509 dB**: V3 misses the +0.30 dB margin by 0.01199 dB.
+Across the two 8 s held-out spans separately, the V3 increase is +0.236 dB
+at 310 s and +0.427 dB at 592 s (V4: +0.100/+0.464 dB). The gate scores
+the pooled recordings, not a vote by span. A 0.012 dB miss is not a
+statistically resolved population effect on the basis of two windows.
 
 The two bounded November r0 profiles differ by **6.69 dB RMS on 91
 commonly visible orders**, against A4's 2 dB. The visibility set changed
