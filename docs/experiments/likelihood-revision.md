@@ -508,6 +508,17 @@ Each is dated and states what it changes; nothing above was edited.
     held-out audio. Report native versus translated V3, V4 on the target
     O0 orders, and distance between predictions. This checks the acoustic
     consequence of exchanging those levels, not a jointly fitted rig model.
+25. **One finite-difference refinement on numerically unresolved faces.**
+    On D3SET and MD2 the observed-Hessian antisymmetric norm falls by a
+    factor of four when the step is halved, but the original absolute
+    resolution rule still cannot separate all free eigenvalues from that
+    bound. For each r0 where the `10⁻³`/`5×10⁻⁴` stencil leaves a positive
+    mode unresolved or an active multiplier weak, replay the identical
+    endpoint once at relative steps `2.5×10⁻⁴` and `1.25×10⁻⁴`. Keep the
+    same sign, resolution, score-covariance and certification tests, and
+    report coarse and fine results separately. This changes a numerical
+    derivative, not the optimizer or observation model; any remaining
+    unresolved direction stays unresolved.
 
 ## Results
 
