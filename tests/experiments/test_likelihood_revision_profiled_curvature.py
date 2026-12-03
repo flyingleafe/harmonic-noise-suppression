@@ -1,7 +1,11 @@
 """Observed bounded curvature (:mod:`experiments.likelihood_revision.profiled_curvature`)
-on a tiny synthetic box problem: seconds, no model."""
+on a tiny synthetic box problem, and the QSLrelpw replay's refusal of other weight
+provenance (``scripts/lr_profiled_curvature.py``): seconds, no model."""
 
 from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -108,3 +112,48 @@ def test_score_sum_check() -> None:
     gp = np.array([0.5, 0.5])
     assert PC.score_sum_check(s, gp, s.sum(0) + gp)["max_abs"] == 0.0
     assert PC.score_sum_check(s, gp, s.sum(0))["max_abs"] == pytest.approx(0.5)
+
+
+@pytest.fixture(scope="module")
+def cli():
+    path = Path(__file__).resolve().parents[2] / "scripts" / "lr_profiled_curvature.py"
+    spec = importlib.util.spec_from_file_location("lr_profiled_curvature_under_test", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _relative_row() -> dict:
+    w = "a" * 64
+    qsl = dict(phi=[2.0], eta=[0.5], classes=["c"], weight_source="normalized_start",
+               pilot_optimizer_evaluations=0, fit_case="nov18", fit_split="fit",
+               fit_data_sha256="d" * 64, start_sha256="s" * 64, weights_sha256=w)  # fmt: skip
+    src = dict(weight_source="normalized_start", weights_sha256=w, pilot_optimizer_evaluations=0)
+    return dict(uid="nov18__QSLrelpw__lbfgsb__r0", case="nov18", arm="QSLrelpw",
+                optimiser="lbfgsb", restart=0, converged=True, payload=dict(qsl=qsl),
+                qsl_source=src, metric=dict(weights_sha256=w))  # fmt: skip
+
+
+def _pilot_receipt(r: dict) -> None:
+    """A fitted-pilot QSLpw receipt substituted for the relative one."""
+    r.update(arm="QSLpw")
+    r["payload"]["qsl"].update(pilot_unit="nov18__O0p__lbfgs__r0", pilot_optimizer_evaluations=2000)
+
+
+@pytest.mark.parametrize(
+    "breaks",
+    [
+        _pilot_receipt,
+        lambda r: r["metric"].update(weights_sha256="b" * 64),  # metric bound to other weights
+        lambda r: r["payload"]["qsl"].update(fit_case="nov22"),  # weights from other data
+    ],
+    ids=["pilot-arm", "misbound-metric", "other-recording-weights"],
+)
+def test_relative_replay_refuses_other_weight_provenance(cli, breaks) -> None:
+    uid = "nov18__QSLrelpw__lbfgsb__r0"
+    cli._check_source(_relative_row(), "QSLrelpw", uid, "nov18")
+    row = _relative_row()
+    breaks(row)
+    with pytest.raises(RuntimeError):
+        cli._check_source(row, "QSLrelpw", uid, "nov18")

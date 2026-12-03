@@ -10,18 +10,36 @@ Per case the selected source is ``<profiled>/raw/<case>__QSLpw__lbfgsb__r0.json`
   ``payload.qsl`` (its ``phi`` as stored; no pilot recalculation), the reduced
   natural vector of ``payload.profiled.natural`` in :data:`profiled.REDUCED`
   order, the hierarchy profiled as in the fit (``Profiled.set_x``);
-* checks against the receipt: objective, gradient, ``sigma2_phase``, profiled
-  ``pbar``/``c``, active ``ln sigma2`` caps exactly at the cap, bound-hit
-  counts, the pilot payload digest; the source file's sha256 is recorded;
+* checks against the receipt: unit id, case, arm, objective, gradient,
+  ``sigma2_phase``, profiled ``pbar``/``c``, active ``ln sigma2`` caps exactly
+  at the cap, bound-hit counts, the pilot payload digest; the source file's
+  sha256 is recorded;
 * :mod:`.profiled_curvature`: box-respecting FD Hessian of the observed
   objective at ``h`` and ``h/2``, KKT signs/strength of the active bounds, the
   free spectrum with per-mode resolution, per-time-block data scores (sum
   check against prior + full gradient) and the free-coordinate sandwich;
   ``log_sigma_nu`` estimate with claimed and sandwich se when free.
 
-Out (``--out``, default ``results/likelihood_revision/profiled-curvature``):
-``raw/<source uid>.json`` and ``arrays/<source uid>.npz`` (``x, g, g_prior,
-H, H_half, scores, free, J, Hinv, V``).
+``--arm QSLrelpw`` (amendment 28): the same replay of
+``<profiled-relative>/raw/<case>__QSLrelpw__lbfgsb__r0.json`` under its own
+objective, default cases ``d3hover md2 nov18 nov22``. No fitted pilot is read
+or charged: the stored normalized training-start ``payload.qsl`` (classes,
+``phi``, ``eta``) is used as recorded; the receipt must carry zero pilot
+optimizer evaluations, no pilot identity and one ``weights_sha256`` in the
+payload, ``qsl_source`` and metric record (the fingerprint is recomputed from
+the stored ``phi``/``eta`` when the fit is built), and the rebuilt training
+data must reproduce the recorded ``fit_data_sha256`` exactly and the replayed
+natural gradient the stored one within :data:`GRAD_RTOL` ``max(1, |g|_inf)``
+(else the unit fails; no identity is claimed for a different input). Every
+curvature, score, KKT and uncertainty readout is of the QSLrelpw objective at
+that endpoint only. Default output ``profiled-relative-curvature``::
+
+    python scripts/lr_profiled_curvature.py --arm QSLrelpw --cases nov18 \\
+        --rel-step 0.00025 --device cuda --push
+
+Out (``--out``, default per arm): ``raw/<source uid>.json`` and
+``arrays/<source uid>.npz`` (``x, g, g_prior, H, H_half, scores, free, J,
+Hinv, V``).
 """
 
 from __future__ import annotations
@@ -40,12 +58,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from utils.gridrun import Unit, add_gridrun_args, run_grid  # noqa: E402
 
-OUT = Path("results/likelihood_revision/profiled-curvature")
-SOURCE = Path("results/likelihood_revision/profiled")
-CASES = ("d3hover", "md2")
+ROOT = Path("results/likelihood_revision")
+#: Per arm: bounded source root (read), curvature root (written), default r0 cases.
+TARGETS = {
+    "QSLpw": dict(source=ROOT / "profiled", out=ROOT / "profiled-curvature",
+                  cases=("d3hover", "md2")),
+    "QSLrelpw": dict(source=ROOT / "profiled-relative", out=ROOT / "profiled-relative-curvature",
+                     cases=("d3hover", "md2", "nov18", "nov22")),
+}  # fmt: skip
 #: Replay tolerance of the stored objective (relative) and gradient (absolute, natural).
 OBJ_RTOL = 1e-9
 REL_STEP = 1e-3
+#: QSLrelpw replay tolerance of the stored natural gradient, relative to max(1, its inf-norm).
+GRAD_RTOL = 1e-6
+PILOT_KEYS = ("pilot_unit", "pilot_payload_sha256")
 
 
 def _git() -> str | None:
@@ -58,7 +84,7 @@ def _sha_bytes(b: bytes) -> str:
 
 
 def _block_scores(prof: Any) -> tuple[Any, Any]:
-    """``(B, p)`` per-time-block gradients of the QSLpw data term and ``(p,)`` the
+    """``(B, p)`` per-time-block gradients of the arm's data term and ``(p,)`` the
     prior's, in the reduced coordinates (partial at the profiled hierarchy)."""
     import numpy as np
     import torch
@@ -97,11 +123,70 @@ def _max_abs(a: Any, b: Any) -> float:
     return float(np.abs(x - y).max()) if x.size else 0.0
 
 
+def _check_source(row: dict[str, Any], arm: str, uid: str, case: str) -> dict[str, Any]:
+    """The bounded receipt is the converged L-BFGS-B r0 unit ``uid`` of ``arm`` on
+    ``case`` with a consistent frozen ``payload.qsl``; raises otherwise (nothing
+    is substituted). Returns the curvature receipt's ``qsl`` record.
+
+    ``QSLpw``: the pilot digest equals ``qsl_source``'s. ``QSLrelpw``:
+    normalized-start weights of this case's fit split, zero pilot optimizer
+    evaluations and no pilot identity in ``payload.qsl`` and ``qsl_source``,
+    and one ``weights_sha256`` there and in the metric record."""
+    from experiments.likelihood_revision import profiled as PR
+
+    got = (row.get("uid"), row.get("case"), row.get("arm"), row.get("optimiser"),
+           row.get("restart"), row.get("converged"))  # fmt: skip
+    want = (uid, case, arm, PR.OPTIMISER, 0, True)
+    if got != want:
+        raise RuntimeError(f"{uid}: not the converged {arm} L-BFGS-B r0 receipt of {case}: "
+                           f"(uid, case, arm, optimiser, restart, converged) = {got}")  # fmt: skip
+    qsl, src = row["payload"]["qsl"], row.get("qsl_source") or {}
+    if arm == "QSLpw":
+        if qsl["pilot_payload_sha256"] != src.get("pilot_payload_sha256"):
+            raise RuntimeError(f"{uid}: qsl pilot digest differs from the receipt's qsl_source")
+        return dict(phi=qsl["phi"], pilot_unit=qsl["pilot_unit"],
+                    pilot_payload_sha256=qsl["pilot_payload_sha256"], source="stored payload.qsl")  # fmt: skip
+    digest = qsl.get("weights_sha256")
+    bad = [
+        f"{where}.{k}: {d.get(k)!r}"
+        for where, d in (("payload.qsl", qsl), ("qsl_source", src))
+        for k, v in (("weight_source", "normalized_start"), ("pilot_optimizer_evaluations", 0),
+                     ("weights_sha256", digest))
+        if d.get(k) != v
+    ] + [f"{where} has {k}" for where, d in (("payload.qsl", qsl), ("qsl_source", src))
+         for k in PILOT_KEYS if k in d]  # fmt: skip
+    if not (isinstance(digest, str) and len(digest) == 64):
+        bad.append(f"payload.qsl.weights_sha256: {digest!r}")
+    if (row.get("metric") or {}).get("weights_sha256") != digest:
+        bad.append(f"metric.weights_sha256: {(row.get('metric') or {}).get('weights_sha256')!r}")
+    if (qsl.get("fit_case"), qsl.get("fit_split")) != (case, "fit"):
+        bad.append(f"payload.qsl fit case/split: {qsl.get('fit_case')!r}/{qsl.get('fit_split')!r}")
+    if bad:
+        raise RuntimeError(f"{uid}: not one zero-pilot normalized-start weight record: "
+                           + "; ".join(bad))  # fmt: skip
+    return dict(
+        phi=qsl["phi"],
+        classes=qsl["classes"],
+        weight_source=qsl["weight_source"],
+        weights_sha256=digest,
+        fit_case=qsl["fit_case"],
+        fit_split=qsl["fit_split"],
+        fit_data_sha256=qsl["fit_data_sha256"],
+        start_sha256=qsl["start_sha256"],
+        pilot_unit=None,
+        pilot_payload_sha256=None,
+        pilot_optimizer_evaluations=0,
+        source="stored payload.qsl: normalized training-start weights, no fitted pilot; the "
+        "fingerprint is recomputed from the stored phi/eta when the fit is built",
+    )
+
+
 def _worker(unit: Unit) -> dict[str, Any]:
     import numpy as np
     import torch
 
     from experiments.likelihood_revision import data as D
+    from experiments.likelihood_revision import objective as OB
     from experiments.likelihood_revision import profiled as PR
     from experiments.likelihood_revision import profiled_curvature as PC
     from experiments.likelihood_revision.calibration import group_slices
@@ -109,20 +194,23 @@ def _worker(unit: Unit) -> dict[str, Any]:
     from experiments.noise_model import v4_priors as V4
 
     p = unit.params
+    arm = str(p["arm"])
     torch.set_num_threads(int(p["threads"]))
     src = Path(p["source"])
     blob = src.read_bytes()
     row = json.loads(blob)
-    if not (row.get("converged") is True and row["arm"] == PR.ARM and row["optimiser"] == PR.OPTIMISER
-            and int(row["restart"]) == 0):  # fmt: skip
-        raise RuntimeError(f"{src}: not a converged QSLpw L-BFGS-B r0 receipt")
+    qsl_rec = _check_source(row, arm, unit.uid, str(p["case"]))
     pay = row["payload"]
     qsl = pay["qsl"]
-    if qsl["pilot_payload_sha256"] != row["qsl_source"]["pilot_payload_sha256"]:
-        raise RuntimeError(f"{src}: qsl pilot digest differs from the receipt's qsl_source")
     t0 = time.time()
     cc = D.build_case(str(row["case"]), "fit", device=str(p["device"]))
-    prof = PR.Profiled(cc, qsl, init=None, check_start=False)
+    if arm == "QSLrelpw":
+        rebuilt = OB._relative_data_sha256(cc)
+        if rebuilt != qsl_rec["fit_data_sha256"]:
+            raise RuntimeError(f"{unit.uid}: rebuilt training data {rebuilt} differ from the "
+                               f"recorded fit_data_sha256 {qsl_rec['fit_data_sha256']}")  # fmt: skip
+        qsl_rec["fit_data_sha256_rebuilt"] = rebuilt
+    prof = PR.Profiled(cc, qsl, init=None, check_start=False, arm=arm)
     if prof.fit.qsl is None or prof.fit.qsl["phi"] != [float(v) for v in qsl["phi"]]:
         raise RuntimeError("the replayed fit does not carry the stored qsl phi")
     names = prof.names()
@@ -148,11 +236,21 @@ def _worker(unit: Unit) -> dict[str, Any]:
     obj_rel = abs(f - f_stored) / abs(f_stored)
     caps_exact = bool(np.all(s2[cap_idx] == V4.PHASE_SIGMA2_MAX))
     hits_match = hits == row["bound_hits"]
+    g_stored = np.asarray(pay["profiled"]["grad_natural"], dtype=np.float64)
+    grad_diff = _max_abs(g, g_stored)
+    # QSLrelpw only: the natural gradient must replay too (QSLpw's gates are unchanged)
+    g_inf = float(np.abs(g_stored).max(initial=0.0))
+    grad_tol = None if arm == "QSLpw" else GRAD_RTOL * max(1.0, g_inf)
+    grad_ok = grad_tol is None or grad_diff <= grad_tol
     replay = dict(
         objective=f,
         objective_stored=f_stored,
         objective_rel_diff=obj_rel,
-        grad_max_abs_diff=_max_abs(g, pay["profiled"]["grad_natural"]),
+        grad_max_abs_diff=grad_diff,
+        grad_tol=grad_tol,
+        grad_rule=None
+        if grad_tol is None
+        else "max |g - g_stored| <= GRAD_RTOL max(1, max |g_stored|)",
         sigma2_phase_max_abs_diff=_max_abs(s2, nat["sigma2_phase"]),
         hierarchy_max_abs_diff={
             k: _max_abs(nat_now[k], nat[k]) for k in ("pbar_a", "c_a_full", "pbar_m", "c_m_full")
@@ -164,7 +262,7 @@ def _worker(unit: Unit) -> dict[str, Any]:
         bound_hits_match=hits_match,
         qsl_phi_stored_exact=True,
     )
-    if not (obj_rel <= OBJ_RTOL and caps_exact and hits_match):
+    if not (obj_rel <= OBJ_RTOL and caps_exact and hits_match and grad_ok):
         raise RuntimeError(f"{unit.uid}: replay does not match the receipt: {replay}")
 
     def grad(xx: np.ndarray) -> np.ndarray:
@@ -195,7 +293,12 @@ def _worker(unit: Unit) -> dict[str, Any]:
         bound=str(status[i_nu]),
         se_claimed=float(sw["se_claimed"][pos[i_nu]]) if i_nu in pos else None,
         se_sandwich=float(sw["se_sandwich"][pos[i_nu]]) if i_nu in pos else None,
-        certified=bool(sw["certified"]) and i_nu in pos,
+        certified=bool(sw["certified"])
+        and i_nu in pos
+        and kkt["n_wrong_sign"] == 0
+        and kkt["n_weak"] == 0,
+        certified_rule="free coordinate, free Hessian resolved positive definite (sandwich "
+        "certified) and every active bound of the correct, strong KKT sign",
         unit="ln rad/s",
     )
     per_group = {}
@@ -220,12 +323,15 @@ def _worker(unit: Unit) -> dict[str, Any]:
     return dict(
         uid=unit.uid,
         case=row["case"],
+        arm=arm,
         source=dict(
             uid=row["uid"],
             path=str(src),
             raw_sha256=_sha_bytes(blob),
             payload_sha256=payload_sha256(pay),
             git=row.get("git"),
+            device_name=row.get("device_name"),
+            torch=row.get("torch"),
             converged=True,
         ),
         endpoint=dict(
@@ -235,12 +341,7 @@ def _worker(unit: Unit) -> dict[str, Any]:
             rule="sha256 of the reduced natural vector (float64, REDUCED order) set with "
             "Profiled.set_x; the hierarchy is profiled from it",
         ),
-        qsl=dict(
-            phi=qsl["phi"],
-            pilot_unit=qsl["pilot_unit"],
-            pilot_payload_sha256=qsl["pilot_payload_sha256"],
-            source="stored payload.qsl",
-        ),  # fmt: skip
+        qsl=qsl_rec,
         replay=replay,
         hessian=dict(
             method="differences of the analytic reduced gradient inside the box: central, or "
@@ -257,7 +358,7 @@ def _worker(unit: Unit) -> dict[str, Any]:
         scores=dict(
             n_blocks=int(scores.shape[0]),
             sum_check=sum_check,
-            rule="per-time-block gradient of the QSLpw data term (Fit.blocks), "
+            rule=f"per-time-block gradient of the {arm} data term (Fit.blocks), "
             "reduced coordinates, partial at the profiled hierarchy",
         ),  # fmt: skip
         sandwich=dict(
@@ -284,34 +385,63 @@ def _worker(unit: Unit) -> dict[str, Any]:
                 "inverse curvature and sandwich se are NOT numerically certified",
                 "active bounds and held speed laws carry no two-sided standard errors",
                 "a positive free Hessian is a local, not a global, optimality statement",
+                None
+                if arm == "QSLpw"
+                else f"curvature, scores and se of the {arm} objective with its recorded frozen "
+                "weights at this recorded endpoint: not QSLpw's, and not of weights or starts "
+                "re-measured on other hardware",
             )
             if s
         ],
         arrays=str(arr),
         timings=dict(build_s=build_s, hessian_s=hess_s, wall_s=time.time() - t0),
         device=str(p["device"]),
+        device_name=torch.cuda.get_device_name(torch.device(str(p["device"])))
+        if torch.device(str(p["device"])).type == "cuda"
+        else "cpu",
+        torch=torch.__version__,
         git=p["git"],
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parse(argv: list[str] | None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
-    ap.add_argument("--cases", nargs="+", default=list(CASES))
-    ap.add_argument("--source", type=Path, default=SOURCE)
-    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--arm", choices=sorted(TARGETS), default="QSLpw",
+                    help="bounded target: QSLpw (default, fitted pilot) or QSLrelpw "
+                    "(normalized training-start weights, no pilot)")  # fmt: skip
+    ap.add_argument("--cases", nargs="+", default=None, help="default: the arm's r0 cases")
+    ap.add_argument("--source", type=Path, default=None, help="default: the arm's bounded root")
+    ap.add_argument("--out", type=Path, default=None, help="default: the arm's curvature root")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--rel-step", type=float, default=REL_STEP)
     ap.add_argument("--push", action="store_true", help="r2sync push after every unit")
     add_gridrun_args(ap, jobs=1)
     args = ap.parse_args(argv)
-    git = _git()
-    code = 0
+    t = TARGETS[args.arm]
+    args.cases = args.cases or list(t["cases"])
+    args.source = args.source or t["source"]
+    args.out = args.out or t["out"]
+    return args
+
+
+def _units(args: argparse.Namespace, git: str | None) -> list[Unit]:
+    """One unit per case: the arm's L-BFGS-B r0 receipt under ``--source``."""
+    units = []
     for case in args.cases:
-        uid = f"{case}__QSLpw__lbfgsb__r0"
-        unit = Unit(uid=uid, params=dict(source=str(args.source / "raw" / f"{uid}.json"),
-                                         out=str(args.out), device=args.device,
-                                         threads=args.threads, rel_step=args.rel_step, git=git))  # fmt: skip
+        uid = f"{case}__{args.arm}__lbfgsb__r0"
+        units.append(Unit(uid=uid, params=dict(
+            source=str(args.source / "raw" / f"{uid}.json"), case=case, arm=args.arm,
+            out=str(args.out), device=args.device, threads=args.threads,
+            rel_step=args.rel_step, git=git,
+        )))  # fmt: skip
+    return units
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse(argv)
+    code = 0
+    for unit in _units(args, _git()):
         res = run_grid([unit], _worker, args.out, jobs=1, resume=not args.no_resume,
                        mp_context="spawn", summary_name="grid_summary.json")  # fmt: skip
         code |= res.exit_code
