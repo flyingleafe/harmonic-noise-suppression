@@ -216,3 +216,97 @@ def test_variance_ratio_excludes_capped_and_a3_splits() -> None:
     md = lr_twin._a3_split(c)
     assert "conservative < 1/3: g1 0.10" in md and "overconfident > 3: g2 5.00" in md
     assert "g3 1/1, g4 1/3" in md
+
+
+def _spd(p: int, seed: int) -> np.ndarray:
+    a = np.random.default_rng(seed).standard_normal((p, p))
+    return a @ a.T + p * np.eye(p)
+
+
+def test_law_se_free_arm_unchanged() -> None:
+    """All laws fitted: the delta method over every law coordinate, the floor
+    edges' correlation included (reference: the full Jacobian of law_values)."""
+    names = [("p_a", 2)] + [(c, 1) for c in C.LAW_COORDS] + [("z", 2)]
+    p = 2 + len(C.LAW_COORDS) + 2
+    x = np.random.default_rng(1).normal(0.0, 0.3, p)
+    x[2 + C.LAW_COORDS.index("u_blo")], x[2 + C.LAW_COORDS.index("u_bhi")] = 1.2, 2.5
+    hinv, v = _spd(p, 2), _spd(p, 3)
+    i_lo, i_hi = 2 + C.LAW_COORDS.index("u_blo"), 2 + C.LAW_COORDS.index("u_bhi")
+    hinv[i_lo, i_hi] = hinv[i_hi, i_lo] = 0.9 * np.sqrt(hinv[i_lo, i_lo] * hinv[i_hi, i_hi])
+    got = C.law_se(x, names, v, hinv)
+    idx = [2 + j for j in range(len(C.LAW_COORDS))]
+
+    def f(u: np.ndarray) -> np.ndarray:
+        vals = C.law_values(dict(zip(C.LAW_COORDS, u, strict=True)))
+        return np.array([vals[k] for k in C.LAWS])
+
+    jac = np.zeros((len(C.LAWS), p))
+    for j, i in enumerate(idx):
+        e = np.zeros(len(idx))
+        e[j] = 1e-6
+        jac[:, i] = (f(x[idx] + e) - f(x[idx] - e)) / 2e-6
+    assert list(got) == list(C.LAWS)
+    for n, k in enumerate(C.LAWS):
+        assert "held" not in got[k]
+        assert got[k]["value"] == pytest.approx(f(x[idx])[n])
+        assert got[k]["se_claimed"] == pytest.approx(np.sqrt(jac[n] @ hinv @ jac[n]), rel=1e-9)
+        assert got[k]["se_sandwich"] == pytest.approx(np.sqrt(jac[n] @ v @ jac[n]), rel=1e-9)
+    # the edges' covariance enters b0's se (it differs once the correlation is dropped)
+    h_unc = hinv.copy()
+    h_unc[i_lo, i_hi] = h_unc[i_hi, i_lo] = 0.0
+    assert C.law_se(x, names, v, h_unc)["b0"]["se_claimed"] != pytest.approx(
+        got["b0"]["se_claimed"]
+    )
+
+
+def test_law_se_pinned_arm_holds_its_laws() -> None:
+    names = [("p_a", 2), ("log_sigma_nu", 1), ("z", 3)]
+    hinv, v = _spd(6, 4), _spd(6, 5)
+    x = np.array([-40.0, -41.0, 0.7, 0.1, 0.2, 0.3])
+    with pytest.raises(KeyError, match="neither fitted nor held"):
+        C.law_se(x, names, v, hinv)
+    held = C.held_laws(OB.PINNED_LAWS)
+    got = C.law_se(x, names, v, hinv, held=held)
+    s = got["log_sigma_nu"]
+    assert "held" not in s and s["value"] == pytest.approx(0.7)
+    assert s["se_claimed"] == pytest.approx(np.sqrt(hinv[2, 2]))
+    assert s["se_sandwich"] == pytest.approx(np.sqrt(v[2, 2]))
+    assert s["ratio"] == pytest.approx(v[2, 2] / hinv[2, 2])
+    for k in ("alpha_a", "alpha_m", "b0", "b1", "a_sigma", "log_s"):
+        assert got[k]["held"] and got[k]["se_claimed"] is None and got[k]["ratio"] is None
+        assert got[k]["value"] == pytest.approx(held[k])
+    assert held["log_s"] == pytest.approx(np.log(OB.PINNED_LAWS["s"]))
+
+
+def test_real_stage_on_a_pinned_arm(stub, tmp_path: Path, monkeypatch) -> None:
+    """``real`` on an O0p fit (CPU, tiny synthetic rig): the Hessian arrays are
+    on disk before the law readout, reusable (the readout recomputed from the
+    saved arrays agrees), and the fitted shaft law has a finite SE."""
+    monkeypatch.setattr(D, "_d3_windows", _stub_windows)
+    monkeypatch.setattr(D, "K_CAP", 4)
+    src = tmp_path / "fits" / "raw" / "d3set__O0p__lbfgs__r0.json"
+    src.parent.mkdir(parents=True)
+    src.write_text(json.dumps(dict(case="d3set", arm="O0p", payload=OB.Fit(stub, "O0p").payload())))
+    out = tmp_path / "real"
+    npz = out / "arrays" / "d3set__O0p.npz"
+    law_se = C.law_se
+    seen = []
+
+    def spy(*a, **kw):
+        seen.append(npz.exists())
+        return law_se(*a, **kw)
+
+    monkeypatch.setattr(C, "law_se", spy)
+    unit = lr_twin.Unit(uid="d3set__O0p", params=dict(
+        case="d3set", arm="O0p", fit_json=str(src), converged=True, objective=0.0, out=str(out),
+        rel_step=1e-3, device="cpu", threads=1, git=None))  # fmt: skip
+    rec = lr_twin._real_worker(unit)
+    assert seen == [True]
+    arr = np.load(npz)
+    assert {"H", "H_prior", "J", "Hinv"} <= set(arr.files) and np.isfinite(arr["H"]).all()
+    s = rec["laws"]["log_sigma_nu"]
+    assert "held" not in s and np.isfinite(s["se_claimed"]) and s["se_claimed"] > 0
+    assert rec["laws"]["b0"]["held"] and rec["laws"]["b0"]["value"] == OB.PINNED_LAWS["b0"]
+    again = law_se(rec["flat"], rec["names"], arr["Hinv"] @ arr["J"] @ arr["Hinv"], arr["Hinv"],
+                   held=C.held_laws(OB.PINNED_LAWS))  # fmt: skip
+    assert again["log_sigma_nu"]["se_sandwich"] == pytest.approx(s["se_sandwich"])

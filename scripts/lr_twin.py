@@ -1596,8 +1596,15 @@ def _real_worker(unit: Unit) -> dict[str, Any]:
         fit.set_flat(torch.tensor(row["flat"], dtype=torch.float64, device=dev))
     t_build = time.perf_counter() - t0
     rec, arrays = _curvature(fit, float(prm["rel_step"]))
+    # the arrays (the expensive FD Hessian) land on disk before any readout
+    saved = _save_arrays(Path(prm["out"]), unit.uid, arrays)
+    held = C.held_laws(O.PINNED_LAWS) if fit.pinned else None
     laws = C.law_se(
-        rec["flat"], rec["names"], arrays["Hinv"] @ arrays["J"] @ arrays["Hinv"], arrays["Hinv"]
+        rec["flat"],
+        rec["names"],
+        arrays["Hinv"] @ arrays["J"] @ arrays["Hinv"],
+        arrays["Hinv"],
+        held=held,
     )
     rec.update(
         uid=unit.uid,
@@ -1609,7 +1616,7 @@ def _real_worker(unit: Unit) -> dict[str, Any]:
             objective=float(prm["objective"]),
         ),
         laws=laws,
-        arrays=_save_arrays(Path(prm["out"]), unit.uid, arrays),
+        arrays=saved,
         timings=dict(build_s=t_build, wall_s=time.perf_counter() - t0),
         device=str(dev),
         git=prm["git"],
@@ -1736,7 +1743,8 @@ def real_md(s: dict[str, Any]) -> str:
             ]
             L += ["", "| law | value | se claimed | se sandwich | ratio |", "|---|--:|--:|--:|--:|"]
             L += [
-                f"| {k} | {_f(w['value'], 4)} | {_f(w['se_claimed'], 3)} | {_f(w['se_sandwich'], 3)} | "
+                f"| {k}{' (held)' if w.get('held') else ''} | {_f(w['value'], 4)} | "
+                f"{_f(w['se_claimed'], 3)} | {_f(w['se_sandwich'], 3)} | "
                 f"{_f(w['ratio'])} |"
                 for k, w in c["laws"].items()
             ]

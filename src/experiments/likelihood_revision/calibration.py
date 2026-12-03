@@ -694,6 +694,27 @@ def law_values(coords: Mapping[str, float], *, uncapped: bool = False) -> dict[s
     )
 
 
+#: The flat coordinates each shared law (:data:`LAWS`) is read from.
+LAW_DEPS: dict[str, tuple[str, ...]] = dict(
+    alpha_a=("alpha_a",),
+    alpha_m=("u_alpha_m",),
+    b0=("u_blo", "u_bhi"),
+    b1=("u_blo", "u_bhi"),
+    log_sigma_nu=("log_sigma_nu",),
+    a_sigma=("a_sigma",),
+    log_s=("log_s",),
+)
+
+
+def held_laws(pinned_laws: Mapping[str, float]) -> dict[str, float]:
+    """The pinned arms' held laws (``objective.PINNED_LAWS``: ``s`` natural) in
+    the units of :data:`LAWS` (``log_s``)."""
+    out = {k: float(v) for k, v in pinned_laws.items() if k != "s"}
+    if "s" in pinned_laws:
+        out["log_s"] = math.log(float(pinned_laws["s"]))
+    return out
+
+
 def law_se(
     flat: Any,
     names: Sequence[tuple[str, int]],
@@ -701,21 +722,34 @@ def law_se(
     Hinv: np.ndarray,
     *,
     uncapped: bool = False,
+    held: Mapping[str, float] | None = None,
     step: float = 1e-6,
-) -> dict[str, dict[str, float]]:
+) -> dict[str, dict[str, Any]]:
     """Per shared law (natural units): value, claimed and sandwich standard
     errors by the delta method (central-difference Jacobian of
-    :func:`law_values`) and their variance ratio ``se_sandwich^2/se_claimed^2``."""
+    :func:`law_values` in the FITTED law coordinates only) and their variance
+    ratio ``se_sandwich^2/se_claimed^2``. A law whose coordinates the arm does
+    not fit (a pinned arm, :data:`LAW_DEPS`) is reported ``held``: its value
+    from ``held`` (natural units, :func:`held_laws`), no standard errors; a law
+    neither fitted nor in ``held`` is a ``KeyError``."""
     x = _f64(flat)
     sl = group_slices(names)
-    idx = [sl[c].start for c in LAW_COORDS]
+    coords = [c for c in LAW_COORDS if c in sl]
+    fitted = [k for k in LAWS if all(c in sl for c in LAW_DEPS[k])]
+    missing = [k for k in LAWS if k not in fitted and k not in (held or {})]
+    if missing:
+        raise KeyError(f"laws neither fitted nor held: {missing}")
+    idx = [sl[c].start for c in coords]
+    # coordinates the arm does not fit enter law_values as placeholders; only
+    # the fitted laws (which do not read them) are kept
+    pad = {c: 1.0 for c in LAW_COORDS if c not in sl}
 
     def at(v: np.ndarray) -> np.ndarray:
-        vals = law_values(dict(zip(LAW_COORDS, v)), uncapped=uncapped)
-        return np.array([vals[k] for k in LAWS])
+        vals = law_values(pad | dict(zip(coords, v)), uncapped=uncapped)
+        return np.array([vals[k] for k in fitted])
 
     base = x[idx]
-    jac = np.zeros((len(LAWS), x.size))
+    jac = np.zeros((len(fitted), x.size))
     for j, i in enumerate(idx):
         e = np.zeros(len(idx))
         e[j] = step
@@ -723,15 +757,20 @@ def law_se(
     vc = np.einsum("li,ij,lj->l", jac, Hinv, jac)
     vs = np.einsum("li,ij,lj->l", jac, V, jac)
     val = at(base)
-    return {
-        k: dict(
-            value=float(val[n]),
-            se_claimed=float(math.sqrt(max(vc[n], 0.0))),
-            se_sandwich=float(math.sqrt(max(vs[n], 0.0))),
-            ratio=float(vs[n] / vc[n]) if vc[n] > 0 else float("nan"),
-        )
-        for n, k in enumerate(LAWS)
-    }
+    out: dict[str, dict[str, Any]] = {}
+    for k in LAWS:
+        if k in fitted:
+            n = fitted.index(k)
+            out[k] = dict(
+                value=float(val[n]),
+                se_claimed=float(math.sqrt(max(vc[n], 0.0))),
+                se_sandwich=float(math.sqrt(max(vs[n], 0.0))),
+                ratio=float(vs[n] / vc[n]) if vc[n] > 0 else float("nan"),
+            )
+        else:
+            out[k] = dict(value=float((held or {})[k]), se_claimed=None, se_sandwich=None,
+                          ratio=None, held=True)  # fmt: skip
+    return out
 
 
 def best_fit(rows: Iterable[Mapping[str, Any]]) -> tuple[Mapping[str, Any] | None, bool]:
