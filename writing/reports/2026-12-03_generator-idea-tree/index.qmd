@@ -1,6 +1,6 @@
 ---
 title: "From rotor speed to sound"
-subtitle: "An idea tree for fitting the paper’s generator · 3 December 2026 · evidence through 16:32 UTC"
+subtitle: "An idea tree for fitting the paper’s generator · 3 December 2026 · evidence through 16:42 UTC"
 lang: en
 format:
   html:
@@ -16,7 +16,7 @@ execute:
 ::: {.status-lead}
 **We can reproduce a cruise spectrum without recovering the parameters that produced it.** No objective has yet passed full acceptance on D3SET, MD2 and the November flights. This tests a replacement for the paper’s staged calibration, not that calibration itself.
 
-**Latest, 16:32 UTC: a single solve converges.** One bounded L-BFGS-B solve, with no 2,000-iteration pilot (`QSLrelpw`), passes strict stationarity from both starts on each primary recording: D3SET hover, MD2 and FLY018. All three pass both held-out error margins. FLY022 r0 converges too but misses the third-octave margin. There is no full physical or common-rig acceptance: the two November flights still disagree. [What changed in the fit ↓](#n-relpw) · [Results and limits ↓](#single-solve)
+**Latest, 16:42 UTC: a single solve converges.** One bounded L-BFGS-B solve, with no 2,000-iteration pilot (`QSLrelpw`), passes strict stationarity from both starts on each primary recording: D3SET hover, MD2 and FLY018. All three pass both held-out error margins. FLY022 r0 converges too but misses the third-octave margin. With the pilot, the bounded fit now converges from four starts on each primary recording. On synthetic draws with known truth, both versions converge on 4/6 starts and fit the same two false caps. There is no full physical or common-rig acceptance: the two November flights still disagree. [What changed in the fit ↓](#n-relpw) · [Results and limits ↓](#single-solve)
 
 In the original coordinates, none of the 286 ordinary fits passes the convergence test. Earlier steps, dated: [bounded fit with pilot, 14:57 ↓](#update-1416) · [13:20 ↓](#update) · [10:13 snapshot ↓](#status) · [External baselines ↓](#external)
 :::
@@ -248,7 +248,7 @@ In the original coordinates, none of the 286 ordinary fits passes the convergenc
 <summary>
   <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Better-conditioned L-BFGS, same objective</span></span>
   <span class="badge-row"><span class="st st-testing">testing</span></span>
-  <span class="gist">FLY018 continuation waits for a fresh Hessian</span>
+  <span class="gist">At 10:13 UTC, the FLY018 continuation was waiting for a fresh Hessian</span>
 </summary>
 <div class="body">
 <p>This continues FLY018 <code>O0p</code> starts 0 and 1 with a fixed metric from a pilot Hessian, compared against identity scaling. It separates a numerical stall from a flat objective. A lower objective alone would not certify convergence.</p>
@@ -282,7 +282,7 @@ In the original coordinates, none of the 286 ordinary fits passes the convergenc
 <li>Phase variance is bounded in its natural coordinate, ln σ²<sub>φ</sub> ≤ ln 3, instead of approaching the bound through a logit.</li>
 <li>Stock L-BFGS-B runs with a diagonal scaling.</li>
 </ul>
-<p><b>What passed.</b> Every tried start passed both the objective-change and physical-movement tests, and the amended per-start checks. D3SET hover passed 4/4, with the largest held-out spread 0.069 dB; the earlier 0.000018 dB agreement held for the first pair only. MD2 passed 4/4 in a separate cohort sharing one diagonal metric (largest spread 0.059 dB). FLY018 and FLY022 each passed 2/2.</p>
+<p><b>What passed.</b> Every tried start passed both the objective-change and physical-movement tests, and the amended per-start checks. D3SET hover passed 4/4, with the largest held-out spread 0.069 dB; the earlier 0.000018 dB agreement held for the first pair only. MD2 passed 4/4 in a separate cohort sharing one diagonal metric (largest spread 0.059 dB). FLY018 passed 4/4 by 16:42 UTC, after r2 and r3 were verified (largest spread 0.0000311 dB). FLY022 passed 2/2.</p>
 <p><b>What did not.</b> FLY022 missed one held-out margin, and its reference-speed profile differs from FLY018's. The speed laws and widths are held. AM is fixed to a separate measurement; fitted phase variances still hit their upper bound. The amended per-start checks pass, but not the original no-bound-hit test. This is not independent recovery of AM and PM or proof of a global minimum.</p>
 <p>Only the dispersion weights come from the 2,000-iteration <code>O0p</code> pilot, itself not converged. The bounded solver starts from the data-driven guess or its independent perturbation, not the pilot endpoint. <a href="#n-relpw">The next step drops that pilot ↓</a></p>
 <p class="more"><a href="#update-1416">14:57 iterations and errors ↓</a></p>
@@ -293,14 +293,14 @@ In the original coordinates, none of the 286 ordinary fits passes the convergenc
 <details class="node s-supported" id="n-relpw">
 <summary>
   <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Drop the fitted pilot: <code>QSLrelpw</code> vs <code>O1pw</code></span></span>
-  <span class="badge-row"><span class="st st-supported">converged · 16:32</span></span>
+  <span class="badge-row"><span class="st st-supported">converged · 16:42</span></span>
   <span class="gist">Builds on the bounded fit above. One solve converges with weights from one forward pass; no weights at all does not converge.</span>
 </summary>
 <div class="body">
 <p><b>Builds on</b> <a href="#n-qslpw-b">the bounded solve ↑</a>. The physical model, priors, held laws and widths, and stock L-BFGS-B are unchanged. Is the fitted pilot needed at all, if its only role is to set the dispersion weights?</p>
 <p><b><code>QSLrelpw</code>: weights from one training forward.</b> The fixed class weights are estimated once at the unfitted start. Each group's scatter is measured relative to its own mean, so the weights no longer scale with the level; one bounded solve follows. There are zero pilot optimiser evaluations and one 0.33–0.58 s forward pass. The standard measurements and 24 diagonal-metric gradients remain. Both starts converge on D3SET hover, MD2 and FLY018, and all three pass both held-out margins. FLY022 r0 converges but misses the third-octave margin.</p>
-<p><b><code>O1pw</code>: no weights.</b> Every class weight is set to one. 0/4 starts are stationary after 2,000 iterations, yet all four pass both held-out margins, FLY022 included. The spectrum is good but has no numerical certificate.</p>
-<p>Removing the pilot solves a practical problem, not identifiability. <a href="#single-solve">Results and limits ↓</a></p>
+<p><b><code>O1pw</code>: no weights.</b> Every class weight is set to one. 0/4 starts are stationary after 2,000 iterations, yet all four pass both held-out margins, FLY022 included. Keeping 128 curvature pairs instead of 20 still does not rescue FLY018 r0, whose floor drifts by 0.474 dB. The spectrum is good but has no numerical certificate.</p>
+<p>On synthetic draws with known truth, <code>QSLrelpw</code> repeats the pilot version's pattern: 4/6 starts converge, with the same two false caps. Removing the pilot solves a practical problem, not identifiability. <a href="#single-solve">Results and limits ↓</a></p>
 </div>
 </details>
 </li>
@@ -431,7 +431,7 @@ In the original coordinates, none of the 286 ordinary fits passes the convergenc
 
 :::
 
-## Latest, 16:32 UTC: one solve, no pilot {#single-solve}
+## Latest, 16:42 UTC: one solve, no pilot {#single-solve}
 
 [`QSLrelpw`](#n-relpw) from the data-driven start r0. The perturbed start r1 runs only if r0 passes stationarity, the amended per-start checks and both held-out margins. Neither error may rise by more than 0.30 dB against the case's best original-objective fit.
 
@@ -446,11 +446,11 @@ FLY022 r0 failed the band margin, so its r1 was not run. On the primary recordin
 
 **Numerical is not physical validation.**
 
-- **Synthetic challenge (older `QSLpw`, not a test of `QSLrelpw`):** every planted σ^2^~φ~ ≤ 2. 4/6 starts strictly converged. D3SET and MD2 each produced a false cap. On FLY018 no start hit a cap, but both missed stationarity.
+- **Synthetic interior draws, scored with and without the pilot by 16:42:** one seed-0 draw per primary case, every planted σ^2^~φ~ ≤ 2, so not A3. Both versions show the same pattern. 4/6 starts strictly converge. D3SET (order 5) and MD2 (order 22) each fit a false cap of 3 where the truth is 2. Without the pilot, the held-out spectra lie 0.61 and 0.36 dB RMS from truth. FLY018 converges 0/2: both starts stop at 2,000 iterations with late floor movement of 0.314 and 2.574 dB, against a 0.1 dB tolerance. Yet the two held-out predictions are 0.202 and 0.203 dB RMS from truth and differ from each other by only 0.0093 dB.
 - **November agreement (A4):** the formal test of the original bounded `QSLpw` compares 91 visible orders and fails: 6.69 dB RMS against 2 dB. Only 9 of those orders pass the own-order removal test (≥ 3 dB) on both flights; they differ by 2.54 dB. The 71 orders weak on both flights carry 96.4 % of the squared mismatch. Swapping only their levels still worsens held-out order error, by +0.655 dB on FLY018 and +0.761 dB on FLY022. `QSLrelpw`'s own A4 is 6.66 dB over 91 orders, still a fail.
 - Neither fit is claimed to recover the source parameters.
 
-[Campaign record at `c1e410a0`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/docs/experiments/likelihood-revision.md?plain=1#L1167-L1286) · normalised weights [`start_relative_qsl`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/src/experiments/likelihood_revision/objective.py#L1265-L1304) · reducer [`lr_profiled_summary.py`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/scripts/lr_profiled_summary.py) · artifacts `profiled-relative-verdict/summary.md`, `profile-transport-partition/summary.md`, `bounded-recovery/<case>/s0/summary.json`
+[Updated campaign record at `80553450`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/805534509a14c25215f235a51b33c50e7f98814b/docs/experiments/likelihood-revision.md?plain=1#L1296-L1374) (synthetic panel and Conclusion) · [single-solve record at `c1e410a0`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/docs/experiments/likelihood-revision.md?plain=1#L1167-L1286) · normalised weights [`start_relative_qsl`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/src/experiments/likelihood_revision/objective.py#L1265-L1304) · reducer [`lr_profiled_summary.py`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/scripts/lr_profiled_summary.py) · artifacts `profiled-relative-verdict/summary.md`, `profiled-verdict/summary.md`, `profile-transport-partition/summary.md`, `bounded-recovery/<case>/s0/summary.json`, `bounded-recovery-relative/<case>/s0/summary.json`
 
 ## Where the four supports stood at 10:13 UTC {#status}
 
@@ -468,7 +468,7 @@ Stable spectra
 : Different starts predict nearly the same held-out mean spectrum: 0.13–0.32 dB in the table. This concerns predictions.
 
 Stationarity (convergence)
-: Compare the endpoint with the stored parameter snapshot at or just before 90% of the run. Relative objective change must be below 10⁻⁹, and each registered movement statistic must meet its tolerance. Line-level and phase-pedestal movement use medians across coordinates; floor movement uses the worst control point. This is not a guarantee that every harmonic has stopped moving. [Fits that passed ↑](#single-solve) · [External baselines under the same test ↓](#external)
+: Compare the endpoint with the stored parameter snapshot at or just before 90% of the run. The relative objective change must be below 10⁻⁹. Over the same window, the median |Δ line level| must be ≤ 0.1 dB and the worst floor-control movement ≤ 0.1 dB. The largest exponent change must be ≤ 0.02. Where fitted, |Δ log shaft scale| and the median |Δ log phase variance or width| must each be ≤ 0.05. Because line levels and phase terms are judged by their medians, this does not guarantee that every harmonic has stopped moving. [Fits that passed ↑](#single-solve) · [External baselines under the same test ↓](#external)
 
 `A1c` is not a stationarity test
 : It counts starts that agree within 0.5 dB, have no fitted bound or edge, and pass the physical sense checks. Those checks are the clean-gap floor, phase-pedestal limits at visible orders, and plausible exponents and shaft size. A pedestal *variance* at its cap is exempt. A1c can fail while spectra are stable, and it can pass for fits that never converged: FLY022 `SL2p` passes 4/4.
