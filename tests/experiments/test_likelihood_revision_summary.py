@@ -139,3 +139,39 @@ def test_prior_z_and_a1c(lr_fit) -> None:
     assert op0["floor_db"][0] == pytest.approx(-30.0 + 10.0 * b30 * math.log10(0.5))
     assert op1["floor_db"] == pytest.approx([-30.0] * len(CTRL_HZ))  # b = 0
     assert g["op_consistency"]["level_median_db"] == pytest.approx(0.0)
+
+
+def test_a1c_amendment_8(lr_fit) -> None:
+    """A1c counts W_phi caps, needs a clean S3c reference and S4's physical limit
+    (also under an uncapped arm), and ignores sigma2_phi at its cap."""
+    ok = _unit(0, -1000.0, b0=4.0, b1=0.5, s2_cap_orders=2)  # sigma2_phi caps only
+    w_cap = _unit(1, -999.0, b0=4.0, b1=0.5, s2_cap_orders=0)
+    w_cap["payload"]["params"]["pedestal"]["width_phase_hz"][-1] = V4.W_MAX_HZ
+    no_clean = _unit(2, -998.0, b0=4.0, b1=0.5, s2_cap_orders=0)
+    no_clean["readouts"]["floor_check"]["model_minus_gap_db"] = [None, -20.0, -15.0, None]
+    nonphys = _unit(3, -997.0, b0=4.0, b1=0.5, s2_cap_orders=0)
+    nonphys["payload"]["uncapped"] = True  # sigma2_phi cap 30: 5 is no cap hit, but > 3
+    nonphys["payload"]["params"]["pedestal"]["sigma2_phase"][0] = 5.0
+    rows = [ok, w_cap, no_clean, nonphys]
+    spectra = {r["uid"]: {"heldout": np.zeros((4, 5))} for r in rows}
+    g = lr_fit._summarize_group(rows, spectra, np.arange(1, K + 1), f_op=80.0)
+    fails = {x["restart"]: x["a1c_fail"] for x in g["restarts"]}
+    assert fails == {0: [], 1: ["W_phi"], 2: ["S3c n/a"], 3: ["S4"]}
+    assert g["restarts"][2]["sense"]["s3c_max_abs_db"] is None
+    assert g["a1c_restarts"] == 1
+    assert g["law_only_restarts"] == 4  # the earlier law-only count, not A1c
+    assert g["a1c_fail_counts"] == {"W_phi": 1, "S3c n/a": 1, "S4": 1}
+
+    # overall: both optimisers with n = 4, >= 3 passing each, best fits within 0.5 dB
+    def grp(n: int, a1: int, a1c: int) -> dict:
+        return dict(n_fits=n, restarts_within_0p5db_and_sensible=a1, a1c_restarts=a1c)
+
+    acc = lr_fit._acceptance
+    assert acc({"adam": grp(4, 3, 4), "lbfgs": grp(4, 4, 3)}, 0.2) == dict(
+        overall_A1="pass", overall_A1c="pass"
+    )
+    assert acc({"adam": grp(4, 3, 2), "lbfgs": grp(4, 4, 3)}, 0.7) == dict(
+        overall_A1="fail (adam-lbfgs D_fn 0.70)",
+        overall_A1c="fail (adam 2/4, adam-lbfgs D_fn 0.70)",
+    )
+    assert acc({"lbfgs": grp(4, 4, 4)}, None)["overall_A1c"] == "incomplete (adam n=0)"

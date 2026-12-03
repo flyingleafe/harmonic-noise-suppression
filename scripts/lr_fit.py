@@ -1353,9 +1353,15 @@ def _summarize_group(
         visible_sigma2_phi=_spread([np.asarray(p["pedestal"]["sigma2_phase"])[vi] for p in prs]),
         visible_w_phi_hz=_spread([np.asarray(p["pedestal"]["width_phase_hz"])[vi] for p in prs]),
     )
+    for x in per:
+        x["a1c_fail"] = _a1c_failures(x)
     near = [x for x in per if x["d_fn_db"] is not None and x["d_fn_db"] <= D_FN_TOL_DB]
     ok_restarts = sum(1 for x in near if x["sense"]["all"])
-    ok_c = sum(1 for x in near if all(x["sense"][k] for k in ("law_ok", "S2", "S5")))
+    ok_c = sum(1 for x in per if not x["a1c_fail"])
+    law_only = sum(1 for x in near if all(x["sense"][k] for k in ("law_ok", "S2", "S5")))
+    fail_kinds: Counter[str] = Counter()
+    for x in per:
+        fail_kinds.update({f.split(" x")[0] for f in x["a1c_fail"]})
     evals = [x["evaluations"] for x in per if x["evaluations"] is not None]
     objs = [x["final_objective"] for x in per]
     law_kinds: Counter[str] = Counter()
@@ -1398,6 +1404,8 @@ def _summarize_group(
         evaluations_median=float(np.median(evals)) if evals else None,
         restarts_within_0p5db_and_sensible=ok_restarts,
         a1c_restarts=ok_c,
+        a1c_fail_counts=dict(fail_kinds),
+        law_only_restarts=law_only,
         spreads=spreads,
         prior_spread_sd=prior_spread_sd,
         compact=compact,
@@ -1602,6 +1610,7 @@ def cmd_summarize(args: argparse.Namespace) -> int:
                     v4=bx["v4"],
                 )
             )
+            cross[-1].update(_acceptance(groups[arm], cross[-1]["optimisers_best_d_fn_db"]))
         out[case] = dict(
             v4_visible_orders_from=ref["uid"],
             v4_visible_orders=vis_o0.tolist(),
@@ -1666,6 +1675,51 @@ def _a1c(g: dict[str, Any]) -> str:
     return f"{g['a1c_restarts']}/{g['n_fits']}"
 
 
+def _a1c_failures(x: dict[str, Any]) -> list[str]:
+    """Why one restart fails A1c (amendment 8; empty: it passes): ``D_fn <= 0.5 dB``
+    to the group's best, no fitted-law bound hit (pinned laws never count), no
+    ``W_phi`` at its cap, S2, S3c (no clean control frequency with a gap
+    reference is ``S3c n/a``, unavailable, not a pass), S4 (the physical limit on
+    the visible orders, every arm) and S5. ``sigma2_phi`` at its cap is not counted."""
+    s = x["sense"]
+    bad = []
+    if x["d_fn_db"] is None:
+        bad.append("D_fn n/a")
+    elif x["d_fn_db"] > D_FN_TOL_DB:
+        bad.append("D_fn")
+    bad += [k if n == 1 else f"{k} x{n}" for k, n in s["law_hits"].items()]
+    w = s["pedestal_caps"]["W_phi"]
+    if w:
+        bad.append("W_phi" if w == 1 else f"W_phi x{w}")
+    if not s["S2"]:
+        bad.append("S2")
+    if s["s3c_max_abs_db"] is None:
+        bad.append("S3c n/a")
+    elif not s["S3c"]:
+        bad.append("S3c")
+    bad += [k for k in ("S4", "S5") if not s[k]]
+    return bad
+
+
+def _acceptance(by_opt: dict[str, Any], d_opt: float | None) -> dict[str, str]:
+    """Overall A1 / A1c of one arm on one case: Adam and L-BFGS each with 4
+    restarts, at least 3 passing each, and the two optimisers' best fits within
+    0.5 dB ``D_fn``; ``incomplete`` when an optimiser has fewer than 4 restarts."""
+    need = ("adam", "lbfgs")
+    short = [f"{o} n={by_opt[o]['n_fits'] if o in by_opt else 0}" for o in need
+             if o not in by_opt or by_opt[o]["n_fits"] < 4]  # fmt: skip
+    out = {}
+    for key, cnt in (("A1", "restarts_within_0p5db_and_sensible"), ("A1c", "a1c_restarts")):
+        if short:
+            out[f"overall_{key}"] = "incomplete (" + ", ".join(short) + ")"
+            continue
+        why = [f"{o} {by_opt[o][cnt]}/{by_opt[o]['n_fits']}" for o in need if by_opt[o][cnt] < 3]
+        if d_opt is None or d_opt > D_FN_TOL_DB:
+            why.append(f"adam-lbfgs D_fn {_f(d_opt, '.2f')}")
+        out[f"overall_{key}"] = "pass" if not why else "fail (" + ", ".join(why) + ")"
+    return out
+
+
 def _compact_lines(c: dict[str, Any]) -> list[str]:
     def ms(d: dict[str, float] | None) -> str:
         return "-" if d is None else f"{d['median']:.3g} [{d['spread']:.2g}]"
@@ -1673,8 +1727,8 @@ def _compact_lines(c: dict[str, Any]) -> list[str]:
     lines = [
         "| arm | opt | n | termination | obj range nats | max D_fn dB | alpha_a | alpha_m | b0 | "
         "a_sigma | sigma_nu(80) | sigma_nu(f_op) | op-level spread dB | max abs z | law caps | "
-        "ped caps | V1 | V3 | V4 | A1 | A1c |",
-        "|---|---|--:|---|--:|--:|---|---|---|---|---|---|--:|--:|---|--:|--:|--:|--:|--:|--:|",
+        "ped caps | V1 | V3 | V4 | A1 | A1c | A1c fails | law-only |",
+        "|---|---|--:|---|--:|--:|---|---|---|---|---|---|--:|--:|---|--:|--:|--:|--:|--:|--:|---|--:|",
     ]
     for arm, by_opt in c["arms"].items():
         for opt, g in by_opt.items():
@@ -1690,7 +1744,9 @@ def _compact_lines(c: dict[str, Any]) -> list[str]:
                 f"{cp['law_caps']}{f' ({kinds})' if kinds else ''} | "
                 f"{_f(cp['pedestal_caps_median'], '.1f')} | {_f(cp['v1_median'], '.4f')}{_dag(g)} | "
                 f"{_f(cp['v3_median'], '.2f')}{_dag(g)} | {_f(cp['v4_median'], '.2f')}{_dag(g)} | "
-                f"{_a1(g)} | {_a1c(g)} |"
+                f"{_a1(g)} | {_a1c(g)} | "
+                f"{', '.join(f'{k} {n}' for k, n in g['a1c_fail_counts'].items()) or '-'} | "
+                f"{g['law_only_restarts']}/{g['n_fits']} |"
             )
     return lines
 
@@ -1794,15 +1850,15 @@ def _design_lines(d: dict[str, Any]) -> list[str]:
 def _cross_arm_lines(c: dict[str, Any]) -> list[str]:
     lines = [
         "| arm | best fit | D_fn vs O0 held dB | D_fn vs O0 fit dB | adam vs lbfgs dB | "
-        "V3 dB | V4 dB |",
-        "|---|---|--:|--:|--:|--:|--:|",
+        "V3 dB | V4 dB | A1 overall | A1c overall |",
+        "|---|---|--:|--:|--:|--:|--:|---|---|",
     ]
     for x in c["cross_arm"]:
         lines.append(
             f"| {x['arm']} | {_short(x['best_uid'])} | "
             f"{_f(x['d_fn_vs_o0_heldout_db'], '.2f')} | {_f(x['d_fn_vs_o0_fit_db'], '.2f')} | "
             f"{_f(x['optimisers_best_d_fn_db'], '.2f')} | {_f(x['v3'], '.2f')} | "
-            f"{_f(x['v4'], '.2f')} |"
+            f"{_f(x['v4'], '.2f')} | {x['overall_A1']} | {x['overall_A1c']} |"
         )
     return lines
 
@@ -1854,8 +1910,14 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
         "sigma_c boxes, summed over restarts (the SL level hyperparameters live on log / logit "
         "coordinates without a box); ped caps = median per restart of the orders with sigma2_phi "
         "or W_phi at its cap; V1/V3/V4 = medians over restarts; A1 = restarts within 0.5 dB "
-        "D_fn of the best and passing S1-S5 (pre-registered); A1c = within 0.5 dB, no law cap "
-        "or edge, S2 and S5 (pedestal caps, S3 and S4 not counted).",
+        "D_fn of the best and passing S1-S5 (pre-registered); A1c (amendment 8) = restarts "
+        "within 0.5 dB D_fn of the best with no fitted-law cap or edge (pinned laws never "
+        "count), no W_phi at its cap, S2, S3c, S4 and S5 (sigma2_phi at its cap is not counted; "
+        "a restart without a clean S3c reference fails as 'S3c n/a'); A1c fails = restarts "
+        "failing each A1c condition; law-only = the earlier descriptive count (D_fn, law caps, "
+        "S2, S5 only), not A1c. Per-optimiser counts here; the overall A1/A1c (both optimisers "
+        "with n = 4, >= 3 passing each, best Adam vs best L-BFGS D_fn <= 0.5 dB; incomplete "
+        "when an optimiser is missing or short) is in each case's cross-arm table.",
         "",
         "**Prior distance**: values per restart r0/r1/..., then z = (value - prior centre) / "
         "prior sd per restart, then Δ = (max - min over restarts) / prior sd. Priors as "
@@ -2046,8 +2108,8 @@ def _detail_tables(units: list[tuple[str, str, dict[str, Any]]]) -> list[str]:
         "D_fn against the group's best restart (n/a: no fit-frame spectrum).",
         "",
         "| arm | opt | r | law caps | sigma2_phi caps | W_phi caps | S3 dB | S3c dB | "
-        "D_fn best held / fit dB |",
-        "|---|---|--:|---|--:|--:|--:|--:|---|",
+        "D_fn best held / fit dB | A1c |",
+        "|---|---|--:|---|--:|--:|--:|--:|---|---|",
     ]
     for arm, opt, g in units:
         for x in g["restarts"]:
@@ -2056,8 +2118,9 @@ def _detail_tables(units: list[tuple[str, str, dict[str, Any]]]) -> list[str]:
             lines.append(
                 f"| {arm} | {opt} | {x['restart']} | {law} | "
                 f"{s['pedestal_caps']['sigma2_phi']} | {s['pedestal_caps']['W_phi']} | "
-                f"{_f(s['s3_max_abs_db'], '.1f')} | {_f(s['s3c_max_abs_db'], '.1f')} | "
-                f"{_f(x['d_fn_db'], '.2f', 'n/a')} / {_f(x['d_fn_fit_db'], '.2f', 'n/a')} |"
+                f"{_f(s['s3_max_abs_db'], '.1f')} | {_f(s['s3c_max_abs_db'], '.1f', 'n/a')} | "
+                f"{_f(x['d_fn_db'], '.2f', 'n/a')} / {_f(x['d_fn_fit_db'], '.2f', 'n/a')} | "
+                f"{', '.join(x['a1c_fail']) or 'pass'} |"
             )
     lines.append("")
     cw = [(a, o, x) for a, o, g in units for x in g["restarts"] if x["nu"] is not None]
