@@ -3,8 +3,8 @@
 P1c, P1d, A3)::
 
     python scripts/lr_twin.py probe --cases d3set nov18 md2 --device cuda --push
-    python scripts/lr_twin.py fit  --cases d3set --arms O0 CW CW2 --device cuda --push
-    python scripts/lr_twin.py hess --cases d3set --arms O0 CW CW2 --device cuda --push
+    python scripts/lr_twin.py fit  --cases d3set --arms O0 CW SL SL2 --device cuda --push
+    python scripts/lr_twin.py hess --cases d3set --arms O0 CW SL SL2 --device cuda --push
     python scripts/lr_twin.py summarize
     python scripts/lr_twin.py real --cases md2 d3set nov18 nov22 --device cuda --push
 
@@ -23,9 +23,10 @@ Stages (outputs under ``--out``, default ``results/likelihood_revision/twins``):
   ``hess/raw/<uid>.json`` + ``hess/arrays/<uid>.npz`` (``H``, ``J``, ``Hinv``).
 * ``summarize`` — ``summary.{json,md}``: per case x arm x parameter group the
   variance ratio with its bootstrap interval, the sandwich ratios, recovery
-  from the truth start and from restarts 1-3, ``sigma_c`` of ``CW2``, the
-  prior-dominance shifts between ``CW`` and ``O0``, the P1c / A3 verdicts and
-  the twin half of P1d.
+  from the truth start and from restarts 1-3, the common-gain variances of
+  ``SL2``, the prior-dominance shifts between ``CW`` and ``O0``, the P1c / A3 /
+  P1e verdicts and the twin half of P1d. ``SL`` also fits twin B on seed 0
+  (P1e: ``sigma2_A``, ``gamma_A`` from the line classes' ``v``, ``rho``).
 * ``real`` — at the best real-data fit of each case x arm
   (``results/likelihood_revision/fits/raw``, lowest objective among converged
   restarts): FD Hessian, sandwich, sandwich standard errors of the shared laws;
@@ -56,17 +57,19 @@ OUT = Path("results/likelihood_revision/twins")
 FITS = Path("results/likelihood_revision/fits")
 TWIN_CASES = ("d3set", "nov18", "md2")  # submission order: smallest first
 REAL_CASES = ("md2", "d3set", "nov18", "nov22")
-TWIN_ARMS = ("O0", "CW", "CW2")
+TWIN_ARMS = ("O0", "CW", "SL", "SL2")
 MD2_EXTRA_ARMS = ("CWm",)
-REAL_ARMS = ("O0", "CW", "CW2")
+REAL_ARMS = ("O0", "CW", "SL", "SL2")
 SEEDS = tuple(range(8))
 RESTARTS = (1, 2, 3)
-#: sigma_c "at its lower range" (P1d twin half): under the 16th percentile of
-#: its prior, exp(log 0.2 - 1).
-SIGMA_C_LOW = 0.2 * math.exp(-1.0)
-#: "CW2 equals CW" (P1d twin half): per group the median over seeds of
-#: |theta_CW2 - theta_CW| / se_CW at most this.
-CW2_EQ_SE = 0.5
+#: Arms that also fit twin B on seed 0 (P1e: the amplitude process from SL).
+VARIANT_B_ARMS = ("SL",)
+#: "SL2 equals SL" (P1d twin half): per group the median over seeds of
+#: |theta_SL2 - theta_SL| / se_SL at most this.
+SL2_EQ_SE = 0.5
+#: SL2's common gains "vanish" (P1d twin half): every kind's common variance
+#: v_c under the 16th percentile of its prior, exp(log 0.02 - 2).
+COMMON_V_LOW = 0.02 * math.exp(-2.0)
 #: A twin fit "left the truth's basin" when, for some group, the median over
 #: its identified coordinates of |theta_hat - theta_ref| / se_sandwich exceeds
 #: BASIN_SE (truth start: theta_ref = the truth; restart r: theta_ref = seed 0's
@@ -86,8 +89,9 @@ def _arms(case: str, arms: list[str]) -> list[str]:
     return list(arms) + ([a for a in MD2_EXTRA_ARMS if a not in arms] if case == "md2" else [])
 
 
-def _uid(case: str, arm: str, seed: int, restart: int) -> str:
-    return f"{case}__{arm}__s{seed}__r{restart}"
+def _uid(case: str, arm: str, seed: int, restart: int, variant: str = "A") -> str:
+    """``<case>__<arm>__s<seed>__r<restart>``; twin variants other than A add ``__v<V>``."""
+    return f"{case}__{arm}__s{seed}__r{restart}" + ("" if variant == "A" else f"__v{variant}")
 
 
 def _device(name: str) -> Any:
@@ -167,11 +171,13 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     prm = unit.params
     torch.set_num_threads(int(prm["threads"]))
     case, arm, seed, restart = prm["case"], prm["arm"], int(prm["seed"]), int(prm["restart"])
+    variant = str(prm.get("variant", "A"))
     dev = _device(prm["device"])
     t0 = time.perf_counter()
-    cc = D.build_case(case, "fit", device=dev, twin=T.TwinSpec("A", seed))
+    cc = D.build_case(case, "fit", device=dev, twin=T.TwinSpec(variant, seed))
     t_build = time.perf_counter() - t0
-    truth = O.Fit.from_payload(cc, arm, T.incumbent_payload(case))
+    planted = T.variant_payload(T.incumbent_payload(case), variant)
+    truth = O.Fit.from_payload(cc, arm, planted)
     names = [(str(n), int(s)) for n, s in truth.names()]
     x_truth = truth.get_flat()
     obj_truth = float(truth.value_and_grad()[0])
@@ -190,7 +196,8 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
         arm=arm,
         seed=seed,
         restart=restart,
-        twin=dict(variant="A", seed=seed),
+        twin=dict(variant=variant, seed=seed),
+        planted_pedestal=planted["params"]["pedestal"],
         names=names,
         units=units,
         flat=_np(x),
@@ -215,16 +222,19 @@ def cmd_fit(args: argparse.Namespace) -> int:
     units = []
     for case in args.cases:
         for arm in _arms(case, args.arms):
-            starts = [(s, 0) for s in args.seeds] + [(0, r) for r in args.restarts]
-            for seed, restart in starts:
+            starts = [(s, 0, "A") for s in args.seeds] + [(0, r, "A") for r in args.restarts]
+            if arm in VARIANT_B_ARMS:
+                starts.append((0, 0, "B"))
+            for seed, restart, variant in starts:
                 units.append(
                     Unit(
-                        uid=_uid(case, arm, seed, restart),
+                        uid=_uid(case, arm, seed, restart, variant),
                         params=dict(
                             case=case,
                             arm=arm,
                             seed=seed,
                             restart=restart,
+                            variant=variant,
                             device=args.device,
                             threads=args.threads,
                             git=git,
@@ -420,8 +430,17 @@ def _median(vals: list[float]) -> float:
     return float(np.median(v)) if v else float("nan")
 
 
-def _basin(x: Any, ref: Any, se2: Any, names: Any, shrink_ok: Any) -> dict[str, float]:
-    """Per group: median over identified coordinates of |x - ref| / se."""
+#: Families of the objective's own parameters (dispersions, SL level chains,
+#: common gains): the twin plants no value for them, so they have no recovery
+#: error and no truth-start basin test.
+NO_TRUTH_FAMILIES = ("dispersion", "level_process", "common_gain")
+
+
+def _basin(
+    x: Any, ref: Any, se2: Any, names: Any, shrink_ok: Any, *, truth: bool
+) -> dict[str, float]:
+    """Per group: median over identified coordinates of |x - ref| / se
+    (``truth``: ``ref`` is the planted truth, groups without one skipped)."""
     import numpy as np
 
     from experiments.likelihood_revision import calibration as C
@@ -429,6 +448,8 @@ def _basin(x: Any, ref: Any, se2: Any, names: Any, shrink_ok: Any) -> dict[str, 
     d = np.abs(np.asarray(x) - np.asarray(ref)) / np.sqrt(np.asarray(se2))
     out = {}
     for g, sl in C.group_slices(names).items():
+        if truth and C.FAMILY.get(g) in NO_TRUTH_FAMILIES:
+            continue
         m = shrink_ok[sl]
         if m.any():
             out[g] = float(np.median(d[sl][m]))
@@ -494,13 +515,14 @@ def summarize(out: Path) -> dict[str, Any]:
                 [h["groups"][g]["median_ratio_identified"] for h in h0]
             )
             row["sandwich_trace_ratio"] = _median([h["groups"][g]["trace_ratio"] for h in h0])
-            row["recovery_truth_median"] = _median([r[g]["median"] for r in rec_truth])
-            row["recovery_truth_p90"] = _median([r[g]["p90"] for r in rec_truth])
-            if rec_rs:
-                row["recovery_restarts_median"] = {
-                    str(r): v[g]["median"] for r, v in rec_rs.items()
-                }
-                row["recovery_restarts_p90"] = {str(r): v[g]["p90"] for r, v in rec_rs.items()}
+            if row["family"] not in NO_TRUTH_FAMILIES:
+                row["recovery_truth_median"] = _median([r[g]["median"] for r in rec_truth])
+                row["recovery_truth_p90"] = _median([r[g]["p90"] for r in rec_truth])
+                if rec_rs:
+                    row["recovery_restarts_median"] = {
+                        str(r): v[g]["median"] for r, v in rec_rs.items()
+                    }
+                    row["recovery_restarts_p90"] = {str(r): v[g]["p90"] for r, v in rec_rs.items()}
             groups[g] = row
         cell["groups"] = groups
         cell["sandwich_trace_ratio"] = _median([h["trace_ratio"] for h in h0])
@@ -516,7 +538,7 @@ def summarize(out: Path) -> dict[str, Any]:
         cell["termination"] = {r["uid"]: r["termination"] for r in f0 + list(restarts.values())}
         # basin: truth starts against the truth, restarts against seed 0's optimum
         for r, h in zip(f0, h0):
-            dist = _basin(r["flat"], r["flat_truth"], h["se2_sandwich"], names, ident)
+            dist = _basin(r["flat"], r["flat_truth"], h["se2_sandwich"], names, ident, truth=True)
             worst = max(dist.values()) if dist else 0.0
             if worst > BASIN_SE:
                 basin_left.append(
@@ -532,7 +554,7 @@ def summarize(out: Path) -> dict[str, Any]:
             s2 = hess[_uid(case, arm, 0, 0)]["se2_sandwich"]
             for row in restarts.values():
                 gap = float(row["objective"]) - float(r0["objective"])
-                dist = _basin(row["flat"], r0["flat"], s2, names, ident)
+                dist = _basin(row["flat"], r0["flat"], s2, names, ident, truth=False)
                 worst = max(dist.values()) if dist else 0.0
                 if gap > BASIN_NATS or worst > BASIN_SE:
                     basin_left.append(
@@ -544,15 +566,15 @@ def summarize(out: Path) -> dict[str, Any]:
                             groups={g: v for g, v in dist.items() if v > BASIN_SE},
                         )
                     )
-        if arm == "CW2":
-            sl = C.group_slices(names).get("log_sigma_c")
+        if arm in ("SL2", "SL2u"):
+            sl = C.group_slices(names).get("sl_common")
             if sl is not None:
-                sc = np.exp(np.array([r["natural"] for r in f0])[:, sl])
-                cell["sigma_c"] = dict(
-                    per_kind_median=np.median(sc, axis=0).tolist(),
-                    per_kind_min=sc.min(axis=0).tolist(),
-                    per_kind_max=sc.max(axis=0).tolist(),
-                    kinds=["line", "gap"][: sc.shape[1]],
+                vc = np.exp(np.array([r["natural"] for r in f0])[:, sl][:, :2])
+                cell["common_v"] = dict(
+                    per_kind_median=np.median(vc, axis=0).tolist(),
+                    per_kind_min=vc.min(axis=0).tolist(),
+                    per_kind_max=vc.max(axis=0).tolist(),
+                    kinds=["line", "gap"],
                 )
         cells[case][arm] = cell
     # prior-dominated under CW, data-dominated under O0
@@ -570,48 +592,77 @@ def summarize(out: Path) -> dict[str, Any]:
                             shrinkage_o0=o["shrinkage_median"],
                         )
                     )
-    # P1d, twin half: sigma_c low and CW2 == CW
+    # P1d, twin half: the common gains vanish and SL2 equals SL
     p1d_twin = {}
     for case, arms in cells.items():
-        if "CW2" not in arms or "CW" not in arms:
+        if "SL2" not in arms or "SL" not in arms:
             continue
-        sc = arms["CW2"].get("sigma_c", {}).get("per_kind_median", [])
+        vc = arms["SL2"].get("common_v", {}).get("per_kind_median", [])
         diffs = {}
-        for g in arms["CW"]["groups"]:
-            seeds = [
-                s
-                for s in SEEDS
-                if _uid(case, "CW", s, 0) in hess and _uid(case, "CW2", s, 0) in fits
-            ]
-            if not seeds:
-                continue
-            sl = C.group_slices(fits[_uid(case, "CW", seeds[0], 0)]["names"])[g]
+        seeds = [
+            s for s in SEEDS if _uid(case, "SL", s, 0) in hess and _uid(case, "SL2", s, 0) in fits
+        ]
+        for g in arms["SL"]["groups"]:
             d = []
             for s in seeds:
-                a = np.asarray(fits[_uid(case, "CW", s, 0)]["flat"])[sl]
-                b_names = C.group_slices(fits[_uid(case, "CW2", s, 0)]["names"])
-                if g not in b_names:
+                a_row, b_row = fits[_uid(case, "SL", s, 0)], fits[_uid(case, "SL2", s, 0)]
+                sa, sb = C.group_slices(a_row["names"]), C.group_slices(b_row["names"])
+                if g not in sb:
                     continue
-                b = np.asarray(fits[_uid(case, "CW2", s, 0)]["flat"])[b_names[g]]
-                se = np.sqrt(np.asarray(hess[_uid(case, "CW", s, 0)]["se2"])[sl])
+                se = np.sqrt(np.asarray(hess[_uid(case, "SL", s, 0)]["se2"])[sa[g]])
+                a = np.asarray(a_row["flat"])[sa[g]]
+                b = np.asarray(b_row["flat"])[sb[g]]
                 d.append(float(np.median(np.abs(a - b) / se)))
             if d:
                 diffs[g] = float(np.median(d))
-        low = bool(sc) and all(v <= SIGMA_C_LOW for v in sc)
-        eq = bool(diffs) and all(v <= CW2_EQ_SE for v in diffs.values())
+        low = bool(vc) and all(v <= COMMON_V_LOW for v in vc)
+        eq = bool(diffs) and all(v <= SL2_EQ_SE for v in diffs.values())
         p1d_twin[case] = {
             "pass": low and eq,
-            "sigma_c_low": low,
-            "cw2_equals_cw": eq,
-            "sigma_c": sc,
+            "common_v_low": low,
+            "sl2_equals_sl": eq,
+            "common_v": vc,
             "median_abs_diff_se": diffs,
         }
+    # P1e: SL calibrated on every group, and the amplitude process from twins A and B
+    p1e = {}
+    for case in sorted({c for c, _ in pairs}):
+        amp = {}
+        for variant in ("A", "B"):
+            frow = fits.get(_uid(case, "SL", 0, 0, variant))
+            if frow is None or not frow["payload"].get("sl"):
+                continue
+            sl = frow["payload"]["sl"]
+            n_line = len(C.ORDER_GROUPS)
+            fitted = {
+                "sigma2_amp": [np.nan if v is None else v for v in sl["sigma2_A"][:n_line]],
+                "gamma_amp_hz": [np.nan if v is None else v for v in sl["gamma_A_hz"][:n_line]],
+            }
+            planted = C.planted_by_class(
+                frow["planted_pedestal"], int(frow["payload"]["pool"]["k_max"])
+            )
+            ok = [
+                i
+                for i in range(n_line)
+                if np.isfinite(planted["sigma2_amp"][i]) and sl["sum_w2"][i] is not None
+            ]
+            amp[variant] = C.p1e_amplitude(fitted, planted, classes=ok) | {"classes": ok}
+        p1e[case] = {
+            "pass": bool(amp) and len(amp) == 2 and all(a["pass"] for a in amp.values()),
+            "amplitude": amp,
+        }
+    sl_vr = C.a3_verdict(vr_by_arm.get("SL", {}))
     verdicts = dict(
         P1c=C.p1c_verdict(vr_by_arm.get("O0", {}), vr_by_arm.get("CW", {})),
         A3={arm: C.a3_verdict(v) for arm, v in vr_by_arm.items()},
         P1d_twin={
             "pass": bool(p1d_twin) and all(v["pass"] for v in p1d_twin.values()),
             "cases": p1d_twin,
+        },
+        P1e={
+            "pass": sl_vr["pass"] and bool(p1e) and all(v["pass"] for v in p1e.values()),
+            "variance_ratio": sl_vr,
+            "amplitude": p1e,
         },
     )
     return dict(
@@ -624,8 +675,9 @@ def summarize(out: Path) -> dict[str, Any]:
             variance_ratio="median over identified coords of var_seeds(theta)/mean_seeds(se^2), "
             "90% seed bootstrap",
             band=list(C.BAND),
-            sigma_c_low=SIGMA_C_LOW,
-            cw2_equals_cw_se=CW2_EQ_SE,
+            common_v_low=COMMON_V_LOW,
+            sl2_equals_sl_se=SL2_EQ_SE,
+            p1e_factors=C.P1E_FACTORS,
             basin=f"median |theta-theta_ref|/se_sandwich over identified coords of a group > "
             f"{BASIN_SE} (ref: truth for truth starts, seed-0 optimum for restarts), or restart "
             f"objective > seed-0 truth-start optimum + {BASIN_NATS} nats",
@@ -664,9 +716,22 @@ def summary_md(s: dict[str, Any]) -> str:
     L.append(f"- **P1d (twin half)** {_pf(v['P1d_twin'])}")
     for case, c in v["P1d_twin"]["cases"].items():
         L.append(
-            f"  - {case}: sigma_c per kind {[round(x, 4) for x in c['sigma_c']]} "
-            f"(low: {c['sigma_c_low']}); CW2 = CW: {c['cw2_equals_cw']}"
+            f"  - {case}: SL2 common v (line, gap) {[round(x, 5) for x in c['common_v']]} "
+            f"(vanished: {c['common_v_low']}); SL2 = SL: {c['sl2_equals_sl']}"
         )
+    p1e = v["P1e"]
+    L.append(
+        f"- **P1e** {_pf(p1e)} (SL variance ratio within [1/3, 3]: {_pf(p1e['variance_ratio'])})"
+    )
+    for case, c in p1e["variance_ratio"]["cases"].items():
+        L.append(f"  - SL {case}: {_pf(c)}" + (f", failing {c['failing']}" if c["failing"] else ""))
+    for case, c in p1e["amplitude"].items():
+        for variant, a in c["amplitude"].items():
+            L.append(
+                f"  - {case} twin {variant}: {_pf(a)}; line classes {a['classes']}; "
+                f"sigma2_A fitted/planted {[_f(x) for x in a['sigma2_amp']['ratio']]}, "
+                f"gamma_A fitted/planted {[_f(x) for x in a['gamma_amp_hz']['ratio']]}"
+            )
     L += ["", "## Prior-dominated under CW, data-dominated under O0", ""]
     if s["prior_dominated_cw_data_o0"]:
         L += ["| case | group | shrinkage CW | shrinkage O0 |", "|---|---|--:|--:|"]
@@ -690,8 +755,9 @@ def summary_md(s: dict[str, Any]) -> str:
                 f"dropped directions max {h['n_dropped_max']}); sandwich trace ratio "
                 f"{_f(c['sandwich_trace_ratio'])}"
                 + (
-                    f"; sigma_c (line, gap) median {[round(x, 4) for x in c['sigma_c']['per_kind_median']]}"
-                    if "sigma_c" in c
+                    f"; SL2 common v (line, gap) median "
+                    f"{[round(x, 5) for x in c['common_v']['per_kind_median']]}"
+                    if "common_v" in c
                     else ""
                 ),
                 "",
@@ -705,8 +771,8 @@ def summary_md(s: dict[str, Any]) -> str:
                     f"| {g} | {r['unit']} | {r['n_coords']} | {r.get('n_identified', '–')} | "
                     f"{_f(r['shrinkage_median'])} | {_f(r.get('variance_ratio'))} "
                     f"[{_f(r.get('vr_lo'))}, {_f(r.get('vr_hi'))}] | {_f(r['sandwich_median_ratio'])} | "
-                    f"{_f(r['sandwich_trace_ratio'])} | {_f(r['recovery_truth_median'])} / "
-                    f"{_f(r['recovery_truth_p90'])} | {' / '.join(_f(x) for x in rs.values()) or '–'} |"
+                    f"{_f(r['sandwich_trace_ratio'])} | {_f(r.get('recovery_truth_median'))} / "
+                    f"{_f(r.get('recovery_truth_p90'))} | {' / '.join(_f(x) for x in rs.values()) or '–'} |"
                 )
     return "\n".join(L) + "\n"
 
@@ -863,7 +929,7 @@ def real_md(s: dict[str, Any]) -> str:
     v = s["P1d_real"]
     L.append(
         f"**P1d (real half)** {_pf(v)}: median sandwich ratio over {', '.join(s['p1d_laws'])} "
-        "> 3 under CW and within [1/3, 3] under CW2."
+        "> 3 under CW and SL and within [1/3, 3] under SL2."
     )
     L += [f"- {case}: {_pf(c)} {c['median_ratio']}" for case, c in v["cases"].items()]
     for case, arms in s["cells"].items():

@@ -79,6 +79,10 @@ FAMILY: dict[str, str] = {
     "u_W": "phase",
     "log_nu": "dispersion",
     "log_sigma_c": "dispersion",
+    "sl_log_v": "level_process",
+    "sl_logit_rho": "level_process",
+    "sl_log_phi": "level_process",
+    "sl_common": "common_gain",
 }
 
 #: The flat coordinates of the shared laws (``laws`` family).
@@ -112,6 +116,10 @@ UNIT: dict[str, str] = {
     "u_W": "log",
     "log_nu": "log",
     "log_sigma_c": "log",
+    "sl_log_v": "log",
+    "sl_logit_rho": "logit",
+    "sl_log_phi": "log",
+    "sl_common": "log/logit",
 }
 
 
@@ -439,6 +447,9 @@ def natural_vector(
     units: dict[str, str] = {}
     for name, sl in group_slices(names).items():
         units[name] = "coord"
+        if name in NATURAL_FLAT:
+            units[name] = UNIT[name]
+            continue
         if name not in src:
             continue
         try:
@@ -450,6 +461,10 @@ def natural_vector(
             x[sl] = v
             units[name] = UNIT.get(name, "coord")
     return x, units
+
+
+#: Groups whose flat coordinate is already the natural one (unboxed SL chains).
+NATURAL_FLAT = ("sl_log_v", "sl_logit_rho", "sl_log_phi", "sl_common")
 
 
 def law_values(coords: Mapping[str, float], *, uncapped: bool = False) -> dict[str, float]:
@@ -573,16 +588,67 @@ def p1c_verdict(
 def p1d_verdict(
     laws: Mapping[str, Mapping[str, Mapping[str, Mapping[str, float]]]],
 ) -> dict[str, Any]:
-    """P1d, real-data part: ``laws[case][arm]`` a :func:`law_se` result. Per
-    case the median over :data:`P1D_LAWS` of the sandwich ratio must exceed 3
-    under ``CW`` and lie within [1/3, 3] under ``CW2``."""
+    """P1d (revised 2026-12-03), real-data part: ``laws[case][arm]`` a
+    :func:`law_se` result. Per case the median over :data:`P1D_LAWS` of the
+    sandwich ratio must exceed 3 under ``CW`` and ``SL`` and lie within
+    [1/3, 3] under ``SL2``."""
     cases = {}
     for case, arms in laws.items():
         med = {
             arm: float(np.median([arms[arm][k]["ratio"] for k in P1D_LAWS]))
-            for arm in ("CW", "CW2")
+            for arm in ("CW", "SL", "SL2")
             if arm in arms
         }
-        ok = "CW" in med and "CW2" in med and med["CW"] > BAND[1] and _in_band(med["CW2"])
+        ok = len(med) == 3 and med["CW"] > BAND[1] and med["SL"] > BAND[1] and _in_band(med["SL2"])
         cases[case] = {"pass": bool(ok), "median_ratio": med}
     return _verdict(cases)
+
+
+#: Line-class order groups (spec § Dispersions), inclusive.
+ORDER_GROUPS = ((1, 3), (4, 8), (9, 20), (21, 40), (41, 10**9))
+#: P1e tolerances: ``sigma2_A`` within x1.5, ``gamma_A`` within x2.
+P1E_FACTORS = dict(sigma2_amp=1.5, gamma_amp_hz=2.0)
+
+
+def amplitude_from_sl(v: Any, rho: Any, share_sq_sum: Any, hop_s: float) -> dict[str, np.ndarray]:
+    """The amplitude process of a line class from its SL level chain:
+    ``sigma2_A = v / (4 sum_r w_r^2)``, ``gamma_A = -ln rho / (2 pi hop)``."""
+    v, rho, w2 = (np.asarray(a, dtype=np.float64) for a in (v, rho, share_sq_sum))
+    return dict(
+        sigma2_amp=v / (4.0 * w2),
+        gamma_amp_hz=-np.log(rho) / (2.0 * math.pi * float(hop_s)),
+    )
+
+
+def planted_by_class(pedestal: Mapping[str, Any], k_max: int) -> dict[str, np.ndarray]:
+    """Median over the orders ``<= k_max`` of each line class of the planted
+    ``sigma2_amp`` / ``gamma_amp_hz`` (per-order arrays of a payload pedestal);
+    ``nan`` for a class without orders."""
+    out = {}
+    for key in ("sigma2_amp", "gamma_amp_hz"):
+        a = np.asarray(pedestal[key], dtype=np.float64)[: int(k_max)]
+        k = np.arange(1, a.size + 1)
+        out[key] = np.array(
+            [np.median(a[(k >= lo) & (k <= hi)]) if ((k >= lo) & (k <= hi)).any() else np.nan
+             for lo, hi in ORDER_GROUPS]
+        )  # fmt: skip
+    return out
+
+
+def p1e_amplitude(
+    fitted: Mapping[str, Any], planted: Mapping[str, Any], *, classes: Sequence[int] | None = None
+) -> dict[str, Any]:
+    """Fitted against planted ``sigma2_amp`` / ``gamma_amp_hz`` per line class:
+    the ratio and whether it lies within :data:`P1E_FACTORS` (both ways).
+    ``classes`` restricts the verdict (e.g. to the classes with visible lines)."""
+    rows: dict[str, Any] = {}
+    ok = True
+    for key, fac in P1E_FACTORS.items():
+        f = np.asarray(fitted[key], dtype=np.float64)
+        p = np.asarray(planted[key], dtype=np.float64)
+        r = f / p
+        idx = range(r.size) if classes is None else classes
+        inside = [bool(np.isfinite(r[i]) and 1.0 / fac <= r[i] <= fac) for i in idx]
+        ok &= bool(inside) and all(inside)
+        rows[key] = dict(fitted=f.tolist(), planted=p.tolist(), ratio=r.tolist(), within=inside)
+    return {"pass": ok, **rows}

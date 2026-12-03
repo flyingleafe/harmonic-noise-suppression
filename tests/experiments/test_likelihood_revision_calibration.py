@@ -195,10 +195,13 @@ def test_p1d_verdict() -> None:
     def laws(r: float) -> dict:
         return {k: dict(ratio=r) for k in C.LAWS}
 
-    ok = C.p1d_verdict({"md2": {"CW": laws(10.0), "CW2": laws(1.5)}})
-    assert ok["pass"] and ok["cases"]["md2"]["median_ratio"] == {"CW": 10.0, "CW2": 1.5}
-    bad = C.p1d_verdict({"md2": {"CW": laws(10.0), "CW2": laws(4.0)}, "nov18": {"CW": laws(2.0)}})
-    assert not bad["pass"]
+    ok = C.p1d_verdict({"md2": {"CW": laws(10.0), "SL": laws(5.0), "SL2": laws(1.5)}})
+    assert ok["pass"]
+    assert ok["cases"]["md2"]["median_ratio"] == {"CW": 10.0, "SL": 5.0, "SL2": 1.5}
+    bad = C.p1d_verdict(
+        {"md2": {"CW": laws(10.0), "SL": laws(5.0), "SL2": laws(4.0)}, "nov18": {"CW": laws(9.0)}}
+    )
+    assert not bad["pass"] and not bad["cases"]["nov18"]["pass"]
 
 
 def test_p1c_a3_verdicts() -> None:
@@ -220,3 +223,19 @@ def test_prior_hessian_and_effective_prior_var() -> None:
     np.testing.assert_allclose(H, A, rtol=1e-8)
     pv = C.effective_prior_var(np.array([4.0, np.inf, np.inf]), np.diag([1.0, 2.0, -1.0]))
     np.testing.assert_allclose(pv, [4.0, 0.5, np.inf])
+
+
+def test_p1e_amplitude_mapping() -> None:
+    hop = 0.01
+    amp = C.amplitude_from_sl([0.4, 0.2], [np.exp(-2 * np.pi * 5 * hop)] * 2, [0.25, 0.5], hop)
+    np.testing.assert_allclose(amp["sigma2_amp"], [0.4, 0.1])
+    np.testing.assert_allclose(amp["gamma_amp_hz"], [5.0, 5.0])
+    ped = dict(sigma2_amp=[0.4] * 3 + [0.1] * 5 + [0.2] * 12, gamma_amp_hz=[5.0] * 20)
+    planted = C.planted_by_class(ped, k_max=8)
+    np.testing.assert_allclose(planted["sigma2_amp"][:2], [0.4, 0.1])
+    assert np.isnan(planted["sigma2_amp"][2:]).all()
+    two = {k: v[:2] for k, v in planted.items()}
+    out = C.p1e_amplitude(amp, two, classes=[0, 1])
+    assert out["pass"] and out["sigma2_amp"]["within"] == [True, True]
+    worse = dict(amp, gamma_amp_hz=np.array([11.0, 5.0]))
+    assert not C.p1e_amplitude(worse, two, classes=[0, 1])["pass"]
