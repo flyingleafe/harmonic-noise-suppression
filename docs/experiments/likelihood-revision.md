@@ -801,6 +801,19 @@ distinguished the allocations in the six passing pairs. This does not
 demonstrate recovery of unconstrained AM and PM on real recordings.
 Source: `matched-modulation/summary.md`.
 
+The first complete pinned-truth calibration cell is MD2 `QSLp` (widths
+**free**, unlike `QSLpw`): eight independent renders, three additional
+starts on seed 0, eleven polish records and both expected Hessians. All
+records match `md2__SL2p__lbfgs__r0`, digest `b6685dc36ead…`. Across the
+eight renders the empirical-to-curvature variance ratio is 0.46 for the
+aerodynamic line levels and 2.00 for log shaft size, both within the A3
+interval [1/3, 3]. It is **0.109** for the per-order mean line levels,
+**0.052** for floor shape and **0.046** for phase-width coordinates: this
+cell fails the all-groups rule. None of its eleven plain L-BFGS fits
+passed stationarity; all eight truth-start polishes hit their step limit.
+These ratios describe the computed endpoints, not proven optima.
+Sources: `twinsP/{manifest,fit,hess,polish}`, MD2 `QSLp` slice only.
+
 ### External baselines under the same numerical question
 
 The Yang pulse adapter solves the equalizer by linear least squares for
@@ -826,8 +839,8 @@ fit receipt of `genpaper-r7-regimes-cpu-170b8a` (SHA-256 `4bbbc33bb786…`).
 
 ## Conclusion
 
-**Interim decision (3 December, before the bounded-solver and P-bootstrap
-results): no production cutover.** For synthesis on the observed cruise
+**Interim decision (3 December, before the full bounded-solver and
+pinned-bootstrap results): no production cutover.** For synthesis on the observed cruise
 support, restart agreement in the spectrum is attainable. It does not
 certify the inferred speed laws, the phase-width/floor split, or numerical
 convergence. The paper's staged fit is not one of the plain-optimiser arms.
