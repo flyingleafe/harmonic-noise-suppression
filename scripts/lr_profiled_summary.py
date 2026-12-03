@@ -397,12 +397,15 @@ def _curv_laws(c18: dict[str, Any], c22: dict[str, Any]) -> dict[str, dict[str, 
         for c, cv in (("nov18", c18), ("nov22", c22)):
             d = cv.get(law) or {}
             se = d.get("se_sandwich")
+            bound = d.get("bound")
             if not d:
                 why.append(f"{c}: no {law}")
             elif not (d.get("certified") and (cv.get("sandwich") or {}).get("certified")):
                 why.append(f"{c}: sandwich not certified")
-            elif d.get("bound"):
-                why.append(f"{c}: at bound {d['bound']} (no two-sided se)")
+            elif bound in ("lower", "upper"):
+                why.append(f"{c}: at bound {bound} (no two-sided se)")
+            elif bound != "free":
+                why.append(f"{c}: unknown or missing bound status {bound!r}")
             elif se is None or not math.isfinite(se) or se <= 0:
                 why.append(f"{c}: no finite sandwich se")
             else:

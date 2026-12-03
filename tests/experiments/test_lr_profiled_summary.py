@@ -80,7 +80,7 @@ def _curv(reducer, tmp: Path, bounded: Path, row: dict, est: float, se: float, *
         ),
         sandwich=dict(certified=True),
         log_sigma_nu=dict(
-            estimate=est, se_sandwich=se, certified=True, bound=kw.pop("bound", None)
+            estimate=est, se_sandwich=se, certified=True, bound=kw.pop("bound", "free")
         ),
     )
     (tmp / "raw").mkdir(parents=True, exist_ok=True)
@@ -136,6 +136,19 @@ def test_a4_law_gate_needs_exactly_matched_r0_curvature(reducer, tmp_path) -> No
         a4["laws"]["log_sigma_nu"]["check"].startswith("missing")
         and "no curvature input" in a4["policy"]
     )
+
+
+@pytest.mark.parametrize("bound", [None, "other", "upper"])
+def test_a4_law_gate_rejects_nonfree_bound_status(reducer, bound) -> None:
+    law = dict(estimate=1.8, se_sandwich=0.05, certified=True, bound="free")
+    a = dict(log_sigma_nu=law, sandwich=dict(certified=True))
+    other = dict(law, bound=bound)
+    if bound is None:
+        del other["bound"]
+    b = dict(a, log_sigma_nu=other)
+    result = reducer._curv_laws(a, b)["log_sigma_nu"]
+    reason = "at bound upper" if bound == "upper" else "unknown or missing bound status"
+    assert result["check"].startswith("missing") and reason in result["check"]
 
 
 def test_o1pw_selects_only_its_own_units(reducer, tmp_path) -> None:
