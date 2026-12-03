@@ -53,6 +53,7 @@ import json
 import math
 import subprocess
 import sys
+import threading
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -118,42 +119,53 @@ def _push(path: Path) -> None:
         print(f"!! push {path} failed ({r.returncode})", flush=True)
 
 
+#: Seconds between the publishing checks of a ``--push`` run.
+PUSH_EVERY_S = 60.0
+
+
+def _state(out: Path) -> tuple[int, float]:
+    files = [p for p in out.rglob("*") if p.is_file()] if out.exists() else []
+    return len(files), max((p.stat().st_mtime for p in files), default=0.0)
+
+
 def _run(units: list[Unit], worker: Any, out: Path, args: argparse.Namespace) -> int:
-    """One gridrun per unit with a push after each when ``--push`` (serial on
-    the job's one GPU), else one gridrun over all units."""
+    """One gridrun over all units (``--jobs`` spawned workers sharing the job's
+    GPU). With ``--push`` a thread publishes the stage directory whenever a
+    unit has landed (checked every :data:`PUSH_EVERY_S`) and once at the end, so
+    a killed job loses at most the running units."""
     if args.list:
         for u in units:
             print(u.uid)
         return 0
-    resume = not args.no_resume
-    if not args.push:
+    stop = threading.Event()
+
+    def pusher() -> None:
+        seen = _state(out)
+        while not stop.wait(PUSH_EVERY_S):
+            now = _state(out)
+            if now != seen:
+                _push(out)
+                seen = _state(out)
+
+    thread = threading.Thread(target=pusher, daemon=True) if args.push else None
+    if thread is not None:
+        thread.start()
+    try:
         res = run_grid(
             units,
             worker,
             out,
             jobs=args.jobs,
-            resume=resume,
+            resume=not args.no_resume,
             mp_context="spawn",
             summary_name="grid_summary.json",
         )
-        return res.exit_code
-    code = 0
-    for u in units:
-        res = run_grid(
-            [u],
-            worker,
-            out,
-            jobs=1,
-            resume=resume,
-            mp_context="spawn",
-            summary_name="grid_summary.json",
-            verbose=False,
-        )
-        print((u.uid, "failed" if res.n_failed else "skip" if res.n_skipped else "ok"), flush=True)
-        code |= res.exit_code
-        if res.n_ok or res.n_failed:
+    finally:
+        if thread is not None:
+            stop.set()
+            thread.join()
             _push(out)
-    return code
+    return res.exit_code
 
 
 def _only(units: list[Unit], only: list[str] | None) -> list[Unit]:
@@ -233,7 +245,8 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     nat_truth, units = C.natural_vector(truth.payload(), names, x_truth)
     fit = truth if restart == 0 else O.Fit(cc, arm, init=OP.restart_init(cc, arm, restart))
     t1 = time.perf_counter()
-    rec, x_mid, it_mid = _lbfgs_midpoint(OP, fit, TWIN_DEADLINE_S[case])
+    deadline = TWIN_DEADLINE_S[case] * float(prm.get("deadline_scale", 1.0))
+    rec, x_mid, it_mid = _lbfgs_midpoint(OP, fit, deadline)
     fit.record = {k: v for k, v in rec.items() if k != "trace"}
     t_fit = time.perf_counter() - t1
     pay = fit.payload()
@@ -296,6 +309,7 @@ def cmd_fit(args: argparse.Namespace) -> int:
                             restart=restart,
                             variant=variant,
                             device=args.device,
+                            deadline_scale=args.deadline_scale,
                             threads=args.threads,
                             git=git,
                         ),
@@ -1352,6 +1366,12 @@ def main() -> int:
         p.add_argument("--device", default="auto")
         p.add_argument("--threads", type=int, default=4)
         p.add_argument("--rel-step", type=float, default=1e-3)
+        p.add_argument(
+            "--deadline-scale",
+            type=float,
+            default=1.0,
+            help="fit: multiply the per-fit deadline (packed jobs share one GPU)",
+        )
         p.add_argument("--fits", type=Path, default=FITS)
         p.add_argument("--push", action="store_true", help="r2sync push after every unit")
         p.add_argument("--list", action="store_true", help="print the unit ids and exit")

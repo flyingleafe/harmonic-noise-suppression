@@ -129,11 +129,13 @@ UNIT: dict[str, str] = {
 
 
 def group_slices(names: Sequence[tuple[str, int]]) -> dict[str, slice]:
-    """``{group: slice}`` of the flat vector from ``Fit.names()``."""
+    """``{group: slice}`` of the flat vector from ``Fit.names()``; groups without
+    coordinates (e.g. the motor profile of a rig without motor lines) are left out."""
     out: dict[str, slice] = {}
     i = 0
     for name, size in names:
-        out[name] = slice(i, i + int(size))
+        if int(size) > 0:
+            out[name] = slice(i, i + int(size))
         i += int(size)
     return out
 
