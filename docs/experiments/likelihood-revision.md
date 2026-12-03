@@ -841,6 +841,14 @@ interval [1/3, 3]. It is **0.109** for the per-order mean line levels,
 cell fails the all-groups rule. None of its eleven plain L-BFGS fits
 passed stationarity; all eight truth-start polishes hit their step limit.
 These ratios describe the computed endpoints, not proven optima.
+Comparing repeat-fit spread to the *penalised-estimator* reference
+`diag(H⁺ H_data H⁺)` rather than to posterior curvature changes the
+aerodynamic results: empirical/reference is 0.91 for individual levels
+(236 of 269 eligible coordinates retained) and 1.16 for the per-order
+means (57/68). That does not cure floor shape (0.057, 3/3) or phase
+width (0.0029, 32/36). Nineteen negative Hessian modes were discarded;
+the shaft-size coordinate has no positive local sampling reference.
+These are conditional diagnostics, **not** a replacement pass for A3.
 Sources: `twinsP/{manifest,fit,hess,polish}`, MD2 `QSLp` slice only.
 
 ### External baselines under the same numerical question
