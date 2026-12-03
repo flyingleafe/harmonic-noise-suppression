@@ -43,6 +43,21 @@ floor 3.4 dB above the rendered one (``scripts/lr_twincheck.py``, 2026-12-03).
 :func:`planted_payload` re-expresses the floor in the case's measured
 coordinates (``z' = (sigma_B L)^{-1} (ctrl - mu)``), which is exact: the same
 control values, so the same floor, for the renderer and the forward.
+
+Render chain: the forward multiplies its expectation by
+:func:`experiments.stochastic_fit.stage2.render_transfer_power` (the work-rate
+anti-alias times the ``sr_work -> sr`` ``resample_poly`` decimator: -0.26 dB at
+7 kHz, -1.85 dB at 7.5 kHz, -4.9 dB at 7.9 kHz), but the v4 renderer
+synthesises the floor and every line under the anti-alias passband straight at
+the output rate (``render._render_noise_v4``, "FLOOR ... straight at the output
+rate"), with only the output-rate anti-alias (flat to 7.9 kHz) — no decimator.
+Uncompensated, the twins of the 16 kHz cases read +0.5-0.6 dB over the forward
+in the 4-8 kHz octave (expected from the two responses: +0.60 dB). Every twin
+window is therefore filtered by :func:`forward_transfer`, the forward's own
+amplitude response ``sqrt(render_transfer_power)``: in the analysis band
+(``<= 7898 Hz``) the twin then carries the transfer the forward applies, to the
+output-rate anti-alias's 0.01 dB ripple (the orders the renderer does take
+through the decimator lie above 7.9 kHz).
 """
 
 from __future__ import annotations
@@ -77,6 +92,11 @@ S_B0, S_B1 = 3.0, 0.5
 S_STATIC_REL = 2.5e-3
 S_SIGMA2_PHASE_MAX = 2.0
 S_WIDTH_PHASE_MAX_HZ = 12.0
+#: The work rate of the compensated render chain (32 and 64 kHz, the cases'
+#: ``sr_work``, agree to 0.001 dB in the band).
+TRANSFER_WORK_RATE = 32000
+#: Reflection padding (samples) of the zero-phase FFT filter of :func:`forward_transfer`.
+TRANSFER_PAD = 4096
 
 
 @dataclass(frozen=True)
@@ -182,8 +202,30 @@ def planted_payload(pay: dict[str, Any], case: Any) -> dict[str, Any]:
     return out
 
 
+def _transfer_amplitude(n: int, sr: int) -> np.ndarray:
+    from experiments.stochastic_fit.stage2 import render_transfer_power
+
+    f = np.fft.rfftfreq(n, d=1.0 / float(sr))
+    return np.sqrt(
+        render_transfer_power(f, sample_rate_work=TRANSFER_WORK_RATE, sample_rate_out=int(sr))
+    )
+
+
+def forward_transfer(audio: np.ndarray, sr: int) -> np.ndarray:
+    """``audio (M, N)`` through the zero-phase amplitude response
+    ``sqrt(render_transfer_power)`` the forward applies (module docstring),
+    reflection-padded by :data:`TRANSFER_PAD` against circular wrap."""
+    x = np.asarray(audio, dtype=np.float64)
+    pad = min(TRANSFER_PAD, x.shape[-1] - 1)
+    xp = np.pad(x, ((0, 0), (pad, pad)), mode="reflect")
+    n = xp.shape[-1]
+    y = np.fft.irfft(np.fft.rfft(xp, axis=-1) * _transfer_amplitude(n, int(sr)), n=n, axis=-1)
+    return y[:, pad : pad + x.shape[-1]]
+
+
 def render_windows(case: str, wins: list[Window], twin: TwinSpec) -> list[Window]:
-    """``wins`` with their audio replaced by renders of the variant payload."""
+    """``wins`` with their audio replaced by renders of the variant payload,
+    filtered by :func:`forward_transfer`."""
     from data_processing.noise_model.render import render_noise
 
     pay = truth_payload(case, twin)
@@ -194,7 +236,7 @@ def render_windows(case: str, wins: list[Window], twin: TwinSpec) -> list[Window
         seed = int(np.random.SeedSequence([int(twin.seed), s, i]).generate_state(1)[0])
         audio = render_noise(pay, np.asarray(w.rps, dtype=np.float64), sr=int(w.sr),
                              n_mics=n_mics, seed=seed)  # fmt: skip
-        audio = np.asarray(audio, dtype=np.float64)
+        audio = forward_transfer(np.asarray(audio, dtype=np.float64), int(w.sr))
         if audio.shape != w.audio.shape or not np.all(np.isfinite(audio)):
             raise ValueError(f"twin render of {w.name}: {audio.shape} vs {w.audio.shape}")
         out.append(replace(w, audio=audio))
