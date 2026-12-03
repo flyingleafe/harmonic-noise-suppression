@@ -1643,6 +1643,13 @@ def cmd_summarize(args: argparse.Namespace) -> int:
                 for key in ("heldout", "fit")
                 if f"{key}_db" in z.files
             }
+    overlay = (
+        _mean_overlay(rows, spectra, Path(args.mean_readouts))
+        if args.mean_readouts
+        else dict(replaced=[], pending=[])
+    )
+    dest = Path(args.summary_out or fits)
+    dest.mkdir(parents=True, exist_ok=True)
     out: dict[str, Any] = {}
     for case in sorted({r["case"] for r in rows}):
         cr = [r for r in rows if r["case"] == case]
@@ -1697,11 +1704,23 @@ def cmd_summarize(args: argparse.Namespace) -> int:
         )
     cross_flight = _cross_flight(out)
     summary = dict(cases=out, cross_flight=cross_flight, law_priors=_law_priors())
-    (fits / "summary.json").write_text(json.dumps(_finite(summary), indent=1))
-    n_lines = _write_fits_md(fits, out, cross_flight)
+    (dest / "summary.json").write_text(json.dumps(_finite(summary), indent=1))
+    n_lines = _write_fits_md(dest, out, cross_flight)
+    sandwich = Path(args.real_sandwich) if args.real_sandwich else None
+    verdict = dict(
+        stationarity=dict(
+            n_units=len(rows), n_converged=sum(bool(r.get("converged")) for r in rows)
+        ),
+        mean_overlay=dict(source=args.mean_readouts, **overlay),
+        a2=_a2(out),
+        a4=_a4(out, {r["uid"]: r for r in rows}, sandwich, cross_flight),
+    )
+    (dest / "verdict.json").write_text(json.dumps(_finite(verdict), indent=1))
+    n_verdict = _write_verdict_md(dest, verdict)
     print(
-        f"wrote {fits / 'summary.json'}, summary.md ({n_lines} lines) and summary_detail.md "
-        f"({len(rows)} units)"
+        f"wrote {dest}/summary.json, summary.md ({n_lines} lines), summary_detail.md, "
+        f"verdict.json and verdict.md ({n_verdict} lines) ({len(rows)} units; mean overlay: "
+        f"{len(overlay['replaced'])} replaced, {len(overlay['pending'])} pending)"
     )
     return 0
 
@@ -1742,11 +1761,13 @@ def _dag(g: dict[str, Any]) -> str:
 
 
 def _a1(g: dict[str, Any]) -> str:
-    return f"{g['restarts_within_0p5db_and_sensible']}/{g['n_fits']}"
+    n = f"{g['restarts_within_0p5db_and_sensible']}/{g['n_fits']}"
+    return f"unscored† ({n})" if _dag(g) else n
 
 
 def _a1c(g: dict[str, Any]) -> str:
-    return f"{g['a1c_restarts']}/{g['n_fits']}"
+    n = f"{g['a1c_restarts']}/{g['n_fits']}"
+    return f"unscored† ({n})" if _dag(g) else n
 
 
 def _a1c_failures(x: dict[str, Any]) -> list[str]:
@@ -1782,8 +1803,12 @@ def _acceptance(by_opt: dict[str, Any], d_opt: float | None) -> dict[str, str]:
     need = ("adam", "lbfgs")
     short = [f"{o} n={by_opt[o]['n_fits'] if o in by_opt else 0}" for o in need
              if o not in by_opt or by_opt[o]["n_fits"] < 4]  # fmt: skip
+    pending = any(x["median_readouts"] for g in by_opt.values() for x in g.get("restarts", []))
     out = {}
     for key, cnt in (("A1", "restarts_within_0p5db_and_sensible"), ("A1c", "a1c_restarts")):
+        if pending:
+            out[f"overall_{key}"] = "unscored (median readouts pending)"
+            continue
         if short:
             out[f"overall_{key}"] = "incomplete (" + ", ".join(short) + ")"
             continue
@@ -1858,6 +1883,330 @@ def _qsl_lines(c: dict[str, Any]) -> list[str]:
             f"{q['dof']['blk'][i]} / {q['dof']['win'][i]} |"
         )
     return lines + [""]
+
+
+# ── final readout: mean-power overlay, A2, A4 ────────────────────────────────
+
+#: The laws of the time-block sandwich (``lr_twin.py real``), in its coordinates.
+SANDWICH_LAWS = ("alpha_a", "alpha_m", "b0", "b1", "log_sigma_nu", "a_sigma", "log_s")
+A2_MARGIN_DB = 0.30
+A4_PROFILE_DB = 2.0
+A4_LAW_Z = 3.0
+
+
+def _overlay_key(row: dict[str, Any]) -> str:
+    """What a mean-power replacement must share with the original unit: uid,
+    optimiser, restart, objective, acoustic params and the SL fitted hyperparameters
+    (not the added ``sl.mean_power_offsets_db``)."""
+    pay = row["payload"]
+    return json.dumps(
+        dict(
+            uid=row["uid"],
+            optimiser=row["optimiser"],
+            restart=row["restart"],
+            objective=row["final_objective"],
+            params=pay["params"],
+            hyper=(pay.get("sl") or {}).get("hyper"),
+        ),
+        sort_keys=True,
+    )
+
+
+def _mean_overlay(rows: list[dict[str, Any]], spectra: dict[str, Any], root: Path) -> dict:
+    """Read-only overlay of mean-power readouts (``<root>/{raw,spectra}``, written by
+    ``readout``) over median-centred units still in the median convention; nothing
+    is copied. A replacement is taken only whole (unit and spectra) and only if
+    :func:`_overlay_key` matches, its readouts are in the mean convention and its
+    spectra exist with the original shapes; any mismatch aborts with the reasons.
+    Units without a replacement stay as they are (``pending``: † and unscored)."""
+    import numpy as np
+
+    res: dict[str, list[str]] = dict(replaced=[], pending=[])
+    errors = []
+    for i, r in enumerate(rows):
+        sl = r["payload"].get("sl") or {}
+        if sl.get("centre") != "median" or r["readouts"].get("convention") == "mean":
+            continue
+        p, sp = root / "raw" / f"{r['uid']}.json", root / "spectra" / f"{r['uid']}.npz"
+        if not p.is_file():
+            res["pending"].append(r["uid"])
+            continue
+        m = json.loads(p.read_text())
+        why = []
+        if _overlay_key(m) != _overlay_key(r):
+            why.append("uid/optimiser/restart/objective/params/SL hyperparameters differ")
+        ro = m.get("readouts") or {}
+        if ro.get("convention") != "mean" or (ro.get("heldout") or {}).get("convention") != "mean":
+            why.append("readouts not in the mean convention")
+        new: dict[str, Any] = {}
+        if not sp.is_file():
+            why.append("corrected spectra missing")
+        else:
+            with np.load(sp) as z:
+                new = {
+                    k: np.asarray(z[f"{k}_db"], dtype=np.float64)
+                    for k in ("heldout", "fit")
+                    if f"{k}_db" in z.files
+                }
+            old = spectra.get(r["uid"], {})
+            for k in ("heldout", "fit"):
+                if k in old and (k not in new or new[k].shape != old[k].shape):
+                    why.append(f"{k} spectrum missing or of another shape")
+            if "heldout" not in new:
+                why.append("heldout spectrum missing")
+        if why:
+            errors.append(f"{r['uid']}: " + "; ".join(why))
+            continue
+        rows[i] = m
+        spectra[r["uid"]] = new
+        res["replaced"].append(r["uid"])
+    if errors:
+        raise SystemExit("mean-readout overlay mismatch (nothing mixed):\n  " + "\n  ".join(errors))
+    return res
+
+
+def _restart_of(c: dict[str, Any], uid: str) -> dict[str, Any]:
+    return next(
+        x
+        for by in c["arms"].values()
+        for g in by.values()
+        for x in g["restarts"]
+        if x["uid"] == uid
+    )
+
+
+def _a2(out: dict[str, Any]) -> list[dict[str, Any]]:
+    """A2 per case and arm: the arm's lowest-objective endpoint against the case's
+    best O0 fit, held-out V3 and V4 (V4 on that O0 fit's visible orders), each
+    within :data:`A2_MARGIN_DB`; unscored while either readout is median-convention."""
+    res = []
+    for case, c in out.items():
+        ref = _restart_of(c, c["v4_visible_orders_from"])
+        for x in c["cross_arm"]:
+            b = _restart_of(c, x["best_uid"])
+            pending = b["median_readouts"] or ref["median_readouts"]
+            row: dict[str, Any] = dict(
+                case=case,
+                arm=x["arm"],
+                endpoint=b["uid"],
+                o0_reference=ref["uid"],
+                completeness=", ".join(
+                    f"{o} n={g['n_fits']}" for o, g in c["arms"][x["arm"]].items()
+                ),
+            )
+            for v in ("v3", "v4"):
+                d = None if b[v] is None or ref[v] is None else b[v] - ref[v]
+                row[f"d_{v}_db"] = d
+                row[f"{v}_check"] = (
+                    "unscored (median readouts pending)"
+                    if pending
+                    else "missing"
+                    if d is None
+                    else "pass"
+                    if d <= A2_MARGIN_DB
+                    else "fail"
+                )
+            res.append(row)
+    return res
+
+
+def _a4_profile(r18: dict[str, Any], r22: dict[str, Any]) -> dict[str, Any]:
+    """The visible mean profile ``hierarchy.pbar_aero_db`` (at the reference speed;
+    median-centred arms with their line-class mean-power offsets) over the orders
+    visible (line over floor >= 3 dB on the fit frames) at both endpoints: rms of
+    nov22 - nov18 and the 2 dB test."""
+    import numpy as np
+
+    from experiments.likelihood_revision import groups as GR
+
+    vis, pbar = [], []
+    for r in (r18, r22):
+        pay = r["payload"]
+        fo = r["readouts"]["fit_orders"]
+        vis.append(set(_visible(fo["exp"], fo["floor"], int(pay["pool"]["k_max"])).tolist()))
+        hier = pay.get("hierarchy") or {}
+        p = np.asarray(
+            hier["pbar_aero_db"]
+            if "pbar_aero_db" in hier
+            else np.mean(pay["params"]["profile_aero_db"], axis=0),
+            dtype=np.float64,
+        )
+        off = _mean_offsets_db(pay)
+        if off is not None:
+            p = p + off[GR._line_class(np.arange(1, p.size + 1))]
+        pbar.append(p)
+    n = min(p.size for p in pbar)
+    ks = np.asarray(sorted(k for k in vis[0] & vis[1] if k <= n), dtype=np.int64)
+    d = pbar[1][ks - 1] - pbar[0][ks - 1]
+    rms = float(np.sqrt(np.mean(d**2))) if ks.size else None
+    return dict(
+        orders=ks.tolist(),
+        n_orders=int(ks.size),
+        rms_db=rms,
+        check="missing (no common visible order)"
+        if rms is None
+        else "pass"
+        if rms <= A4_PROFILE_DB
+        else "fail",
+    )
+
+
+def _a4_laws(
+    sw18: dict[str, Any] | None, sw22: dict[str, Any] | None, held: set[str]
+) -> dict[str, dict[str, Any]]:
+    """Per sandwich law: ``held`` (pinned by the arm, not measured), ``missing`` (no
+    sandwich on a flight, or no valid SE), else ``|d| / hypot(se18, se22)`` and the
+    3-SE test."""
+    res = {}
+    for law in SANDWICH_LAWS:
+        if law in held:
+            res[law] = dict(check="held")
+            continue
+        a = (sw18 or {}).get("laws", {}).get(law)
+        b = (sw22 or {}).get("laws", {}).get(law)
+        if a is None or b is None:
+            res[law] = dict(check="missing (no sandwich)")
+            continue
+        se = [x.get("se_sandwich") for x in (a, b)]
+        if not all(s is not None and math.isfinite(s) and s > 0 for s in se):
+            res[law] = dict(check="missing (no valid SE)")
+            continue
+        z = abs(b["value"] - a["value"]) / math.hypot(*se)
+        res[law] = dict(
+            nov18=a["value"], nov22=b["value"], se18=se[0], se22=se[1], z=z,
+            check="pass" if z <= A4_LAW_Z else "fail",
+        )  # fmt: skip
+    return res
+
+
+def _a4(
+    out: dict[str, Any],
+    rows_by_uid: dict[str, dict[str, Any]],
+    sandwich: Path | None,
+    cross_flight: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """A4 per arm on nov18 vs nov22 at the time-block sandwich's endpoints (the
+    arm's lowest-objective endpoint where a flight has no sandwich; its law gate
+    is then missing). The amendment-10 strong-order profile at f_op (best L-BFGS
+    endpoints, other orders) is carried beside it, not mixed in."""
+    if "nov18" not in out or "nov22" not in out:
+        return []
+    strong = {x["arm"]: x for x in cross_flight}
+    res = []
+    for arm in sorted(set(out["nov18"]["arms"]) & set(out["nov22"]["arms"]), key=_arm_order):
+        ends, sws, notes = {}, {}, []
+        for c in ("nov18", "nov22"):
+            path = sandwich / f"{c}__{arm}.json" if sandwich else None
+            rec = json.loads(path.read_text()) if path is not None and path.is_file() else None
+            sw_uid = Path(rec["source"]["path"]).stem if rec else None
+            row = rows_by_uid.get(sw_uid) if sw_uid else None
+            if rec is not None and (
+                row is None or row["final_objective"] != rec["source"]["objective"]
+            ):
+                notes.append(f"{c}: sandwich endpoint {sw_uid} does not match the fit units")
+                rec, row = None, None
+            elif rec is None:
+                err = path is not None and path.with_suffix(".err").is_file()
+                notes.append(f"{c}: no time-block sandwich" + (" (job failed)" if err else ""))
+            if row is None:
+                cand = [r for r in rows_by_uid.values() if r["case"] == c and r["arm"] == arm]
+                row = min(cand, key=lambda r: r["final_objective"])
+            ends[c], sws[c] = row, rec
+        held = {"log_s" if k == "ln_s" else k for k in _pinned_laws(ends["nov18"]["payload"])}
+        laws = _a4_laws(sws["nov18"], sws["nov22"], held)
+        prof = _a4_profile(ends["nov18"], ends["nov22"])
+        checks = [prof["check"]] + [v["check"] for v in laws.values() if v["check"] != "held"]
+        pending = any(
+            (r["payload"].get("sl") or {}).get("centre") == "median"
+            and r["readouts"].get("convention") != "mean"
+            for r in ends.values()
+        )
+        overall = (
+            "fail"
+            if "fail" in checks
+            else "incomplete"
+            if any(ch.startswith("missing") for ch in checks)
+            else "pass"
+        )
+        s = strong.get(arm) or {}
+        res.append(
+            dict(
+                arm=arm,
+                endpoints={c: r["uid"] for c, r in ends.items()},
+                sandwich={c: sws[c] is not None for c in ends},
+                converged={c: bool(r.get("converged")) for c, r in ends.items()},
+                notes=notes,
+                visible_profile=prof,
+                laws=laws,
+                overall=overall,
+                median_readouts_pending=pending,
+                strong_profile_f_op=dict(
+                    rms_db=s.get("level_rms_db"),
+                    n_orders=s.get("n_orders"),
+                    endpoints=s.get("best"),
+                ),
+            )
+        )
+    return res
+
+
+def _write_verdict_md(dest: Path, v: dict[str, Any]) -> int:
+    st, ov = v["stationarity"], v["mean_overlay"]
+    lines = [
+        "# Likelihood revision: final A2 / A4 readout",
+        "",
+        f"Stationarity: {st['n_converged']} of {st['n_units']} fit units converged "
+        "(spec convergence rule)." + (" No fit has passed it." if st["n_converged"] == 0 else ""),
+        f"Mean-power overlay ({ov['source'] or 'not given'}): {len(ov['replaced'])} median-centred "
+        f"units replaced, {len(ov['pending'])} pending (their A1/A1c/A2 unscored, † in summary.md).",
+        "",
+        f"**A2**: each arm's lowest-objective endpoint minus the case's best O0 fit, held-out V3 "
+        f"and V4 (V4 on that O0 fit's visible orders), each <= {A2_MARGIN_DB:.2f} dB.",
+        "",
+        "| case | arm | endpoint | O0 reference | dV3 dB | V3 | dV4 dB | V4 | restarts |",
+        "|---|---|---|---|--:|---|--:|---|---|",
+    ]
+    for x in v["a2"]:
+        lines.append(
+            f"| {x['case']} | {x['arm']} | {_short(x['endpoint'])} | {_short(x['o0_reference'])} | "
+            f"{_f(x['d_v3_db'], '+.2f')} | {x['v3_check']} | {_f(x['d_v4_db'], '+.2f')} | "
+            f"{x['v4_check']} | {x['completeness']} |"
+        )
+    lines += [
+        "",
+        f"**A4** (nov22 vs nov18) at the time-block sandwich's endpoints (else the lowest-"
+        f"objective endpoint, law gate missing): visible mean profile = hierarchy.pbar_aero_db at "
+        f"the reference speed over the orders visible (>= {VISIBLE_DB:g} dB over the floor) on "
+        f"both, rms <= {A4_PROFILE_DB:g} dB; laws |d| / hypot(se_sandwich) <= {A4_LAW_Z:g} "
+        "(held = pinned, not measured). 'strong f_op' is the amendment-10 order-summed profile at "
+        "each flight's f_op (orders within 30 dB of the strongest, best L-BFGS endpoints): a "
+        "different order set, shown for contrast only.",
+        "",
+        "| arm | endpoints nov18 / nov22 | sandwich | profile rms dB (orders) | profile | laws z | "
+        "strong f_op rms dB (orders) | A4 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for x in v["a4"]:
+        e, sw, p, s = x["endpoints"], x["sandwich"], x["visible_profile"], x["strong_profile_f_op"]
+        laws = ", ".join(
+            f"{k} {_f(d['z'], '.1f')}{'' if d['check'] == 'pass' else '!'}"
+            if "z" in d
+            else f"{k} {d['check']}"
+            for k, d in x["laws"].items()
+        )
+        lines.append(
+            f"| {x['arm']} | {_short(e['nov18'])} / {_short(e['nov22'])} | "
+            f"{'yes' if sw['nov18'] else 'no'} / {'yes' if sw['nov22'] else 'no'} | "
+            f"{_f(p['rms_db'], '.2f')} ({p['n_orders']}) | {p['check']} | {laws} | "
+            f"{_f(s['rms_db'], '.2f')} ({_f(s['n_orders'], 'd')}) | {x['overall']}"
+            + (" †" if x["median_readouts_pending"] else "")
+            + " |"
+        )
+    notes = [f"- {x['arm']}: {n}" for x in v["a4"] for n in x["notes"]]
+    if notes:
+        lines += ["", "A4 endpoint notes:", "", *notes]
+    (dest / "verdict.md").write_text("\n".join(lines) + "\n")
+    return len(lines)
 
 
 def _compact_lines(c: dict[str, Any]) -> list[str]:
@@ -2373,6 +2722,22 @@ def main(argv: list[str] | None = None) -> int:
     dp.add_argument("--twin-seed", type=int, default=0)
     sp = sub.add_parser("summarize", help="twin-free readouts of the fit units")
     sp.add_argument("--fits", default=str(ROOT / "fits"))
+    sp.add_argument(
+        "--mean-readouts",
+        default=None,
+        help="read-only overlay of mean-power readouts for median-centred units, e.g. "
+        "results/likelihood_revision/fits-mean (raw/ + spectra/)",
+    )
+    sp.add_argument(
+        "--summary-out",
+        default=None,
+        help="directory for summary.* and verdict.* (default: --fits)",
+    )
+    sp.add_argument(
+        "--real-sandwich",
+        default=str(ROOT / "twins2" / "real" / "raw"),
+        help="time-block sandwich units <case>__<arm>.json for the A4 law gate",
+    )
     xp = sub.add_parser("spectra", help="add the fit-frame spectra (fit_db) to older fit units")
     xp.add_argument("--fits", default=str(ROOT / "fits"))
     xp.add_argument("--case", nargs="+", choices=CASES, default=None)

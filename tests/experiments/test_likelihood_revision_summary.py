@@ -197,3 +197,141 @@ def test_held_width_labelled(lr_fit) -> None:
     assert lr_fit._held_width_summary([free]) is None
     line = lr_fit._held_width_lines(dict(held_width=rec))[0]
     assert "4.681 Hz" in line and "not a measured width" in line
+
+
+def _median_unit(objective: float, convention: str | None = None) -> dict:
+    readouts = (
+        {}
+        if convention is None
+        else dict(convention=convention, heldout=dict(convention=convention))
+    )
+    return dict(
+        uid="nov18__SL2zp__lbfgs__r0",
+        optimiser="lbfgs",
+        restart=0,
+        final_objective=objective,
+        payload=dict(
+            params=dict(alpha_aero=5.5),
+            sl=dict(centre="median", hyper=dict(sl_log_v=[0.1, 0.2])),
+        ),
+        readouts=readouts,
+    )
+
+
+def _write_overlay(root: Path, unit: dict, shape: tuple[int, int] = (3, 4)) -> None:
+    import json
+
+    (root / "raw").mkdir(parents=True, exist_ok=True)
+    (root / "spectra").mkdir(parents=True, exist_ok=True)
+    (root / "raw" / f"{unit['uid']}.json").write_text(json.dumps(unit))
+    np.savez(
+        root / "spectra" / f"{unit['uid']}.npz", heldout_db=np.ones(shape), fit_db=np.ones((5, 4))
+    )
+
+
+def test_mean_overlay_replaces_whole_or_fails(lr_fit, tmp_path) -> None:
+    old = {"heldout": np.zeros((3, 4)), "fit": np.zeros((5, 4))}
+    # a matching mean-convention replacement (with the new offsets block) is taken whole
+    good = _median_unit(-10.0, "mean")
+    good["payload"]["sl"]["mean_power_offsets_db"] = dict(db=[0.5] * 13)
+    _write_overlay(tmp_path / "ok", good)
+    rows, spectra = [_median_unit(-10.0)], {"nov18__SL2zp__lbfgs__r0": dict(old)}
+    res = lr_fit._mean_overlay(rows, spectra, tmp_path / "ok")
+    assert res == dict(replaced=["nov18__SL2zp__lbfgs__r0"], pending=[])
+    assert rows[0]["readouts"]["convention"] == "mean"
+    assert np.all(spectra["nov18__SL2zp__lbfgs__r0"]["heldout"] == 1.0)
+    # another endpoint (objective differs) or another spectrum shape: loud failure, no mix
+    _write_overlay(tmp_path / "stale", _median_unit(-11.0, "mean"))
+    rows, spectra = [_median_unit(-10.0)], {"nov18__SL2zp__lbfgs__r0": dict(old)}
+    with pytest.raises(SystemExit, match="objective/params"):
+        lr_fit._mean_overlay(rows, spectra, tmp_path / "stale")
+    assert rows[0]["readouts"] == {} and np.all(
+        spectra["nov18__SL2zp__lbfgs__r0"]["heldout"] == 0.0
+    )
+    _write_overlay(tmp_path / "shape", _median_unit(-10.0, "mean"), shape=(2, 4))
+    with pytest.raises(SystemExit, match="heldout spectrum"):
+        lr_fit._mean_overlay(
+            [_median_unit(-10.0)], {"nov18__SL2zp__lbfgs__r0": dict(old)}, tmp_path / "shape"
+        )
+    _write_overlay(tmp_path / "med", _median_unit(-10.0, "median"))
+    with pytest.raises(SystemExit, match="mean convention"):
+        lr_fit._mean_overlay(
+            [_median_unit(-10.0)], {"nov18__SL2zp__lbfgs__r0": dict(old)}, tmp_path / "med"
+        )
+    # no replacement: pending, row untouched
+    rows = [_median_unit(-10.0)]
+    assert lr_fit._mean_overlay(rows, {}, tmp_path / "none")["pending"] == [
+        "nov18__SL2zp__lbfgs__r0"
+    ]
+
+
+def test_pending_median_is_unscored(lr_fit) -> None:
+    def rec(uid: str, v3: float, v4: float, median: bool) -> dict:
+        return dict(uid=uid, v3=v3, v4=v4, median_readouts=median)
+
+    def grp(*rs: dict) -> dict:
+        return dict(
+            n_fits=len(rs), restarts=list(rs), restarts_within_0p5db_and_sensible=0, a1c_restarts=0
+        )
+
+    o0 = rec("nov18__O0__lbfgs__r0", 1.0, 1.0, False)
+    zp = rec("nov18__SL2zp__lbfgs__r0", 1.1, 1.0, True)
+    p = rec("nov18__SL2p__lbfgs__r0", 1.5, 1.2, False)
+    out: dict = dict(
+        nov18=dict(
+            v4_visible_orders_from=o0["uid"],
+            arms=dict(O0=dict(lbfgs=grp(o0)), SL2zp=dict(lbfgs=grp(zp)), SL2p=dict(lbfgs=grp(p))),
+            cross_arm=[
+                dict(arm=a, best_uid=r["uid"]) for a, r in (("O0", o0), ("SL2zp", zp), ("SL2p", p))
+            ],
+        )
+    )
+    a2 = {x["arm"]: x for x in lr_fit._a2(out)}
+    assert (
+        a2["SL2zp"]["v3_check"] == a2["SL2zp"]["v4_check"] == "unscored (median readouts pending)"
+    )
+    assert a2["SL2p"]["v3_check"] == "fail" and a2["SL2p"]["v4_check"] == "pass"  # +0.5 / +0.2 dB
+    assert a2["O0"]["v3_check"] == "pass"
+    g = out["nov18"]["arms"]["SL2zp"]["lbfgs"]
+    assert lr_fit._a1c(g).startswith("unscored†")
+    assert lr_fit._acceptance(dict(adam=g, lbfgs=g), 0.1)["overall_A1c"].startswith("unscored")
+
+
+def test_visible_profile_is_not_the_strong_order_set(lr_fit) -> None:
+    """Order 3 is strong (within 30 dB) but visible (>= 3 dB over floor) on one flight
+    only: the A4 visible profile leaves it out; the strong set keeps it."""
+
+    def end(pbar: list[float], exp: list[float]) -> dict:
+        return dict(
+            payload=dict(pool=dict(k_max=4), hierarchy=dict(pbar_aero_db=pbar), params={}),
+            readouts=dict(fit_orders=dict(exp=exp, floor=[1.0] * 4)),
+        )
+
+    r18 = end([-60.0, -62.0, -64.0, -100.0], [10.0, 10.0, 10.0, 1.1])
+    r22 = end([-59.0, -61.0, -44.0, -100.0], [10.0, 10.0, 1.5, 1.1])  # order 3: 1.8 dB visible
+    prof = lr_fit._a4_profile(r18, r22)
+    assert prof["orders"] == [1, 2] and prof["rms_db"] == pytest.approx(1.0)
+    assert prof["check"] == "pass"
+    strong = lr_fit._op_orders([-60.0, -62.0, -64.0, -100.0]) + 1
+    assert list(strong) == [1, 2, 3]
+    nothing = lr_fit._a4_profile(end([-60.0] * 4, [1.0] * 4), r22)
+    assert nothing["check"].startswith("missing")
+
+
+def test_a4_laws_held_missing_measured(lr_fit) -> None:
+    def sw(**laws: tuple[float, float]) -> dict:
+        return dict(laws={k: dict(value=v, se_sandwich=se) for k, (v, se) in laws.items()})
+
+    s18 = sw(alpha_a=(7.0, 1.0), log_sigma_nu=(1.5, 0.3), a_sigma=(1.0, 0.0))
+    s22 = sw(alpha_a=(9.0, 1.0), log_sigma_nu=(2.7, 0.4), a_sigma=(2.0, 0.5))
+    laws = lr_fit._a4_laws(s18, s22, {"alpha_a"})
+    assert laws["alpha_a"]["check"] == "held"
+    assert (
+        laws["log_sigma_nu"]["z"] == pytest.approx(1.2 / 0.5)
+        and laws["log_sigma_nu"]["check"] == "pass"
+    )
+    assert laws["a_sigma"]["check"] == "missing (no valid SE)"
+    assert laws["b0"]["check"] == "missing (no sandwich)"
+    assert lr_fit._a4_laws(None, s22, set())["log_sigma_nu"]["check"] == "missing (no sandwich)"
+    far = lr_fit._a4_laws(s18, sw(log_sigma_nu=(4.0, 0.4)), set())["log_sigma_nu"]
+    assert far["check"] == "fail" and far["z"] == pytest.approx(5.0)
