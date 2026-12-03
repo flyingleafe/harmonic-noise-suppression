@@ -519,6 +519,25 @@ Each is dated and states what it changes; nothing above was edited.
     report coarse and fine results separately. This changes a numerical
     derivative, not the optimizer or observation model; any remaining
     unresolved direction stays unresolved.
+26. **Can level-invariant scatter estimates remove the optimization
+    pilot? Forward-only screen.** In amendment 13, multiplying all
+    `I/Λ` in one reference set by `a` multiplies its dispersion numerator
+    by `a²`, even when its fractional temporal fluctuations are identical.
+    On each calibration case compare the no-step `O0p` start with its
+    fitted r0. For each original block or window reference set use
+    `G = Σ_u K_u (T_u/T̄ − 1)²`, `T_u = S_u/K_u`,
+    `T̄ = Σ S_u/Σ K_u`; multiply `G` by `(K_total+1)/K_total` before
+    pooling by the original degrees of freedom. Under independent gamma
+    totals of shapes `K_u` and a common unknown scale this gives expectation
+    `n_units−1` exactly (the normalised shares are Dirichlet). That identity
+    is not an assumption of independence on real data. Keep the same sparse
+    class pooling and `φ = max(1, φ_block, φ_window)`. Report any zero-mean
+    set, fallback, and both old and new weights; use no held-out data.
+    Consider a single-solve arm with the new start-only weights **only if**
+    every supported final class weight is within a factor of two of its
+    counterpart under the same normalised estimator at fitted r0 on all
+    four recordings. No heavy fit follows a failed screen; matching weights
+    alone does not demonstrate convergence, recovery or fidelity.
 
 ## Results
 
