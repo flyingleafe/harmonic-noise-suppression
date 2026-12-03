@@ -363,14 +363,33 @@ Each is dated and states what it changes; nothing above was edited.
     P report regular, data-identified coordinates separately from coordinates
     at a boundary; the latter do not have ordinary two-sided Hessian errors.
     This extra diagnostic does not retroactively pass the original A3.
+15. **Numerical control, same objective.** Continue the two stored FLY018
+    `O0p` endpoints r0 and r1 for up to 600 L-BFGS iterations each. Compare
+    identity scaling with a fixed positive-definite inverse metric obtained
+    from the same pilot Hessian for both endpoints. Both continuations of a
+    given restart start from the same reconstruction. Record its objective
+    discrepancy, Hessian cost, gradient, movement in physical units and
+    endpoint spectra. A lower objective alone does not certify convergence.
+16. **Conditional phase-width test (`QSLpw`).** Bench measurements set the
+    existing half-normal width scale `C_W = 6.94 Hz`; its median is 4.68 Hz.
+    Can the cruise data improve on that independent width template? Compare
+    `QSLp` with the same pilot, weights, starts and priors, holding *only*
+    `W_φ` at the bench median in addition to the pinned speed laws. Still fit
+    the phase variance of every order, shaft size, line levels and floor.
+    Initial screen if free widths hit their cap or do not settle: L-BFGS
+    r0/r1 on `md2`, `nov18`, `d3hover`. Do not promote if held-out V3 or V4
+    degrades by more than 0.3 dB relative to the best incumbent on a case.
+    Passing the screen requires the full four-start, two-optimiser check
+    before recommending anything. A held width is an assumption, not a
+    recovered phase-noise parameter; report its status even on a passing fit.
 
 ## Results
 
-State 2026-12-03 08:00 UTC. Round 1 (free laws) is complete on `md2`,
-`nov18`, `nov22`; round 2 (pinned laws), the `d3hover` case and the rest of
-the twin stage are not. Full tables: `results/likelihood_revision/`
-`{dispersion,structure,twins2,fits,labels}/summary*.md` (R2
-`artifacts/likelihood_revision/`).
+Interim results, 2026-12-03. The four-start L-BFGS comparison of likelihood
+and law pinning is complete on all four cruise supports. Pinned-model
+bootstrap, mean-power replays and the width/conditioning screens are separate
+checks. Unit JSONs, spectra and numerical summaries are under
+`results/likelihood_revision/` (R2 `artifacts/likelihood_revision/`).
 
 ### Cells are not independent (hypothesis 1)
 
@@ -408,9 +427,15 @@ against the 0.8 of P1a.
   −61 to −74 %); their floor is about 0.01. Inside the `SL` fit the same
   information is the AR(1) variance of the log totals: on the `d3set` twins A
   and B it returns 0.4–0.75 of the planted amplitude variance and the rate
-  within a factor 2 below order 41 (`twins2`, after amendment 6). The
-  original E1/E2 and mirror-cell twin checks predate the generator correction;
-  `structure2` repeats them with corrected audio and the rendered truth payload.
+  within a factor 2 below order 41 (`twins2`, after amendment 6).
+  Repeating the independent extraction on the corrected audio (`structure2`,
+  job `lr-structure2-8c40a3`) did not rescue P3a. On the amplitude-dominant
+  control, E2 (envelope) passed both tested groups on MD2 and FLY018,
+  neither on D3SET. On the near-phase-only control (planted `σ²_A = 0.001`)
+  it passed none: 0/3 on MD2, 0/2 on D3SET, 0/2 on FLY018. Inferring AM
+  from the envelope both detects strong AM and mistakes other variation for
+  AM. The mirror-cell test on MD2 gave the *same sign* for B and C:
+  I−Q = −0.036 ± 0.011 and −0.040 ± 0.003, respectively.
 
 ### Calibration on twins (hypotheses 1 and 2)
 
@@ -429,11 +454,14 @@ overconfident. `d3set` twin (truth as fitted):
 | mean profile / rotor offset | 0.61 / 1.8 | 0.17 / 0.19 | 0.19 / 0.27 |
 | pedestal variance (9, 6, 5 of 62 identified) | 817 | 5100 | 208 |
 
-`nov18` twin under `O0` (all endpoints polished): levels 0.73, `α_a` 1.4,
-shaft size 21, shaft exponent 20, pedestal variance 178.
+On the FLY018 twin, switching from `O0` to `SL2` takes the ratios for line
+levels from 0.73 to 0.41, for `α_a` from 1.41 to 0.67, for `ln σ_ν` from
+20.97 to 6.55, and for `a_σ` from 20.44 to 7.11. The two shaft ratios
+improve but remain outside [1/3, 3]; this is not the D3SET result repeated.
+Only 3/108 phase-variance coordinates qualified as identified for `SL2`.
 
 The incumbent is overconfident in the laws (9–37 times) and in pedestal
-variances, mildly or not in line levels (0.7–2.3). `SL` and `SL2` put
+variances, mildly or not in line levels (0.7–2.3). On D3SET, `SL` and `SL2` put
 levels, floor and the shaft law inside [1/3, 3]; the line exponent is at 2.4
 and 5.0 (90 % intervals 0.5–4.0 and 1.7–7.0 with eight seeds). Both are
 conservative on the hierarchical means, and coordinates at a cap or edge
@@ -449,8 +477,9 @@ fitted; ranges over starts):
 | `d3set` · `O0` · L-BFGS | 0.21–0.28 | 146 | 0.29–0.78 / 0.84–3.25 | 1.8–3.1 |
 | `d3set` · `O0` · Adam | 0.27–0.35 | 163 | 1.3–2.3 / 2.1–3.1 | 7.6–8.8 |
 | `d3set` · `SL2` · L-BFGS | 0.25–0.26 | 8 | 0.14–0.48 / 0.44–1.65 | 1.9–2.3 |
-| `d3set` · `SL2` · Adam (2 of 4) | 3.3, 8.9 | 57 | 2.2, 7.9 / 3.3, 9.1 | 11, 16 |
-| `nov18` · `SL2` · L-BFGS (3 of 4) | 0.37 | 1.3 | 0.27–0.29 / 0.46–0.50 | 0.32–0.35 |
+| `d3set` · `SL2` · Adam | 3.33–8.92 | 57 | 2.24–8.14 / 3.32–9.13 | 10.34–16.13 |
+| `nov18` · `SL2` · L-BFGS | 0.37 | 1.3 | 0.27–0.38 / 0.46–0.75 | 0.27–0.35 |
+| `nov18` · `SL2` · Adam | 2.06–2.69 | 117 | 1.39–2.51 / 2.09–2.83 | 1.79–3.31 |
 
 With this truth `SL2` under L-BFGS recovers the spectrum and floor closely.
 It does **not** recover every physical parameter: on D3SET, the median
@@ -561,6 +590,56 @@ ratios for `α_a`, `ln σ_ν`, `a_σ` are 872, 63 and 56; on MD2 they are 1,833,
 395 and 316. These are sensitivity diagnostics, not coverage guarantees:
 the selected endpoints failed convergence, the Hessians have negative
 eigenvalues and only 32 and 64 blocks, respectively, underlie the scores.
+
+### Two-by-two: does pinning or the likelihood fix cruise inference?
+
+Same four L-BFGS starts per arm and case. Each cell is **largest distance
+from the best restart's held-out spectrum (dB) / number passing amended
+A1c out of four**. These are within-arm comparisons, not errors against
+recorded sound. No fit in this grid passed the parameter convergence test.
+
+| Case | Whittle, laws free (`O0`) | Whittle, laws held (`O0p`) | Shape–level, laws free (`SL2`) | Shape–level, laws held (`SL2p`) |
+|---|---:|---:|---:|---:|
+| D3SET hover | 0.32 / 0 | 0.32 / 0 | 0.06 / 4 | 0.20 / 0 |
+| MD2 | 0.11 / 0 | 0.13 / 0 | 0.14 / 0 | 0.10 / 0 |
+| November FLY018 | 0.19 / 0 | 0.21 / 0 | 0.09 / 0 | 0.15 / 1 |
+| November FLY022 | 0.30 / 0 | 0.17 / 0 | 0.09 / 3 | 0.12 / 4 |
+
+Pinning removes a set of ill-determined parameters; it does not select
+among decompositions of the remaining power. The ordering even reverses
+between the D3SET hover and FLY018 rows. A2 also matters: the best `SL2p`
+on D3SET hover misses the third-octave margin (3.73 dB vs 3.14 for `O0`;
+allowed difference 0.30 dB). The problem is not simply overall gain. For
+the best L-BFGS `O0p` fit there, the median observed-minus-expected
+third-octave error is −2.75 dB at 31–250 Hz and +3.00 dB above 2 kHz
+(within the 3.6 kHz analysis band).
+
+The seven strong orders on both November flights differ by 2.70 dB rms
+under `O0`, 2.48 under `O0p`, 1.81 under `SL2` and 1.53 under `SL2p`
+(order-summed power at each flight's operating speed). These seven orders
+are the amendment-10 strong-order comparison, **not** the original A4
+mean-profile test on all commonly visible orders.
+
+### Real-data uncertainty and fixed dispersion
+
+`SL2` does not calibrate the shared laws' curvature on real data (P1d).
+The time-block sandwich to inverse-Hessian variance ratios below use the
+same scoring rule within each column; all are evaluated at non-converged
+endpoints. Very small ratios at a constraint are not evidence of accuracy.
+
+| Best real endpoint | `α_a` | `b_0` | `b_1` | `ln σ_ν` | `a_σ` |
+|---|---:|---:|---:|---:|---:|
+| MD2 `SL2` | 13.0 | 5.1 | 1.5 | 7.7 | 7.6 |
+| FLY018 `SL2` | 257 | 305 | 303 | 424 | 304 |
+| FLY022 `SL2` | 12.7 | 2.9 | 3.0 | 6.7 | 5.6 |
+
+On D3SET hover, the pilot-weighted arm `QSLp` retained good held-out power
+predictions (selected Adam r0, V3/V4 3.19/3.49 dB; `O0` 3.14/3.81 dB).
+The two optimisers' best spectra differ by 0.24 dB, yet only 2/4 Adam and
+0/4 L-BFGS starts pass A1c: the others hit phase-width caps. No start
+converged. The independent-width template screen tests whether estimating
+one width per order is responsible, without calling a preset width a
+measurement.
 
 ## Conclusion
 
