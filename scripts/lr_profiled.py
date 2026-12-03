@@ -94,6 +94,11 @@ DEADLINE_MIN = 180.0
 START_RTOL = 1e-10
 
 
+class MetricCacheMismatch(RuntimeError):
+    """A cached per-case metric does not match this unit's restart-0 reference,
+    pilot, arm or coordinates exactly (the unit fails; nothing is substituted)."""
+
+
 def _metric_files(case: str, kind: str, out: Path) -> tuple[Path, Path | None]:
     if kind == "diagonal":
         return out / "metric" / f"{case}.json", None
@@ -119,17 +124,25 @@ def _metric(
     pilot_sha = None if qsl is None else qsl["pilot_payload_sha256"]
     path, npz = _metric_files(case, kind, out)
     if path.is_file():
+        # a cached metric is reused only on an exact match; a mismatch fails THIS unit
+        # (gridrun's per-unit .err) naming the digest and both values, never a fallback
         rec = json.loads(path.read_text())
         # records written before amendment 22 carry no arm: QSLpw by construction
         if rec.get("arm", "QSLpw") != arm:
-            raise SystemExit(f"{path}: a metric of arm {rec.get('arm')}, not {arm}")
-        if rec["x_ref_sha256"] != sha or rec["pilot_payload_sha256"] != pilot_sha:
-            raise SystemExit(f"{path}: reference or pilot differs from this restart-0 start")
+            raise MetricCacheMismatch(f"{path}: arm: cached {rec.get('arm')!r}, this {arm!r}")
+        bad = [
+            f"{key}: cached {rec[key]}, this {now}"
+            for key, now in (("x_ref_sha256", sha), ("pilot_payload_sha256", pilot_sha))
+            if rec[key] != now
+        ]
+        if bad:
+            raise MetricCacheMismatch(f"{path}: restart-0 reference differs: " + "; ".join(bad))
         if npz is None:
             scale = np.asarray(rec["scale"], dtype=np.float64)
             return PR.DiagonalCoordinates(scale), dict(rec, reused=True)
         if rec["case"] != case or [tuple(v) for v in rec["names"]] != ref.names():
-            raise SystemExit(f"{path}: case or coordinate names differ")
+            raise MetricCacheMismatch(f"{path}: case or coordinate names: cached {rec['case']} "
+                                      f"{rec['names']}, this {case} {ref.names()}")  # fmt: skip
         lo, hi = ref.bounds()
         coords, rec, _ = CM.load_metric(path, npz, lo, hi)
         return coords, dict(rec, reused=True)
