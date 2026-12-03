@@ -98,7 +98,7 @@ def test_cohort_gate_fails_closed_and_stops_at_r1(staged, tmp_path) -> None:
 def test_promotion_runs_r2_r3_in_the_same_process(staged, tmp_path, monkeypatch) -> None:
     """Plumbing only (the gate's verdict forced): after a pass, r2 and r3 run in
     the same process on the cached case and reuse the cohort's own metric."""
-    monkeypatch.setattr(C, "gate", lambda *a: dict(passed=True, failed=[]))
+    monkeypatch.setattr(C, "gate", lambda *a, **kw: dict(passed=True, failed=[]))
     out = tmp_path / "cohort"
     LF._case.cache_clear()
     assert _cohort(staged, out, staged["sha"]) == 0
@@ -109,3 +109,28 @@ def test_promotion_runs_r2_r3_in_the_same_process(staged, tmp_path, monkeypatch)
     assert [r["metric"]["reused"] for r in rows] == [False, True, True, True]
     assert len({r["metric"]["x_ref_sha256"] for r in rows}) == 1
     assert "misses=2" in rec["case_cache"]  # one fit + one held-out build in the process
+
+
+@pytest.mark.parametrize(
+    ("changes", "failed"),
+    [
+        ({}, []),
+        (dict(converged=False), ["r0: not converged"]),
+        (dict(a1c_failures=["D_fn n/a", "S5"]), ["r0: physical flags S5"]),
+        (dict(v3=1.301), ["r0: A2 v3"]),
+        (dict(v4=None), ["r0: A2 v4"]),
+    ],
+)
+def test_relative_gate_distinguishes_single_start_checks(tmp_path, monkeypatch, changes, failed):
+    starts = [dict(dict(restart=0, converged=True, a1c_failures=["D_fn n/a"], v3=1.1, v4=1.2),
+                   **changes)]  # fmt: skip
+
+    def reduce(case, arm, out, fits, restarts):
+        assert arm == "QSLrelpw" and restarts == (0,)
+        return dict(status="present", reference=dict(uid=REF, v3=1.0, v4=1.0),
+                    groups=dict(lbfgsb=dict(starts=starts)))  # fmt: skip
+
+    monkeypatch.setattr(C.PS, "_case", reduce)
+    got = C.gate("nov18", tmp_path, tmp_path, REF, arm="QSLrelpw")
+    assert got["passed"] == (not failed) and got["failed"] == failed
+    assert got["d_fn_tol_db"] is None and "d_fn_to_best_db" not in got["starts"]["r0"]

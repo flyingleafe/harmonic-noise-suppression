@@ -37,6 +37,9 @@ The same representation serves ``O1pw`` (``Profiled(..., arm="O1pw")``,
 amendment 22): ``QSLpw``'s physical parameters, priors, starts and held widths
 under ``O1``'s counted Whittle score (every QSL level weight ``eta = 1``), with
 no pilot and no ``qsl`` record.
+``QSLrelpw`` (amendment 26) instead keeps QSL's score, with the class weights
+frozen at a normalized training-start measurement (no fitted pilot). It uses
+the same reduction, priors and bounds as ``QSLpw``.
 
 :func:`diag_metric` is an optimisation-only diagonal scaling (not a Hessian
 estimate for uncertainty): Rademacher probes of central differences of the
@@ -85,9 +88,8 @@ __all__ = [
 ]
 
 ARM = "QSLpw"
-#: The targets of :class:`Profiled`: ``QSLpw`` (pilot dispersion ``qsl``) and
-#: ``O1pw`` (amendment 22: the counted Whittle score, ``eta = 1``, no ``qsl``).
-PROFILED_ARMS = (ARM, "O1pw")
+#: Targets with the same physical constraints and profiled coordinates.
+PROFILED_ARMS = (ARM, "O1pw", "QSLrelpw")
 OPTIMISER = "lbfgsb"
 LN_S2P_CAP = math.log(V4.PHASE_SIGMA2_MAX)
 #: ``(reduced name, model key, unit)``; ``ln_sigma2_phase`` is no model key (``ell``).
@@ -147,9 +149,9 @@ def _sha(arrays: dict[str, Any]) -> str:
 
 
 class Profiled:
-    """``QSLpw`` (default) or ``O1pw`` (``arm``) on ``case`` in the reduced
-    coordinates (see the module notes). ``qsl``: the QSL dispersion record,
-    required for ``QSLpw`` and ``None`` for ``O1pw``.
+    """``QSLpw`` (default), ``O1pw`` or ``QSLrelpw`` on ``case`` in reduced
+    coordinates. ``qsl`` is the target's frozen dispersion record for either
+    QSL arm and ``None`` for ``O1pw``.
 
     ``init``: the ORIGINAL arm's start coordinates (:func:`.optim.restart_init`;
     ``None`` is restart 0). The original :class:`.objective.Fit` is built at that
@@ -169,7 +171,7 @@ class Profiled:
     ) -> None:
         if arm not in PROFILED_ARMS:
             raise ValueError(f"arm must be one of {PROFILED_ARMS}, got {arm!r}")
-        if arm != ARM and qsl is not None:
+        if arm == "O1pw" and qsl is not None:
             raise ValueError(f"arm {arm} takes no qsl record")
         self.case, self.arm = case, arm
         self.fit = OB.Fit(case, arm, init=init, qsl=qsl)
