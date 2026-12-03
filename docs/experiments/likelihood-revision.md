@@ -610,6 +610,59 @@ Each is dated and states what it changes; nothing above was edited.
     optimization, from sampling and plug-in error. Because it removes
     sampling and nuisance error together, it cannot tell those two apart.
     It is neither A2 nor A3 and changes no real fit.
+31. **Do spectral shape contrasts within a group fluctuate beyond the
+    counted-gamma reference? (Registered 2026-12-03, before any
+    measurement.)** This is a screen, not a fit. H1 attributes cell
+    dependence to a shared gain, and QSL discounts only the group *level*.
+    This tests whether the frequency *shape* inside a group also
+    over-disperses once every frame-group level is normalised away.
+
+    For a training group `(kind, index, frame)`, pool all mics and sort its
+    distinct band bins. Two predefined subsets `A`:
+    - the lower `⌊n/2⌋` ranks, if `n ≥ 2`;
+    - the central ranks `[⌊n/4⌋, n − ⌊n/4⌋)`, if `n ≥ 4`.
+
+    Each subset gives one contrast
+    `z = (S_A/S − u) / √(u(1−u)/(K+1))`, with `u = K_A/K`, `S = Σ κ I/Λ`
+    and `K = Σ κ`. Under an independent, common-scale `Gamma(κ, 1)`
+    reference the share is beta-distributed, so `z` has mean 0 and
+    variance 1. That is a reference, not a claim of independence. Within each
+    `(kind, index, class)` chain, compute `Σ n_b (z̄_b − z̄_ref)²`:
+    - **block scale:** over eight-frame blocks within each window, with the
+      window mean as reference;
+    - **window scale:** across windows, with the chain mean as reference.
+
+    In both cases the degrees of freedom are the non-empty units minus one.
+    Omit and count groups with zero `S` or an undefined split. For each
+    class and scale, pool sums and degrees of freedom over both contrasts.
+    Below 8 degrees of freedom, use the existing kind fallback. Also report
+    each contrast separately, since the two are dependent. No p-values.
+    `φ_shape = max(1, φ_block, φ_window)`. A kind that stays undefined keeps
+    1, explicitly marked unmeasured.
+
+    Measure it at the frozen start: the same unfitted `O0p` natural forward
+    that `QSLrelpw` uses. Compare that with the same case's
+    identity-certified `QSLrelpw` r0 forward on the same training frames, on
+    all four recordings. Use no held-out data and no tuning. A shape-weighted
+    fit follows only if both of these hold:
+    - **(i)** at least one directly supported line class has
+      `φ_shape ≥ 2` at both start and endpoint, on each of at least two
+      primary recordings;
+    - **(ii)** on all four recordings, every supported post-fallback shape
+      weight agrees within a factor of two between start and endpoint.
+
+    Count unavailable classes separately; empty coverage never passes. If
+    promoted, the candidate weights only the scale-invariant shape by
+    `1/φ_shape`. It keeps the `QSLrelpw` level weights, priors, starts and
+    gates. A weight signal alone cannot certify a new solver or any of
+    A1–A4.
+
+**Source qualification (a note, not a prior proposal).** The external DREGON
+static single-rotor recordings measure total low-order power on another,
+near-field rig. The current `C4` centre `μ` is a prior that depends on the
+training floor. It is not an independent per-order measurement of
+aerodynamic level. High-order odd levels must not be imported from this
+campaign's own flight outcomes.
 
 The interior-draw screen (amendment 23) produced a numerical miss on
 FLY018 despite a close held-out spectrum. Apply the matched numerical
