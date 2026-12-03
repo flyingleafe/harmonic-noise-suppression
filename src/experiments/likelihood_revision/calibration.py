@@ -42,6 +42,7 @@ __all__ = [
     "claimed_cov",
     "group_slices",
     "hessian_fd",
+    "effective_prior_var",
     "law_se",
     "natural_vector",
     "p1c_verdict",
@@ -134,14 +135,15 @@ def _perturbed(x0: Any, i: int, h: float) -> Any:
     return x
 
 
-def _grad_at(fit: Any, x: Any) -> np.ndarray:
-    fit.set_flat(x)
-    _, g = fit.value_and_grad()
-    return _f64(g)
+def _full_grad(fit: Any) -> Callable[[], Any]:
+    return lambda: fit.value_and_grad()[1]
 
 
-def _column(fit: Any, x0: Any, i: int, h: float) -> np.ndarray:
-    return (_grad_at(fit, _perturbed(x0, i, h)) - _grad_at(fit, _perturbed(x0, i, -h))) / (2.0 * h)
+def _column(fit: Any, grad: Callable[[], Any], x0: Any, i: int, h: float) -> np.ndarray:
+    fit.set_flat(_perturbed(x0, i, h))
+    gp = _f64(grad())
+    fit.set_flat(_perturbed(x0, i, -h))
+    return (gp - _f64(grad())) / (2.0 * h)
 
 
 def fd_steps(fit: Any, rel_step: float) -> np.ndarray:
@@ -160,6 +162,7 @@ def hessian_fd(
     rel_step: float = 1e-3,
     n_check: int = 8,
     seed: int = 0,
+    grad: Callable[[], Any] | None = None,
     info: dict[str, Any] | None = None,
 ) -> np.ndarray:
     """``(p, p)`` Hessian of the full objective at the current point.
@@ -170,9 +173,12 @@ def hessian_fd(
     ``2 h_i``; ``info`` (when given) receives the disagreement
     ``|col_h - col_2h| / |col_h|`` (max and median over the checked columns),
     the asymmetry ``|H - H^T|_F / |H|_F``, the gradient count and the wall time.
+    ``grad`` (default: ``fit.value_and_grad()[1]``) is the gradient at the fit's
+    current point, e.g. ``fit.prior_grad`` for the prior Hessian alone.
     The fit is left at its starting point.
     """
     t0 = time.perf_counter()
+    g = _full_grad(fit) if grad is None else grad
     x0 = fit.get_flat()
     x0 = x0.detach().clone() if hasattr(x0, "detach") else np.array(x0, dtype=np.float64)
     steps = fd_steps(fit, rel_step)
@@ -183,9 +189,9 @@ def hessian_fd(
     disagree: list[float] = []
     try:
         for i in range(p):
-            H[:, i] = _column(fit, x0, i, float(steps[i]))
+            H[:, i] = _column(fit, g, x0, i, float(steps[i]))
         for i in check:
-            col2 = _column(fit, x0, int(i), 2.0 * float(steps[i]))
+            col2 = _column(fit, g, x0, int(i), 2.0 * float(steps[i]))
             den = float(np.linalg.norm(H[:, i]))
             disagree.append(float(np.linalg.norm(H[:, i] - col2) / den) if den > 0 else 0.0)
     finally:
@@ -227,6 +233,17 @@ def claimed_cov(H: np.ndarray, *, rel_tol: float = 1e-12) -> dict[str, Any]:
     )
 
 
+def effective_prior_var(prior_var: Any, H_prior: np.ndarray) -> np.ndarray:
+    """``prior_var`` where finite; elsewhere (priors not Gaussian in the flat
+    coordinate: softplus edges, half-normal widths, boxed dispersions) the local
+    prior variance ``1/diag(H_prior)``, ``inf`` where the prior has no positive
+    curvature."""
+    pv = _f64(prior_var)
+    d = np.diag(np.asarray(H_prior, dtype=np.float64))
+    local = np.where(d > 0, 1.0 / np.where(d > 0, d, 1.0), np.inf)
+    return np.where(np.isfinite(pv), pv, local)
+
+
 def block_covariance(G: np.ndarray) -> np.ndarray:
     """``J = B/(B-1) sum_b (g_b - mean)(g_b - mean)^T`` of the block scores ``(B, p)``."""
     G = np.asarray(G, dtype=np.float64)
@@ -242,6 +259,7 @@ def sandwich(
     H: np.ndarray,
     *,
     H_data: np.ndarray | None = None,
+    prior_var: np.ndarray | None = None,
     rel_tol: float = 1e-12,
 ) -> dict[str, Any]:
     """The time-block sandwich at the current point against the claimed covariance.
@@ -251,10 +269,12 @@ def sandwich(
     over its coordinates (and over its data-identified ones, shrinkage
     ``diag(Hinv)/prior_var < 0.5``) of ``diag(V)/diag(Hinv)``, and the partial
     trace ratio ``sum_g diag(Hinv J) / sum_g diag(Hinv H_data)``; globally the
-    trace ratio ``tr(Hinv J)/tr(Hinv H_data)``. ``H_data`` defaults to
-    ``H - diag(1/prior_var)`` (exact for independent Gaussian priors in the flat
-    coordinates; the profile hierarchy couples levels, which this ignores).
-    Returns arrays ``J``, ``V``, ``se_claimed``, ``se_sandwich`` and the ratios.
+    trace ratio ``tr(Hinv J)/tr(Hinv H_data)``. ``H_data`` is ``H`` minus the
+    prior Hessian (e.g. :func:`hessian_fd` with ``grad=fit.prior_grad``); it
+    defaults to ``H - diag(1/prior_var)``, exact only for independent Gaussian
+    priors in the flat coordinates. ``prior_var`` defaults to ``fit.prior_var()``
+    (see :func:`effective_prior_var`).
+    Returns arrays ``J``, ``V``, ``Hinv``, ``se_claimed``, ``se_sandwich`` and the ratios.
     """
     names = list(fit.names())
     G = _f64(fit.block_grads())
@@ -262,7 +282,7 @@ def sandwich(
     cc = claimed_cov(H, rel_tol=rel_tol)
     Hinv = cc["cov"]
     V = Hinv @ J @ Hinv
-    pv = _f64(fit.prior_var())
+    pv = _f64(fit.prior_var()) if prior_var is None else _f64(prior_var)
     if H_data is None:
         prec = np.where(np.isfinite(pv) & (pv > 0), 1.0 / np.where(pv > 0, pv, 1.0), 0.0)
         H_data = np.asarray(H, dtype=np.float64) - np.diag(prec)
@@ -399,6 +419,8 @@ def _payload_sources(pay: Mapping[str, Any]) -> dict[str, Callable[[], Any]]:
         "a_sigma": lambda: sh["a_sigma"],
         "u_s2P": lambda: np.log(ped["sigma2_phase"]),
         "u_W": lambda: np.log(ped["width_phase_hz"]),
+        "log_nu": lambda: pay["nu"]["log_nu"],
+        "log_sigma_c": lambda: pay["sigma_c"]["log_sigma_c"],
     }
 
 
@@ -407,18 +429,16 @@ def natural_vector(
 ) -> tuple[np.ndarray, dict[str, str]]:
     """The fit's flat vector in natural units, read from its ``noise-v4-fit/3``
     payload: levels and floor controls in dB, ``u_alpha_m -> alpha_m``,
-    ``u_blo/u_bhi -> b0/b1``, the phase pedestal and the shaft scale as logs;
-    ``log_nu``/``log_sigma_c`` are logs already. A group the payload does not
-    carry with the right size keeps its flat coordinate (unit ``coord``).
+    ``u_blo/u_bhi -> b0/b1``, the phase pedestal and the shaft scale as logs,
+    ``log nu``/``log sigma_c`` from the payload's ``nu``/``sigma_c`` blocks
+    (the flat coordinates are their unboxed images). A group the payload does
+    not carry with the right size keeps its flat coordinate (unit ``coord``).
     Returns the vector and the unit of each group."""
     x = _f64(flat).copy()
     src = _payload_sources(pay)
     units: dict[str, str] = {}
     for name, sl in group_slices(names).items():
         units[name] = "coord"
-        if name in ("log_nu", "log_sigma_c"):
-            units[name] = "log"
-            continue
         if name not in src:
             continue
         try:
@@ -493,7 +513,9 @@ def law_se(
 def best_fit(rows: Iterable[Mapping[str, Any]]) -> tuple[Mapping[str, Any] | None, bool]:
     """The lowest-objective row among the converged ones; when none converged,
     the lowest-objective row overall with the flag ``False``."""
-    rows = [r for r in rows if np.isfinite(float(r.get("objective", np.nan)))]
+    rows = [
+        r for r in rows if r.get("objective") is not None and np.isfinite(float(r["objective"]))
+    ]
     conv = [r for r in rows if bool(r.get("converged"))]
     pool = conv or rows
     if not pool:

@@ -188,7 +188,7 @@ def test_natural_vector_reads_payload() -> None:
     flat = np.arange(9.0)
     x, units = C.natural_vector(pay, names, flat)
     np.testing.assert_allclose(x, [-10, -20, 1.5, 1, 2, 3, 6, 7, 8])
-    assert units == dict(p_a="dB", u_alpha_m="plain", z="dB", u_W="coord", log_nu="log")
+    assert units == dict(p_a="dB", u_alpha_m="plain", z="dB", u_W="coord", log_nu="coord")
 
 
 def test_p1d_verdict() -> None:
@@ -211,3 +211,12 @@ def test_p1c_a3_verdicts() -> None:
     assert out["pass"] and out["cw"]["pass"]
     assert not C.a3_verdict({"d3set": vr(8.0)})["pass"]
     assert not C.p1c_verdict({"d3set": vr(2.0)}, {"d3set": vr(1.2)})["o0"]["pass"]
+
+
+def test_prior_hessian_and_effective_prior_var() -> None:
+    fit = _Smooth()
+    A = fit.A
+    H = C.hessian_fd(fit, grad=lambda: torch.as_tensor(A) @ fit.x)  # a quadratic "prior"
+    np.testing.assert_allclose(H, A, rtol=1e-8)
+    pv = C.effective_prior_var(np.array([4.0, np.inf, np.inf]), np.diag([1.0, 2.0, -1.0]))
+    np.testing.assert_allclose(pv, [4.0, 0.5, np.inf])
