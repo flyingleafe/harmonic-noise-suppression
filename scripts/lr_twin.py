@@ -128,15 +128,30 @@ def _state(out: Path) -> tuple[int, float]:
     return len(files), max((p.stat().st_mtime for p in files), default=0.0)
 
 
+def _prefetch(cases: list[str]) -> None:
+    """Download and verify each case's inputs once in the parent: parallel workers
+    fetching the same file race (D3SET ``drone.wav`` failed its byte check)."""
+    from experiments.likelihood_revision import data as D
+    from experiments.likelihood_revision import twin as T
+
+    for case in cases:
+        T.incumbent_payload(case)
+        for split in ("fit", "heldout"):
+            D.load_windows(case, split)
+
+
 def _run(units: list[Unit], worker: Any, out: Path, args: argparse.Namespace) -> int:
     """One gridrun over all units (``--jobs`` spawned workers sharing the job's
-    GPU). With ``--push`` a thread publishes the stage directory whenever a
-    unit has landed (checked every :data:`PUSH_EVERY_S`) and once at the end, so
-    a killed job loses at most the running units."""
+    GPU; the inputs prefetched first). With ``--push`` a thread publishes the
+    stage directory whenever a unit has landed (checked every
+    :data:`PUSH_EVERY_S`) and once at the end, so a killed job loses at most the
+    running units."""
     if args.list:
         for u in units:
             print(u.uid)
         return 0
+    if args.jobs > 1 and units:
+        _prefetch(sorted({str(u.params.get("case", u.uid.split("__")[0])) for u in units}))
     stop = threading.Event()
 
     def pusher() -> None:
