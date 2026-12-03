@@ -53,3 +53,24 @@ def test_fractional_pulse_clock_does_not_accumulate_period_rounding_error():
     onsets = np.flatnonzero(audio)
     measured_rps = sr / (2.0 * np.diff(onsets).mean())
     assert measured_rps == pytest.approx(rps, abs=0.002)
+
+
+def test_control_spectral_map_ignores_retired_rows_in_shared_colour_scale():
+    import matplotlib.pyplot as plt
+
+    from plots.generator_paper import control_spectral_map
+
+    frequencies = np.linspace(125.0, 205.0, 9)
+    rotor_rps = np.array([[70.0, 80.0, 88.0, 96.0], [72.0, 80.0, 88.0, 96.0]])
+    retained_psd = np.full((1, len(rotor_rps), 1, frequencies.size), 1e-6)
+    legacy_psd = np.concatenate([retained_psd, np.ones_like(retained_psd) * 1e6])
+    current = control_spectral_map(frequencies, retained_psd, ["yang2025"], rotor_rps)
+    historical = control_spectral_map(
+        frequencies, legacy_psd, ["yang2025", "heutschi2020"], rotor_rps
+    )
+    try:
+        assert historical.axes[0].images[0].get_clim() == current.axes[0].images[0].get_clim()
+        assert len(historical.axes) == len(current.axes)
+    finally:
+        plt.close(historical)
+        plt.close(current)

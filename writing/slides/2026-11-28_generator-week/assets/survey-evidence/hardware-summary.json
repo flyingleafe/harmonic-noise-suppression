@@ -1,0 +1,428 @@
+{
+  "annotation_release": "497ea2c5828a6cac19dc23ceabe3e1c4340725265ad99c06bc0218108797cd10",
+  "scope": "1518 grouped original observations; no raw-data or release mutation",
+  "n_overlay_rows": 2133,
+  "inferences": {
+    "flight_protocol": 1200,
+    "stock_configuration": 282
+  },
+  "by_dataset": {
+    "AIRA-UAS-frames": {
+      "groups": 14,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "ANU-drone-motor-current-frames": {
+      "groups": 11,
+      "unknown_before": {
+        "propulsion": 11,
+        "rotor_activity": 11,
+        "n_active": 11,
+        "blade_count": 11
+      },
+      "changed": {
+        "rotor_activity": 11,
+        "n_active": 11,
+        "propulsion": 11
+      },
+      "unknown_after": {
+        "blade_count": 11
+      }
+    },
+    "AVQ": {
+      "groups": 9,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "AuDroK-frames": {
+      "groups": 602,
+      "unknown_before": {
+        "rotor_activity": 602,
+        "n_active": 602,
+        "n_rotors": 602,
+        "blade_count": 602
+      },
+      "changed": {
+        "n_rotors": 602,
+        "rotor_activity": 600,
+        "n_active": 600,
+        "blade_count": 282
+      },
+      "unknown_after": {
+        "blade_count": 320,
+        "rotor_activity": 2,
+        "n_active": 2
+      }
+    },
+    "Chirocopter-frames": {
+      "groups": 14,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "D3SET-frames": {
+      "groups": 32,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "DREGON-frames": {
+      "groups": 31,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "DroneAudioSet": {
+      "groups": 560,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "IDMT-Berne-frames": {
+      "groups": 12,
+      "unknown_before": {
+        "rotor_activity": 2,
+        "n_active": 2,
+        "n_rotors": 2,
+        "blade_count": 5
+      },
+      "changed": {
+        "rotor_activity": 2
+      },
+      "unknown_after": {
+        "n_active": 2,
+        "n_rotors": 2,
+        "blade_count": 5
+      }
+    },
+    "KULeuven-UAV-egonoise-frames": {
+      "groups": 3,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "michaels-frames": {
+      "groups": 2,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "michaels-test-frames": {
+      "groups": 2,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "new_motor_data-frames": {
+      "groups": 3,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "QMUL-bird-drone-frames": {
+      "groups": 6,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "QMUL-insitu-aerial-frames": {
+      "groups": 3,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "SDU-DroneBatArray-frames": {
+      "groups": 4,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "SPCUP19-frames": {
+      "groups": 60,
+      "unknown_before": {
+        "blade_count": 12
+      },
+      "changed": {
+        "blade_count": 10
+      },
+      "unknown_after": {
+        "blade_count": 2
+      }
+    },
+    "Salford-DroneNoise-frames": {
+      "groups": 20,
+      "unknown_before": {
+        "blade_count": 3
+      },
+      "changed": {},
+      "unknown_after": {
+        "blade_count": 3
+      }
+    },
+    "UaVirBASE-frames": {
+      "groups": 128,
+      "unknown_before": {},
+      "changed": {},
+      "unknown_after": {}
+    },
+    "zenodo_drone_noises": {
+      "groups": 2,
+      "unknown_before": {
+        "blade_count": 2,
+        "environment": 2
+      },
+      "changed": {
+        "blade_count": 2,
+        "environment": 2
+      },
+      "unknown_after": {}
+    }
+  },
+  "residual_by_field": {
+    "propulsion": 0,
+    "rotor_activity": 2,
+    "n_active": 4,
+    "n_rotors": 2,
+    "blade_count": 341,
+    "environment": 0
+  },
+  "residual_reasons": {
+    "ANU-drone-motor-current-frames": {
+      "blade_count": "A related one-motor rig photo shows two blades. The all-four-motor acquisition protocol does not specify which blades were fitted to these takes; acoustic order strength does not identify blade count."
+    },
+    "AuDroK-frames": {
+      "blade_count": "No verified fitted propeller for custom HP-X4/HP-E616P-1 or unmatched type IDs 29–32. Chamber Phantom runs 33–44 explicitly name Propeller 1/2 without blade counts, and field Phantom 4 RTK has no fit-to-take link after the documented swap. Avata supports different blade counts (stock 2925S and 3-/4-blade upgrades; no fitted configuration evidence).",
+      "n_active": "48-FF and 57-FF explicitly invalid in all six publisher file rows. Pinned spectral scan reports the same 50.8902 Hz family in 46 and 8 frames respectively, not independent shafts or proof of flight.",
+      "rotor_activity": "48-FF and 57-FF explicitly invalid. A comb shared by these different type IDs cannot verify standard quad operation; no all/off assignment."
+    },
+    "IDMT-Berne-frames": {
+      "n_rotors": "Two runs lack an Align model; the vendor sells both helicopters and 4-/6-rotor multicopters, so brand is insufficient.",
+      "n_active": "Two normal Align flight runs have no count. Channel-0 spectrograms contain repeated flight tones, but crossing/spreading ridges and no independent RPM prevent shaft enumeration.",
+      "blade_count": "Two Align and three Mavic runs lack subtype/installed propeller evidence."
+    },
+    "SPCUP19-frames": {
+      "blade_count": "KumamoTech data1/data2 exact model enRoute Zion PG560 is known, but report Figs. 4–5 show rotor disks or partly occluded hubs. No build BOM or installed propeller SKU."
+    },
+    "Salford-DroneNoise-frames": {
+      "blade_count": "Three Fp flyovers: deposited workbook has four rotors and 795 g, consistent with DJI FPV but not named or photographed in the campaign deposit. DJI stock propeller is three-blade; actual installation is not bound. No count inferred from BPF."
+    }
+  },
+  "source_map": {
+    "chamber": {
+      "url": "https://mobilithek.info/mdp-api/files/aux/607921792037576704/SQL_tables_AuDroK_20230620.xml",
+      "sha256": "ff98519aa808130941301e9877af5024902247e9e974cb0c152a1ac60ae72fbc",
+      "join_for_present_type_rows": "tb_single_dr_freefield_data.DroneType = tb_dronetypes.`D-ID`",
+      "absent_type_codes": [
+        29,
+        30,
+        31,
+        32,
+        35,
+        36
+      ],
+      "matched_phases": 546,
+      "matching_mic_files": 3276,
+      "rotor_count_basis": {
+        "SQL type rows": 308,
+        "Dresden filename type codes and Appendix VI": 133,
+        "recording mass and acquisition Table 3": 105
+      },
+      "mass_crosswalk": {
+        "29": {
+          "model": "Cartronic",
+          "recording_mass_g": 15
+        },
+        "30": {
+          "model": "Potensic Firefly A20",
+          "recording_mass_g": 25
+        },
+        "31": {
+          "model": "Eachine E58 (Emotion)",
+          "recording_mass_g": 93
+        },
+        "32": {
+          "model": "DJI Mavic Air 2",
+          "recording_mass_g": 566
+        }
+      },
+      "stock_prop_models_both_campaigns": {
+        "DJI Matrice 300": {
+          "nominal_part": "2110",
+          "blades_per_rotor": 2,
+          "source": "https://dl.djicdn.com/downloads/matrice-300/20230518UM/M300_RTK_User_Manual_EN_v4.0.pdf#page=28 (2110, pp.27–28); https://www.maverickdrone.com/products/matrice-300-series-part15-2195-high-altitude-low-noise-propeller (2195)"
+        },
+        "DJI Mini 3 Pro": {
+          "nominal_part": "6030F",
+          "blades_per_rotor": 2,
+          "source": "https://dl.djicdn.com/downloads/DJI_Mini_3_Pro/UM/20221026/DJI_Mini_3_Pro_User_Manual_v1.4_en.pdf#page=30 (two blades per motor in the mounting diagram and replacement text)"
+        },
+        "DJI Inspire 2": {
+          "nominal_part": "1550T",
+          "blades_per_rotor": 2,
+          "source": "https://dl.djicdn.com/downloads/inspire_2/20220614/INSPIRE_2_SERIES_User_Manual_EN_220614.pdf#page=9 (1550T attaching diagram)"
+        },
+        "DJI Mavic 3E": {
+          "nominal_part": "9453F/8658F",
+          "blades_per_rotor": 2,
+          "source": "https://dl.djicdn.com/downloads/DJI_Mavic_3_Enterprise/20230920/DJI_Mavic_3E_3T_User_Manual_EN.pdf#page=37; https://djioemparts.com/products/original-9453f and https://www.airclip.de/DJI-Mavic-3-Enterprise-Series-8658F-Propeller-pair-for-C2 (both spare propeller photos)"
+        },
+        "DJI Matrice 30T": {
+          "nominal_part": "1671",
+          "blades_per_rotor": 2,
+          "source": "https://dl.djicdn.com/downloads/matrice-30-series/20220426/Matrice30_Series_User_Manual_V1.0_EN.pdf#page=36 (1671, pp.35–36); https://dji-retail.co.uk/products/matrice-30-series-1676-high-altitude-propellers (1676)"
+        }
+      },
+      "stock_prop_exclusions": "Phantom 4 RTK and Pro: tagged Propeller 1/2 and swap described in Appendix IV Fig. 7. Avata: separately marketed 3-/4-blade swaps for the original airframe, https://www.masterairscrew.com/products/dji-avata-3-blade-upgrade-propeller-set-x4-orange.",
+      "phase_and_speed_notes": "Origin 52, raw files. I for TO, D for LD, C for the five other phases; qualitative Uniformity_Rotation only, not RPM.",
+      "anomalous_spectrum_source": "results/survey-speed-major/AuDroK-frames/metrics.json cases 48-FF and 57-FF"
+    },
+    "dresden": {
+      "source": "https://ketmarket.eu/wp-content/uploads/2025/09/TIBKAT_1923886762-1.pdf Appendix VI Table 2, PDF pages 87–89; file prefix flight ID and type code",
+      "flight_counts": {
+        "four_rotors": 45,
+        "six_rotors": 11
+      },
+      "note": "Appendix VI lists the E616P-1 and named take IDs; use filename 03-36-S-30m for the key despite 15 m in the report. No type/shaft conflict.",
+      "type_codes": {
+        "36": {
+          "airframe": "HP-X4 2020",
+          "rotors": 4,
+          "ids": [
+            "01",
+            "02",
+            "03",
+            "04",
+            "05",
+            "06",
+            "07",
+            "08",
+            "09",
+            "10"
+          ],
+          "geometry": "Appendix IV Table 2 identifies HP-X4 as the custom type flown in both campaigns; Fig. 2-1 lower left shows four hubs on the custom aircraft"
+        },
+        "43": {
+          "airframe": "HP-E616P-1",
+          "rotors": 6,
+          "ids": [
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "27",
+            "28",
+            "29",
+            "31",
+            "32",
+            "33"
+          ],
+          "geometry": "https://effort-tech.com/en/e6, manufacturer E616P hexacopter frame"
+        },
+        "35": {
+          "airframe": "DJI Mavic 3E",
+          "rotors": 4,
+          "ids": [
+            "17",
+            "18",
+            "19",
+            "20",
+            "21"
+          ],
+          "geometry": "Appendix II Fig. II-5 (DJI Mavic 3e); https://enterprise.dji.com/mavic-3-enterprise/downloads user manual, aircraft diagram"
+        },
+        "16": {
+          "airframe": "DJI Phantom 4 RTK",
+          "rotors": 4,
+          "ids": [
+            "22",
+            "23",
+            "24",
+            "25",
+            "26"
+          ],
+          "geometry": "Appendix II Fig. II-4, type 16 (NRotors=4) and Fig. II-5"
+        },
+        "44": {
+          "airframe": "DJI Matrice 30T",
+          "rotors": 4,
+          "ids": [
+            "34",
+            "35",
+            "36",
+            "37",
+            "38"
+          ],
+          "geometry": "Appendix II Fig. II-4 (M30T, NRotors=4) and Fig. II-5"
+        },
+        "7": {
+          "airframe": "DJI M300",
+          "rotors": 4,
+          "ids": [
+            "39",
+            "40",
+            "41",
+            "42",
+            "43",
+            "44",
+            "45",
+            "46",
+            "47",
+            "48"
+          ],
+          "geometry": "Appendix II Fig. II-4, type 7 (NRotors=4) and Fig. II-5"
+        },
+        "23": {
+          "airframe": "DJI Inspire 2",
+          "rotors": 4,
+          "ids": [
+            "49",
+            "50",
+            "51",
+            "52",
+            "53",
+            "56",
+            "57",
+            "58",
+            "59",
+            "60"
+          ],
+          "geometry": "Appendix II Fig. II-5 (DJI Inspire-2), four hubs; https://www.dji.com/inspire-2/info"
+        }
+      }
+    },
+    "anu": {
+      "source": "https://zenodo.org/records/16196947; https://hdl.handle.net/1885/316539 Manamperi (2024), §§4.4.1, 5.4.3 and Fig. 5.4; https://raw.githubusercontent.com/wnilmini/DroneAcousticDataset/main/Readme.pdf Fig. 4; results/survey-anu-hardware-c97701dfda0d/summary.json",
+      "summary_sha256": "2c68a172b2278a8db2a009cd9d3989d894c9b83ef013a72fb468435fb9e752e2",
+      "configuration_evidence": "All four motors operating in the current-specific acquisition (thesis §4.4.1, reused in §5.4.3). Fig. 5.4 names the 1020 mA recording also present in Zenodo 16196947; the filename currents are preserved separately from the nominal experimental settings. The preliminary single-motor transfer-function experiment is separate.",
+      "artifact": "r2://ml-data/artifacts/survey-anu-hardware-c97701dfda0d/",
+      "spectra_sha256": "da4e681722e0d297564acb2881cdd9262a9e4e023db6c389e1deaa7962cca1ed",
+      "omnirun_job": "survey-anu-hardware-c977-9cf2d4",
+      "coverage": "11 powered MAT files plus Room_noise, all verified against Zenodo MD5; Welch spectra fitted to central four seconds of eight under-motor channels. Visually inspected spectra, did not listen."
+    },
+    "idmt": {
+      "source": "https://zenodo.org/records/17525811; https://eurasip.org/Proceedings/Eusipco/Eusipco2025/pdfs/0000256.pdf §IV-A.2",
+      "spectra": "results/survey-scene-20261130/idmt/IDMT-Berne-frames/{000,001}-audio-0.jpg",
+      "models": "https://www.align.com.tw/index.php/manuals-en/multicopter"
+    },
+    "spcup": {
+      "KU_Leuven": {
+        "evidence": "MK EASY Quadro V3 acquisition photo has two opposing blades on each of its four hubs.",
+        "source": "https://dregon.inria.fr/wp-content/uploads/2019/09/SPCUP19_KU-Leuven_drone.jpg"
+      },
+      "Maverick": {
+        "evidence": "Top/bottom photos of the instrumented YH-19HW show two folding blades on each hub.",
+        "source": "https://dregon.inria.fr/SPCup2019_egonoise/SPCUP19_Maverick_documentation.pdf#page=4 Fig. 2"
+      },
+      "Shout_COOEE": {
+        "evidence": "The actual Intel Aero rig with tracking markers and array shows two blades per hub.",
+        "source": "https://dregon.inria.fr/wp-content/uploads/2019/10/SPCUP19_Shout-COOEE_drone.jpg"
+      }
+    },
+    "salford": "https://ndownloader.figshare.com/files/41805060 sheet flyovers (Fp, duplicate platform rows omit exact take binding); https://doi.org/10.61782/fa.2023.0249 Table 1 (other installed rigs); https://store.dji.com/product/dji-fpv-propellers",
+    "as_test": "https://doi.org/10.1109/ACCESS.2023.3253719 Table 2 and §VI; https://doi.org/10.1109/JSEN.2018.2825879 §III Fig. 1(a,c,d), §VI-B"
+  },
+  "count_semantics": "n_rotors counts aircraft shafts; n_active counts configured operating shafts during the rotor-on interval. Stacked blades on the same shaft do not increase either count. All is inferred from controlled standard flight when not explicitly logged."
+}

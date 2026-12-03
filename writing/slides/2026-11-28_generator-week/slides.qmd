@@ -1,0 +1,42 @@
+---
+pagetitle: "Drone sound and rotor speed"
+lang: en
+format:
+  revealjs:
+    width: 1280
+    height: 720
+    margin: 0.02
+    center: false
+    controls: true
+    auto-stretch: false
+    progress: false
+    slide-number: c/t
+    hash: true
+    transition: none
+    embed-resources: false
+    html-math-method: mathml
+    theme: [white, styles.scss]
+---
+
+## Contents {#contents}
+
+1. [Drone recordings: new and existing datasets](#survey)
+2. [A new model for rotor speed](#predictor)
+3. [Fit sound generators with rotor speeds estimated from audio](#steady)
+4. [Fit sound generators to flight recordings](#flights)
+
+{{< include _survey.qmd >}}
+
+{{< include _d3set.qmd >}}
+
+{{< include _predictor.qmd >}}
+
+{{< include _constant.qmd >}}
+
+{{< include _stationary.qmd >}}
+
+{{< include _flights.qmd >}}
+
+{{< include _distances.qmd >}}
+
+{{< include _maps.qmd >}}

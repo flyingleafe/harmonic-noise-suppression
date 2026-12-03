@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 503" font-family="DejaVu Sans, sans-serif">
+<line x1="382" x2="382" y1="29" y2="461" stroke="#506878"/>
+<text x="382" y="490" font-size="19" fill="#162940" font-weight="500" text-anchor="middle">0</text>
+<line x1="542" x2="542" y1="29" y2="461" stroke="#dce3eb"/>
+<text x="542" y="490" font-size="19" fill="#162940" font-weight="500" text-anchor="middle">5</text>
+<line x1="702" x2="702" y1="29" y2="461" stroke="#dce3eb"/>
+<text x="702" y="490" font-size="19" fill="#162940" font-weight="500" text-anchor="middle">10</text>
+<line x1="862" x2="862" y1="29" y2="461" stroke="#dce3eb"/>
+<text x="862" y="490" font-size="19" fill="#162940" font-weight="500" text-anchor="middle">15</text>
+<line x1="1022" x2="1022" y1="29" y2="461" stroke="#dce3eb"/>
+<text x="1022" y="490" font-size="19" fill="#162940" font-weight="500" text-anchor="middle">20</text>
+<text x="0" y="64" font-size="22" fill="#162940" font-weight="650" text-anchor="start">Lee coefficient GP · coloured</text>
+<rect x="382.00" y="43" width="99.21" height="28" rx="3" fill="#a14f19"/>
+<text x="491.2140355871361" y="64" font-size="22" fill="#a14f19" font-weight="700" text-anchor="start">3.10</text>
+<text x="0" y="109" font-size="22" fill="#162940" font-weight="650" text-anchor="start">Proposed v4</text>
+<rect x="382.00" y="88" width="138.12" height="28" rx="3" fill="#087467"/>
+<text x="530.1163099913355" y="109" font-size="22" fill="#087467" font-weight="700" text-anchor="start">4.32</text>
+<text x="0" y="154" font-size="22" fill="#162940" font-weight="650" text-anchor="start">Yang · fractional carry</text>
+<rect x="382.00" y="133" width="149.88" height="28" rx="3" fill="#6a7f92"/>
+<text x="541.8774687389778" y="154" font-size="22" fill="#6a7f92" font-weight="700" text-anchor="start">4.68</text>
+<text x="0" y="199" font-size="22" fill="#162940" font-weight="650" text-anchor="start">Yang · integer periods</text>
+<rect x="382.00" y="178" width="153.04" height="28" rx="3" fill="#6a7f92"/>
+<text x="545.0448615130606" y="199" font-size="22" fill="#6a7f92" font-weight="700" text-anchor="start">4.78</text>
+<text x="0" y="244" font-size="22" fill="#162940" font-weight="650" text-anchor="start">DDSP-Piano</text>
+<rect x="382.00" y="223" width="183.68" height="28" rx="3" fill="#6a7f92"/>
+<text x="575.6768767421613" y="244" font-size="22" fill="#6a7f92" font-weight="700" text-anchor="start">5.74</text>
+<text x="0" y="289" font-size="22" fill="#162940" font-weight="650" text-anchor="start">EONE-RPS</text>
+<rect x="382.00" y="268" width="247.40" height="28" rx="3" fill="#6a7f92"/>
+<text x="639.4040187560188" y="289" font-size="22" fill="#6a7f92" font-weight="700" text-anchor="start">7.73</text>
+<text x="0" y="334" font-size="22" fill="#162940" font-weight="650" text-anchor="start">Lee coefficient GP · white</text>
+<rect x="382.00" y="313" width="366.10" height="28" rx="3" fill="#6a7f92"/>
+<text x="758.0951470255698" y="334" font-size="22" fill="#6a7f92" font-weight="700" text-anchor="start">11.44</text>
+<text x="0" y="379" font-size="22" fill="#162940" font-weight="650" text-anchor="start">HPN</text>
+<rect x="382.00" y="358" width="428.89" height="28" rx="3" fill="#6a7f92"/>
+<text x="820.8852949816395" y="379" font-size="22" fill="#6a7f92" font-weight="700" text-anchor="start">13.40</text>
+<text x="0" y="424" font-size="22" fill="#162940" font-weight="650" text-anchor="start">PTR</text>
+<rect x="382.00" y="403" width="664.46" height="28" rx="3" fill="#6a7f92"/>
+<text x="1056.4577862939814" y="424" font-size="22" fill="#6a7f92" font-weight="700" text-anchor="start">20.76</text>
+</svg>

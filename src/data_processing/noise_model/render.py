@@ -103,10 +103,16 @@ from typing import Any, Literal, overload
 import numpy as np
 from numba import njit
 
-from data_processing.noise_model import FIT_SCHEMA_V3, FIT_SCHEMA_V4, READABLE_FIT_SCHEMAS
+from data_processing.noise_model import (
+    FIT_SCHEMA_V3,
+    FIT_SCHEMA_V4,
+    READABLE_FIT_SCHEMAS,
+    V4_RENDER_SCHEMAS,
+)
 from data_processing.noise_model import spectrum as SP
 from data_processing.noise_model.constants import AMP_RPS_REF, SPEED_FLOOR_RPS
 from data_processing.noise_model.floor import floor_geometry, floor_power_spectrum
+from data_processing.noise_model.line_phase import phase_rows
 from data_processing.noise_model.ou import simulate_state, simulate_state_path
 from data_processing.noise_model.params import array_response_db, gamma_from_params
 from data_processing.noise_model.params import check_schema as _check_schema
@@ -132,7 +138,7 @@ __all__ = [
 #: The fit schemas the renderer reads: its own, R1/R2's, whose per-order OU
 #: :func:`.params.gamma_from_params` maps onto an equivalent width, v3's, and
 #: v4's (:mod:`.v4`).
-READABLE_SCHEMAS = READABLE_FIT_SCHEMAS + (FIT_SCHEMA_V4,)
+READABLE_SCHEMAS = READABLE_FIT_SCHEMAS + V4_RENDER_SCHEMAS
 #: The keys of v1's per-clip SC wind law (:func:`_sc_wind`): a v3 prior rig's
 #: ``params.wind_sc`` block, the v4 render option ``wind_sc``.
 SC_WIND_KEYS = ("p_wind", "max_over_floor_db", "shield_mean_db", "gustiness")
@@ -427,7 +433,7 @@ def fit_work_rate(fit: Mapping[str, Any]) -> int:
     payload that records none (bench fits, hand-built payloads) and
     :data:`.v4.WORK_RATE_HZ` for a v4 one."""
     front_end = fit.get("front_end") or {}
-    default = V4_WORK_RATE_HZ if fit.get("schema") == FIT_SCHEMA_V4 else SP.SAMPLE_RATE_WORK
+    default = V4_WORK_RATE_HZ if fit.get("schema") in V4_RENDER_SCHEMAS else SP.SAMPLE_RATE_WORK
     return int(front_end.get("sr_work") or default)
 
 
@@ -526,7 +532,7 @@ def render_noise(
     if wind_sc is not None:
         check_sc_wind(wind_sc)
     sr_work = fit_work_rate(fit) if sr_work is None else int(sr_work)
-    if fit.get("schema") == FIT_SCHEMA_V4:
+    if fit.get("schema") in V4_RENDER_SCHEMAS:
         out_v4, diag_v4 = _render_noise_v4(
             fit,
             rps_rev_s,
@@ -990,6 +996,9 @@ def _render_noise_v4(
       CLIP-MEAN frequency ``k mean(f_r)`` — the bench pair EQ, or the flight
       ``Delta G_rm`` (frequency-independent, so exact). The flight array
       response ``A_m(f)`` is applied to the whole channel at the end, exactly.
+      A stationary fit may specify ``mic_response.line_phase`` for particular
+      aerodynamic orders: their phase differences are measured; the global
+      start phase is still drawn anew. Other lines keep independent phases.
       With ``line_scatter_db > 0`` every one of these gains gets a further
       static ``line_scatter_db N(0, 1)`` dB (aerodynamic and motor lines, per
       mic, rotor and line; the seventh stream) — the render-time augmentation
@@ -1027,6 +1036,8 @@ def _render_noise_v4(
         raise ValueError(f"fit carries {par.n_mics} microphones, asked for {n_mics}")
     if wind_sc is not None and par.wind is not None:
         raise ValueError("wind_sc is for a payload without wind; this one carries params.wind")
+    entries = fit["params"]["mic_response"].get("line_phase")
+    fixed_phase = phase_rows(entries, n_rotors, par.n_mics, par.k_max) if entries else None
     oversample = sr_work // sr
     if oversample * sr != sr_work:
         raise ValueError(f"sr_work {sr_work} must be an integer multiple of sr {sr}")
@@ -1092,7 +1103,9 @@ def _render_noise_v4(
     chord = 1.0 / np.sqrt(2.0 / 3.0 + rho_knot / 3.0)  # (K,)
     mod_aero = (np.sqrt(2.0 * p_aero[:, :k_max]) * chord[None, :, None]).astype(np.float32)
     mod_aero *= np.exp(a)  # (R, K, n_env)
-    motor = par.motor_orders <= k_max
+    # Ratio-locked drive lines need their own base phase; feeding rounded gear
+    # orders into the propeller's integer recurrence moves the spectral peaks.
+    motor = (par.motor_orders <= k_max) & (par.motor_ratio == 1.0)
     mod_motor = np.sqrt(2.0 * p_motor[:, motor]).astype(np.float32)
     orders = np.concatenate([np.arange(1, k_max + 1), par.motor_orders[motor]])
     by_order = np.argsort(orders, kind="stable")
@@ -1112,6 +1125,11 @@ def _render_noise_v4(
         if line_scatter_db > 0.0:
             gain_db = gain_db + line_scatter_db * rng_scatter.standard_normal(gain_db.shape)
         alpha = rng_alpha.uniform(0.0, 2.0 * np.pi, size=gain_db.shape)
+        if fixed_phase is not None:
+            for k, offsets in fixed_phase[r].items():
+                if k <= k_max:
+                    idx = row[k - 1]  # aerodynamic line, not its possible motor-order duplicate
+                    alpha[:, idx] = alpha[0, idx] + offsets[:n_mics]
         mix = 10.0 ** (gain_db / 20.0) * np.exp(1j * alpha)
         ph = phase[r]
         ph_out = ph[::oversample]
@@ -1141,6 +1159,34 @@ def _render_noise_v4(
                     np.sin(k_hi * ph).astype(np.float32),
                     k_hi,
                 ),
+            )
+    if par.motor_ratio != 1.0:
+        effective = par.motor_ratio * par.motor_orders
+        for r in range(n_rotors):
+            keep = np.flatnonzero(effective * f0[r].max() < sr / 2)
+            if not keep.size:
+                continue
+            # One shared shaft process; no independent trajectory or invented
+            # speed jitter for the meshed drive. All supported lines are below
+            # output Nyquist, including at the maximum speed of this clip.
+            keep = keep[np.argsort(par.motor_orders[keep], kind="stable")]
+            drive = par.motor_ratio * phase[r, ::oversample]
+            env = np.sqrt(2.0 * p_motor[r, keep]).astype(np.float32)
+            gain = par.mic.rotor_db(f_bar[r] * effective[keep])[r, :n_mics]
+            if par.motor_mic_gain_db is not None:
+                gain = gain + par.motor_mic_gain_db[r, :n_mics][:, keep]
+            if line_scatter_db > 0.0:
+                gain = gain + line_scatter_db * rng_scatter.standard_normal(gain.shape)
+            mix = 10.0 ** (gain / 20.0) * np.exp(2j * np.pi * rng_alpha.random(gain.shape))
+            _render_lines_ri(
+                audio,
+                np.cos(drive).astype(np.float32),
+                np.sin(drive).astype(np.float32),
+                env,
+                np.zeros_like(env),
+                hop_env,
+                mix,
+                par.motor_orders[keep],
             )
     out = audio.astype(np.float64)
     if audio_hi is not None:
@@ -1199,7 +1245,7 @@ def _render_noise_v4(
         out += _sc_wind(rng_wind, wind_sc, n_mics, n_out, sr, floor_band, band)
     rendered = _v4_output(par, out, sr)
     diagnostics: dict[str, Any] = dict(
-        schema=FIT_SCHEMA_V4,
+        schema=fit["schema"],
         seed=int(seed),
         sr=int(sr),
         sr_work=int(sr_work),

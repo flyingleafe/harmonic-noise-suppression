@@ -1,0 +1,21 @@
+---
+title: "Can a stationary rig fit reproduce the recording?"
+subtitle: "AVQ and DREGON · recorded versus stochastic reconstruction"
+date: 2026-11-28
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-depth: 2
+    theme: cosmo
+---
+
+Each player contains **microphone 1**, not an eight-channel downmix. Every excerpt is two seconds at 16 kHz; gains are shared, with no per-clip normalization. Listen for the individual tones and the noise between them. The synthesized examples draw new noise and oscillator phases from the saved rig; they do not replay samples. The full eight-channel WAVs, rig JSONs, held-out time spans and scores are in `results/stationary_rig_pilot/`.
+
+The mono previews test tone balance and level, not spatial fidelity. On the
+[served artifact page](http://127.0.0.1:8775/index.html) you can also open the
+[joint AVQ rig](fit/long/rig.json), [AVQ operating-point bundle](fit-local/bundle.json),
+[DREGON calibrated rig](dregon-joint/joint-rig.json), [primary scores](eval/report.json)
+and [fresh operating-point scores](eval-local/report.json).
+
+{{< include assets/pairs.md >}}

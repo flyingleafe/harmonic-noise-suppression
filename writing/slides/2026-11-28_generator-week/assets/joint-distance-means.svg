@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1156 450" width="1156" height="450">
+<rect width="1156" height="450" fill="white"/>
+<g font-family="DejaVu Sans, Arial, sans-serif" fill="#162940">
+<text x="12" y="30" font-size="23" font-weight="700" fill="#162940" text-anchor="start">Method</text>
+<text x="334" y="30" font-size="18" font-weight="700" fill="#162940" text-anchor="middle">Constant-speed recordings</text>
+<text x="334" y="56" font-size="17" font-weight="400" fill="#455974" text-anchor="middle">Micro / macro</text>
+<text x="566" y="30" font-size="18" font-weight="700" fill="#162940" text-anchor="middle">Flight recordings</text>
+<text x="566" y="56" font-size="17" font-weight="400" fill="#455974" text-anchor="middle">Micro / macro</text>
+<text x="798" y="30" font-size="24" font-weight="700" fill="#162940" text-anchor="middle">All available</text>
+<text x="798" y="56" font-size="17" font-weight="400" fill="#455974" text-anchor="middle">Micro / macro</text>
+<text x="1030" y="30" font-size="24" font-weight="700" fill="#162940" text-anchor="middle">Same clips</text>
+<text x="1030" y="56" font-size="17" font-weight="400" fill="#455974" text-anchor="middle">Micro / macro</text>
+<text x="12" y="87" font-size="20" font-weight="700" fill="#162940" text-anchor="start">Proposed</text>
+<rect x="228" y="64" width="212" height="35" fill="#f1f4f8"/>
+<text x="334" y="83" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.62 / 4.95</text>
+<text x="334" y="97" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">28c / 7d</text>
+<rect x="460" y="64" width="212" height="35" fill="#f1f4f8"/>
+<text x="566" y="83" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.39 / 3.90</text>
+<text x="566" y="97" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">37c / 4d</text>
+<rect x="692" y="64" width="212" height="35" fill="#f1f4f8"/>
+<text x="798" y="83" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.35 / 4.50</text>
+<text x="798" y="97" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">65c / 10d</text>
+<rect x="924" y="64" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="83" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.63 / 4.05</text>
+<text x="1030" y="97" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+<text x="12" y="124" font-size="20" font-weight="400" fill="#162940" text-anchor="start">Yang</text>
+<rect x="228" y="101" width="212" height="35" fill="#fafbfd"/>
+<text x="334" y="120" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.17 / 4.74</text>
+<text x="334" y="134" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">28c / 7d</text>
+<rect x="460" y="101" width="212" height="35" fill="#fafbfd"/>
+<text x="566" y="120" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">7.12 / 5.45</text>
+<text x="566" y="134" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">32c / 3d</text>
+<rect x="692" y="101" width="212" height="35" fill="#fafbfd"/>
+<text x="798" y="120" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.21 / 4.95</text>
+<text x="798" y="134" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">60c / 10d</text>
+<rect x="924" y="101" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="120" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.69 / 5.18</text>
+<text x="1030" y="134" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+<text x="12" y="161" font-size="20" font-weight="400" fill="#162940" text-anchor="start">Yang carry</text>
+<rect x="228" y="138" width="212" height="35" fill="#f1f4f8"/>
+<text x="334" y="157" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.10 / 4.67</text>
+<text x="334" y="171" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">28c / 7d</text>
+<rect x="460" y="138" width="212" height="35" fill="#f1f4f8"/>
+<text x="566" y="157" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.86 / 5.32</text>
+<text x="566" y="171" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">32c / 3d</text>
+<rect x="692" y="138" width="212" height="35" fill="#f1f4f8"/>
+<text x="798" y="157" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.04 / 4.87</text>
+<text x="798" y="171" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">60c / 10d</text>
+<rect x="924" y="138" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="157" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.44 / 5.05</text>
+<text x="1030" y="171" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+<text x="12" y="198" font-size="20" font-weight="400" fill="#162940" text-anchor="start">GP white</text>
+<rect x="228" y="175" width="212" height="35" fill="#fafbfd"/>
+<text x="334" y="194" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">14.58 / 9.88</text>
+<text x="334" y="208" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">28c / 7d</text>
+<rect x="460" y="175" width="212" height="35" fill="#fafbfd"/>
+<text x="566" y="194" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">7.50 / 11.53</text>
+<text x="566" y="208" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">32c / 3d</text>
+<rect x="692" y="175" width="212" height="35" fill="#fafbfd"/>
+<text x="798" y="194" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">10.81 / 10.37</text>
+<text x="798" y="208" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">60c / 10d</text>
+<rect x="924" y="175" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="194" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">11.18 / 11.64</text>
+<text x="1030" y="208" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+<text x="12" y="235" font-size="20" font-weight="400" fill="#162940" text-anchor="start">GP colour</text>
+<rect x="228" y="212" width="212" height="35" fill="#f1f4f8"/>
+<text x="334" y="231" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.73 / 4.62</text>
+<text x="334" y="245" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">28c / 7d</text>
+<rect x="460" y="212" width="212" height="35" fill="#f1f4f8"/>
+<text x="566" y="231" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.26 / 3.42</text>
+<text x="566" y="245" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">32c / 3d</text>
+<rect x="692" y="212" width="212" height="35" fill="#f1f4f8"/>
+<text x="798" y="231" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.41 / 4.26</text>
+<text x="798" y="245" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">60c / 10d</text>
+<rect x="924" y="212" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="231" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.94 / 3.97</text>
+<text x="1030" y="245" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+<text x="12" y="272" font-size="20" font-weight="400" fill="#162940" text-anchor="start">EONE</text>
+<rect x="228" y="249" width="212" height="35" fill="#fafbfd"/>
+<text x="334" y="268" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">14.26 / 9.90</text>
+<text x="334" y="282" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">28c / 7d</text>
+<rect x="460" y="249" width="212" height="35" fill="#fafbfd"/>
+<text x="566" y="268" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.84 / 5.76</text>
+<text x="566" y="282" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">32c / 3d</text>
+<rect x="692" y="249" width="212" height="35" fill="#fafbfd"/>
+<text x="798" y="268" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.70 / 8.66</text>
+<text x="798" y="282" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">60c / 10d</text>
+<rect x="924" y="249" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="268" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.03 / 8.81</text>
+<text x="1030" y="282" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+<text x="12" y="309" font-size="20" font-weight="400" fill="#162940" text-anchor="start">PTR</text>
+<rect x="228" y="286" width="212" height="35" fill="#f1f4f8"/>
+<text x="334" y="305" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">14.51 / 14.45</text>
+<text x="334" y="319" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">23c / 6d</text>
+<rect x="460" y="286" width="212" height="35" fill="#f1f4f8"/>
+<text x="566" y="305" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.64 / 5.94</text>
+<text x="566" y="319" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">32c / 3d</text>
+<rect x="692" y="286" width="212" height="35" fill="#f1f4f8"/>
+<text x="798" y="305" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">9.35 / 11.61</text>
+<text x="798" y="319" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">55c / 9d</text>
+<rect x="924" y="286" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="305" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.81 / 13.11</text>
+<text x="1030" y="319" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+<text x="12" y="346" font-size="20" font-weight="400" fill="#162940" text-anchor="start">HPN</text>
+<rect x="228" y="323" width="212" height="35" fill="#fafbfd"/>
+<text x="334" y="342" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.70 / 10.06</text>
+<text x="334" y="356" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">23c / 6d</text>
+<rect x="460" y="323" width="212" height="35" fill="#fafbfd"/>
+<text x="566" y="342" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.74 / 4.94</text>
+<text x="566" y="356" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">32c / 3d</text>
+<rect x="692" y="323" width="212" height="35" fill="#fafbfd"/>
+<text x="798" y="342" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.82 / 8.36</text>
+<text x="798" y="356" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">55c / 9d</text>
+<rect x="924" y="323" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="342" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.80 / 11.06</text>
+<text x="1030" y="356" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+<text x="12" y="383" font-size="20" font-weight="400" fill="#162940" text-anchor="start">Piano</text>
+<rect x="228" y="360" width="212" height="35" fill="#f1f4f8"/>
+<text x="334" y="379" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.61 / 6.70</text>
+<text x="334" y="393" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">28c / 7d</text>
+<rect x="460" y="360" width="212" height="35" fill="#f1f4f8"/>
+<text x="566" y="379" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.37 / 4.97</text>
+<text x="566" y="393" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">32c / 3d</text>
+<rect x="692" y="360" width="212" height="35" fill="#f1f4f8"/>
+<text x="798" y="379" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.41 / 6.18</text>
+<text x="798" y="393" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">60c / 10d</text>
+<rect x="924" y="360" width="212" height="35" fill="#e5f1ef"/>
+<text x="1030" y="379" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.90 / 6.61</text>
+<text x="1030" y="393" font-size="12" font-weight="400" fill="#455974" text-anchor="middle">39c / 5d</text>
+</g></svg>

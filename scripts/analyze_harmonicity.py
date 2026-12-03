@@ -28,6 +28,7 @@ from typing import Any
 import numpy as np
 
 from data_processing import streams
+from data_processing.frame_datasets import DloadFrameDataset
 from data_processing.frames import get_meta
 from data_processing.harmonicity import measure_harmonicity
 
@@ -75,7 +76,7 @@ def analyze_dataset(
     before emitting one, which for 8-ch MIMII (~5 MB/frame) is ~21 GB and OOMs
     the job. 256 frames caps it at ~1.3 GB even for the multichannel sets.
     """
-    ds = streams.DloadFrameDataset(
+    ds = DloadFrameDataset(
         name,
         shuffle=seed,
         shuffle_buffer=shuffle_buffer,

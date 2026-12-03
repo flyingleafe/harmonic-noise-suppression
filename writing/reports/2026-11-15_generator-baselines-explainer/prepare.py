@@ -6,6 +6,7 @@ Archived methods are excluded from tables, controls and listening.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -23,7 +24,6 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from plots.generator_paper import (  # noqa: E402
-    ARCHIVED_METHODS,
     MATCHED_ONLY_METHODS,
     REGIME_SUFFIX,
     listening_spectrograms,
@@ -128,12 +128,12 @@ def select_panels(
     assert sorted(declared_order) == sorted(sources), (
         "method_order does not list exactly the method sources"
     )
-    arms = tuple(m for m in declared_order if m not in ARCHIVED_METHODS)
+    arms = tuple(m for m in declared_order if m in METHODS)
     assert set(arms) == set(METHODS), f"unexpected current arms: {sorted(set(arms) ^ set(METHODS))}"
     declared = evidence["regime_comparison"]
 
     def current(key: str) -> tuple[str, ...]:
-        return tuple(m for m in declared[key] if m not in ARCHIVED_METHODS)
+        return tuple(m for m in declared[key] if m in METHODS)
 
     native, primary, matched = (
         current(k) for k in ("pooled_panel_methods", "primary_methods", "matched_methods")
@@ -141,9 +141,7 @@ def select_panels(
     assert sorted(native) == sorted(POOLED) and sorted(matched) == sorted(MATCHED)
     assert primary == (*OURS, *matched)
     pairs = {
-        m: base
-        for m, base in declared["method_pairs"].items()
-        if m not in ARCHIVED_METHODS and base not in ARCHIVED_METHODS
+        m: base for m, base in declared["method_pairs"].items() if m in MATCHED and base in POOLED
     }
     assert pairs == PAIRS, "method_pairs must include the paired variants only"
     assert all(
@@ -442,10 +440,10 @@ def prepare_listening(assets: Path, evidence: dict, raws: dict, arms: tuple[str,
     out.mkdir(exist_ok=True)
     labels = {"reference": "Real recording", **{m: METHODS[m] for m in arms}}
     # Remove only obsolete cards created by earlier explainer builds, never any raw input.
-    for method in ARCHIVED_METHODS:
-        for regime in REGIMES:
-            for ext in ("wav", "png"):
-                (out / f"{regime}__{method}.{ext}").unlink(missing_ok=True)
+    for regime in REGIMES:
+        for media in out.glob(f"{regime}__*"):
+            if media.suffix in {".wav", ".png"} and media.stem.split("__", 1)[1] not in labels:
+                media.unlink()
     owner = raws["stochastic"]
     html, manifest = listening_controls(arms), {}
     for regime in REGIMES:
@@ -903,17 +901,90 @@ def control_table(methods: tuple[str, ...], rows: dict) -> list[str]:
     return lines
 
 
+def read_control(evidence: dict, methods: tuple[str, ...]) -> tuple[dict, dict]:
+    path = ROOT / evidence["control_root"] / "control_probe.json"
+    probe_hash = digest(path)
+    assert probe_hash == evidence["control_source_sha256"], path
+    probe = json.loads(path.read_text())
+    spectra = evidence["control_measurements"]
+    spectra_path = ROOT / spectra["path"]
+    assert spectra_path == path.parent / probe["outputs"]["measurements"]
+    assert digest(spectra_path) == spectra["sha256"] == probe["outputs"]["measurements_sha256"]
+    sources = evidence["control_measurement_sources"]
+    assert sources == probe["provenance"]["source_measurements"]
+    assert all(digest(ROOT / item["path"]) == item["sha256"] for item in sources)
+    assert probe["methods"].keys() == evidence["control"].keys() == set(methods)
+    return probe, {
+        "path": str(path.relative_to(ROOT)),
+        "sha256": probe_hash,
+        "measurements": spectra,
+        "source_measurements": sources,
+        "methods": list(methods),
+        "commands": sum(row["commands"] for row in evidence["control"].values()),
+    }
+
+
+def refresh_provenance(
+    assets: Path,
+    evidence_path: Path,
+    evidence: dict,
+    arms: tuple[str, ...],
+    control_methods: tuple[str, ...],
+) -> None:
+    """Relink saved report assets only when their fidelity and control rows are unchanged."""
+    path = assets / "provenance.json"
+    saved = json.loads(path.read_text())
+    evidence_hash = digest(evidence_path)
+    parent = evidence["source_receipt"]
+    parent_path = ROOT / parent["path"]
+    assert digest(parent_path) == parent["sha256"], parent_path
+    assert saved["evidence_sha256"] in {parent["sha256"], evidence_hash}
+    assert saved["arms"] == list(arms) and saved["sources"] == evidence["method_sources"]
+    frozen = json.loads(parent_path.read_text())
+    assert all(evidence["statistics"][m] == frozen["statistics"][m] for m in arms)
+    probe, report = read_control(evidence, control_methods)
+    original = probe["provenance"]["source_probe"]
+    original_path = ROOT / original["path"]
+    assert digest(original_path) == original["sha256"] == frozen["control_source_sha256"]
+    assert saved["control"]["sha256"] in {original["sha256"], report["sha256"]}
+    assert all(saved["control"][key] == report[key] for key in ("methods", "commands"))
+    original_probe = json.loads(original_path.read_text())
+    assert all(probe["methods"][m] == original_probe["methods"][m] for m in control_methods)
+    saved.update(
+        evidence_path=str(evidence_path.relative_to(ROOT)),
+        evidence_sha256=evidence_hash,
+        control=report,
+    )
+    path.write_text(json.dumps(saved, indent=2) + "\n")
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--provenance-only",
+        action="store_true",
+        help="Relink existing rendered assets after an evidence-only projection; no raw draws needed",
+    )
+    args = parser.parse_args()
     assets = HERE / "assets"
     assets.mkdir(exist_ok=True)
-    evidence_path = ROOT / "results/noise_generator_paper/neural_extension_evidence.json"
+    evidence_path = ROOT / "results/noise_generator_paper/active/neural_extension_evidence.json"
     evidence = json.loads(evidence_path.read_text())
     arms, native, primary, pairs = select_panels(evidence)
     matched = tuple(m for m in primary if m not in OURS)
     control_methods = tuple(m for m in arms if m != "stochastic_coherent")
+    if args.provenance_only:
+        refresh_provenance(assets, evidence_path, evidence, arms, control_methods)
+        return
+
     means = {}
     raws = {}
-    provenance = {"evidence_sha256": digest(evidence_path), "arms": list(arms), "sources": {}}
+    provenance = {
+        "evidence_path": str(evidence_path.relative_to(ROOT)),
+        "evidence_sha256": digest(evidence_path),
+        "arms": list(arms),
+        "sources": {},
+    }
     for method in arms:
         source = evidence["method_sources"][method]
         path = ROOT / source["raw_path"]
@@ -1010,11 +1081,7 @@ def main() -> None:
     (assets / "results.md").write_text(results_markdown(native, primary, pairs, means, counts))
     (assets / "primary-summary.md").write_text(result_summary(primary, means, compare_ours=True))
 
-    control_path = ROOT / evidence["control_root"] / "control_probe.json"
-    assert digest(control_path) == evidence["control_source_sha256"]
-    control = json.loads(control_path.read_text())
-    assert control["methods"].keys() == evidence["control"].keys()
-    assert set(control["methods"]) - ARCHIVED_METHODS == set(control_methods)
+    control, provenance["control"] = read_control(evidence, control_methods)
     rows = {}
     n_commands = 0
     for method in control_methods:
@@ -1059,12 +1126,6 @@ def main() -> None:
         ":::",
     ]
     (assets / "controls.md").write_text("\n".join(control_md) + "\n")
-    provenance["control"] = {
-        "path": str(control_path.relative_to(ROOT)),
-        "sha256": digest(control_path),
-        "methods": list(control_methods),
-        "commands": n_commands,
-    }
 
     # The saved figure cases were declared by the evaluator, before this explainer.
     raw = raws["stochastic"]
@@ -1100,7 +1161,7 @@ def main() -> None:
     n_pairs = sum(len(raws[m]["pairs"]) for m in arms)
     n_clips = sum(len(case["methods"]) for case in listening.values())
     assert n_pairs == len(arms) * 26 * 4 and n_clips == len(REGIMES) * (len(arms) + 1)
-    assert n_commands == 48 * len(control_methods)
+    assert n_commands == 48 * len(control_methods) == provenance["control"]["commands"]
     provenance["listening_players"] = n_clips
     provenance["level_previews"] = n_previews = sum(
         not entry["level_comparable"]

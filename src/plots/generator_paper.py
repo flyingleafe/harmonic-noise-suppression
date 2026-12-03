@@ -33,8 +33,6 @@ LABELS = {
     "doerfler2026_hpn_regimes": "HPN, 2-expert",
     "renault2023_piano_regimes": "DDSP-Piano, 2-expert",
 }
-#: Historical methods may still be present in the evidence, not in current comparisons.
-ARCHIVED_METHODS = frozenset({"heutschi2020", "heutschi2020_regimes"})
 #: Published neural source stages tested only as two-expert fits.
 MATCHED_ONLY_METHODS = (
     "doerfler2026_ptr_regimes",
@@ -201,21 +199,26 @@ def control_spectral_map(
 ) -> Figure:
     """Actual emitted peaks, with one shared colour scale across all methods.
 
-    The colour limits always come from every method in ``psd``; ``show`` draws
-    a subset of panels, so several figures cut from one probe share one scale.
+    The colour limits use every current method in the probe, including those
+    outside ``show``, so several figures cut from one probe share one scale.
+    Historical method rows in a frozen probe do not contribute to the limits.
     """
+    current = [i for i, method in enumerate(methods) if method in LABELS and method != "reference"]
+    if len(current) != len(methods):
+        methods = [methods[i] for i in current]
+        psd = psd[current]
+    shown = list(methods if show is None else show)
+    missing = [m for m in shown if m not in methods]
+    if missing or not shown:
+        raise ValueError(
+            f"show must be a non-empty subset of the current probe methods; missing: {missing}"
+        )
     f = np.asarray(frequencies)
     keep = (f >= 130) & (f <= 202)
     # Stored shape: method, condition, draw, frequency; average only the draws.
     levels = 10 * np.log10(np.maximum(np.asarray(psd).mean(axis=2)[..., keep], 1e-24))
     vmax = float(levels.max())
     vmin = max(float(np.percentile(levels, 5)), vmax - 45)
-    shown = list(methods if show is None else show)
-    missing = [m for m in shown if m not in methods]
-    if missing or not shown:
-        raise ValueError(
-            f"show must be a non-empty subset of the probe methods; missing: {missing}"
-        )
     with paper_style(), mpl.rc_context(_PRINT_RC):
         # From seven methods on, three columns keep the six-method figure height.
         ncols = min(2 if len(shown) <= 6 else 3, len(shown))

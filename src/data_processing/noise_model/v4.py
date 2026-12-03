@@ -49,7 +49,7 @@ from typing import Any
 
 import numpy as np
 
-from data_processing.noise_model import FIT_SCHEMA_V4
+from data_processing.noise_model import FIT_SCHEMA_V4_GEARED, V4_RENDER_SCHEMAS
 from data_processing.noise_model.constants import SPEED_FLOOR_RPS
 from data_processing.noise_model.floor import floor_geometry, floor_power_spectrum, interp_matrix
 from data_processing.noise_model.ou import integrated_ou_increment_var
@@ -433,11 +433,15 @@ class V4Params:
     #: The flight wind block (:class:`Wind`, either kind) or ``None``. A bench
     #: payload's wind is per RECORDING and is not a rig term.
     wind: Wind | None
+    # Frequency of the observed secondary drive family / propeller-shaft frequency.
+    # Legacy direct-drive integer-order models have a ratio of one.
+    motor_ratio: float = 1.0
+    motor_mic_gain_db: np.ndarray | None = None  # geared drive's relative residual (R, M, J)
 
     @classmethod
     def from_payload(cls, fit: Mapping[str, Any]) -> V4Params:
-        if fit.get("schema") != FIT_SCHEMA_V4:
-            raise ValueError(f"expected schema {FIT_SCHEMA_V4!r}, got {fit.get('schema')!r}")
+        if fit.get("schema") not in V4_RENDER_SCHEMAS:
+            raise ValueError(f"expected one of {V4_RENDER_SCHEMAS}, got {fit.get('schema')!r}")
         p = fit["params"]
         R, M = int(fit["n_rotors"]), int(fit["n_mics"])
         f_ref = float(fit.get("f_ref_rev_s", 80.0))
@@ -459,6 +463,22 @@ class V4Params:
             )
         if np.any(orders < 1):
             raise ValueError(f"motor_orders must be positive orders, got {orders.tolist()}")
+        ratio = float(p.get("motor_ratio", 1.0))
+        if not math.isfinite(ratio) or ratio <= 0:
+            raise ValueError("motor_ratio must be finite and positive")
+        if ratio != 1.0 and fit["schema"] != FIT_SCHEMA_V4_GEARED:
+            raise ValueError("non-unit motor_ratio requires the geared v4 schema")
+        residual = p.get("motor_mic_gain_db")
+        if residual is not None:
+            residual = _arr(residual, 3, "motor_mic_gain_db")
+            if (
+                ratio == 1.0
+                or residual.shape != (R, M, orders.size)
+                or not np.isfinite(residual).all()
+            ):
+                raise ValueError(
+                    "motor_mic_gain_db requires a geared (rotors, mics, drive orders) array"
+                )
         wind = p.get("wind")
         flight_wind = (
             Wind.from_mapping(wind, M) if fit.get("kind") == "flight" and wind is not None else None
@@ -482,6 +502,8 @@ class V4Params:
             floor=FloorLaw.from_mapping(p["floor"], band[0]),
             mic=MicResponse.from_mapping(p["mic_response"], R, M),
             wind=flight_wind,
+            motor_ratio=ratio,
+            motor_mic_gain_db=residual,
         )
 
     @property
@@ -657,12 +679,14 @@ def _rotor_line_autocov(
     )
     gain = 10.0 ** (par.mic.db(k * f_r[r])[r] / 10.0)  # (M, K')
     c = (gain * p_aero[r, keep][None, :]) @ (lag * np.cos(TWO_PI * f_r[r] * k[:, None] * tau))
-    km = par.motor_orders.astype(np.float64)
+    km = par.motor_ratio * par.motor_orders.astype(np.float64)
     mk = km * f_r[r] < 0.5 * sr
     if np.any(mk):
         km = km[mk]
         lag_m = line_lag_law(tau[None, :], km[:, None], sigma_nu=sig, lam=lam)
         gain_m = 10.0 ** (par.mic.db(km * f_r[r])[r] / 10.0)
+        if par.motor_mic_gain_db is not None:
+            gain_m *= 10.0 ** (par.motor_mic_gain_db[r][:, mk] / 10.0)
         c = c + (gain_m * p_motor[r, mk][None, :]) @ (
             lag_m * np.cos(TWO_PI * f_r[r] * km[:, None] * tau)
         )

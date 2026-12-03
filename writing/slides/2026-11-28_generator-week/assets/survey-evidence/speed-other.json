@@ -1,0 +1,641 @@
+[
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_horizontal/Protocol1/Recording10",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 10, horizontal at 5 m; onboard multi-order contours bend repeatedly, with distinct upper and lower branches. BPF-candidate p10–p90 184.1–200.2 Hz (8.2% of median, 175/176 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/002/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_horizontal/Protocol1/Recording13",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 13, horizontal at 10 m; onboard harmonics curve consistently around 7–9 s rather than just changing in amplitude. BPF-candidate p10–p90 179.2–199.8 Hz (11.0% of median, 140/142 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/003/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_horizontal/Protocol1/Recording7",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 7, horizontal at 3 m; onboard families separate and bend in different directions near the end. BPF-candidate p10–p90 179.2–196.1 Hz (8.9% of median, 238/239 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/004/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_hover/Protocol1/Recording12",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 12, 10 m hover; several onboard harmonics track the slow low/high excursion near 8–13 s. BPF-candidate p10–p90 183.1–199.0 Hz (8.3% of median, 269/269 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/005/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_hover/Protocol1/Recording14",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 14, 15 m hover; ridge bends around 10–13 and 19–22 s remain visible between wind bursts. BPF-candidate p10–p90 181.7–199.6 Hz (9.4% of median, 259/267 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/006/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_hover/Protocol1/Recording15",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 15, 20 m hover; repeated curved onboard lines near 7–14 s and in gaps between later broadband bursts. BPF-candidate p10–p90 180.3–200.0 Hz (10.3% of median, 249/273 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/007/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_hover/Protocol1/Recording6",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 6, 3 m hover; lines near twice the BPF visibly diverge/change between the early and late thirds. BPF-candidate p10–p90 183.4–195.4 Hz (6.3% of median, 275/276 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/008/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_hover/Protocol1/Recording9",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 9, 5 m hover per paper Table 1 (website activation typo); the upper ridge climbs after 25 s while the lower one does not. BPF-candidate p10–p90 182.8–203.5 Hz (10.8% of median, 261/263 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/009/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_hover_with_second_drone/Protocol2/Recording18",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 18; dominant onboard M100 comb rises around 7–10 s and returns; weaker 3DR contribution not separately identified. BPF-candidate p10–p90 183.1–196.8 Hz (7.3% of median, 267/267 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/010/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_hover_with_second_drone/Protocol3/Recording21",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 21; dominant onboard M100 ridges bend in the 10–23 s span, between broadband bursts; weaker Bebop contribution not separately identified. BPF-candidate p10–p90 182.7–197.2 Hz (7.6% of median, 264/265 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/011/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_vertical/Protocol1/Recording8",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Recording 8, 3–5 m climb. The short but coherent dip also appears at the fundamental/other orders; onboard view excludes translational Doppler. The traced harmonic median moves 391 → 350.5 Hz (10.4%) between 2–3.4 s and 6.61–7.21 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/014/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_200mA/Recording_200mA",
+    "field": "speed_regime",
+    "value": "constant",
+    "basis": "acoustic",
+    "evidence": "200 mA bench run, mic 1 under motor BB. The rotor harmonics (absent in the room-noise control) are narrow and persistent; current alone was not used. harmonic-spacing p10–p90 28.6–29.0 Hz (1.2% of median, 81/81 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/003/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_320mA/Recording_320mA",
+    "field": "speed_regime",
+    "value": "constant",
+    "basis": "acoustic",
+    "evidence": "320 mA bench run, mic 1 under motor BB. The rotor harmonics (absent in the room-noise control) are narrow and persistent; current alone was not used. harmonic-spacing p10–p90 37.5–38.3 Hz (2.0% of median, 78/81 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/004/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_600mA/Recording_600mA",
+    "field": "speed_regime",
+    "value": "constant",
+    "basis": "acoustic",
+    "evidence": "600 mA bench run, mic 1 under motor BB. The rotor harmonics (absent in the room-noise control) are narrow and persistent; current alone was not used. harmonic-spacing p10–p90 53.0–54.0 Hz (1.8% of median, 80/81 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/007/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_810mA/Recording_810mA",
+    "field": "speed_regime",
+    "value": "constant",
+    "basis": "acoustic",
+    "evidence": "810 mA bench run, mic 1 under motor BB. The rotor harmonics (absent in the room-noise control) are narrow and persistent; current alone was not used. harmonic-spacing p10–p90 63.6–64.8 Hz (1.9% of median, 81/81 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/009/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_900mA/Recording_900mA",
+    "field": "speed_regime",
+    "value": "constant",
+    "basis": "acoustic",
+    "evidence": "900 mA bench run, mic 1 under motor BB. The rotor harmonics (absent in the room-noise control) are narrow and persistent; current alone was not used. harmonic-spacing p10–p90 67.5–68.8 Hz (1.9% of median, 81/81 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/010/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "D3SET-frames",
+    "key": "onboard_and_external/flight/distance_test_hover/Flights/Distance test flights/24 avril vol 1",
+    "field": "speed_regime",
+    "value": "mixed",
+    "basis": "telemetry",
+    "evidence": "Onboard audio is quiet before take-off and after landing, with frequent in-flight line excursions and flatter subspans. Published in_air: 38.419–239.265 s (two later short hops); 0–30 s BPF estimates all zero. These estimates are PWM-calibrated and audio-adjusted, not independent tachometry.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/D3SET-frames/001/spectra.npz; D3SET-frames@2f9a85db202c audio[0]; https://arxiv.org/abs/2602.09991 §III-A and IntRoLab D3SET README (in_air and PWM-derived BPF)"
+  },
+  {
+    "dataset": "DREGON-frames",
+    "key": "hovering_nosource_room2",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Whole room-2 take includes the ~7 s powered ramp and landing. During hover the onboard BPF-candidate spread is 155.5–170.1 Hz in 8–40 s (9.0%, 92/266 supported frames); the command-anchored acoustic sidecar also gives rotor-1 80.15–85.48 rev/s p10–p90 over 10–39.9 s. Room 2 has no independent measured shaft track.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/DREGON-frames/001/spectra.npz; DREGON-frames@261b09971c8a audio[0]; https://doi.org/10.1109/IROS.2018.8593581 §II-C; src/data_processing/refined_labels/hovering_nosource_room2.report.json"
+  },
+  {
+    "dataset": "IDMT-Berne-frames",
+    "key": "external/flight/mavic_static/2022-08-03T14-36-48__Dronen_records_Mavic_static_flights_01/0_0-0_13",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Mavic static run; lower branch bends while the upper ~438 Hz line does not. Horizontal range stays 28.7–28.9 m. The traced harmonic median moves 352 → 337 Hz (4.3%) between 259.3–260.1 s and 261–261.8 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/IDMT-Berne-frames/003/spectra.npz; IDMT-Berne-frames@7de75c07dfe0 audio[0]; https://zenodo.org/records/17525811, primary channel 0 and DOATruePos.csv (horizontal range, no altitude)"
+  },
+  {
+    "dataset": "IDMT-Berne-frames",
+    "key": "external/flight/mavic_static/2022-08-03T14-36-48__Dronen_records_Mavic_static_flights_01/1_0-1_9",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Mavic static run; lower branch rises as the upper branches fall, inconsistent with common Doppler. Horizontal range stays 13.4–14.0 m. The traced harmonic median moves 370 → 395 Hz (6.8%) between 183.4–184.1 s and 188.9–189.6 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/IDMT-Berne-frames/004/spectra.npz; IDMT-Berne-frames@7de75c07dfe0 audio[0]; https://zenodo.org/records/17525811, primary channel 0 and DOATruePos.csv (horizontal range, no altitude)"
+  },
+  {
+    "dataset": "IDMT-Berne-frames",
+    "key": "external/flight/mavic_static/2022-08-03T15-48-02__Dronen_records_Mavic_static_flights_02/0_0-0_7",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Mavic static run; the lower branch sweeps independently of the upper ~465 Hz family. Horizontal range stays 23.2–23.3 m. The traced harmonic median moves 393 → 374.5 Hz (4.7%) between 77.3–78.6 s and 82.7–83.75 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/IDMT-Berne-frames/005/spectra.npz; IDMT-Berne-frames@7de75c07dfe0 audio[0]; https://zenodo.org/records/17525811, primary channel 0 and DOATruePos.csv (horizontal range, no altitude)"
+  },
+  {
+    "dataset": "IDMT-Berne-frames",
+    "key": "external/flight/phantom4_linear/2022-08-03T12-38-12_Dronen_records_Phantom4-linear_flight-01/0_0-0_10",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Phantom linear run; one harmonic falls as the adjacent line stays near 400 Hz and GPS horizontal radial rate stays near −5 m/s, not a common Doppler shift. The traced harmonic median moves 380.5 → 358.5 Hz (5.8%) between 227.25–227.95 s and 228.55–229.25 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/IDMT-Berne-frames/006/spectra.npz; IDMT-Berne-frames@7de75c07dfe0 audio[0]; https://zenodo.org/records/17525811, primary channel 0 and DOATruePos.csv (horizontal range, no altitude)"
+  },
+  {
+    "dataset": "IDMT-Berne-frames",
+    "key": "external/flight/phantom4_linear/2022-08-03T12-47-08_Dronen_records_Phantom4-linear_flight-02/0_0-0_44",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Phantom linear run; GPS horizontal radial rate is approximately −10.5 to −8.3 m/s here, too small a change to explain the sweep, and lower branches stay near 370 Hz. The traced harmonic median moves 411 → 456 Hz (10.9%) between 230.2–231.5 s and 232.3–233.6 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/IDMT-Berne-frames/007/spectra.npz; IDMT-Berne-frames@7de75c07dfe0 audio[0]; https://zenodo.org/records/17525811, primary channel 0 and DOATruePos.csv (horizontal range, no altitude)"
+  },
+  {
+    "dataset": "IDMT-Berne-frames",
+    "key": "external/flight/phantom4_random/2022-08-03T14-12-22__Dronen_records_Phantom4-random_flight-01/0_0-0_15",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Phantom random run, ground mic ch0. Two simultaneous rotor families change by different proportions: median framewise lower/upper frequency ratio drops 0.791→0.739 (6.6%) at first orders and 0.788→0.709 (10.0%) at third orders between 80.05–80.41 and 82.57–83.29 s. Common Doppler, including unmeasured vertical motion, cannot explain both ratio changes.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/IDMT-Berne-frames/008/spectra.npz; IDMT-Berne-frames@7de75c07dfe0 audio[0]; https://zenodo.org/records/17525811, primary channel 0 and DOATruePos.csv (horizontal range, no altitude)"
+  },
+  {
+    "dataset": "IDMT-Berne-frames",
+    "key": "external/flight/phantom4_static/2022-08-03T11-42-49_reusev3012022-08-03T11-42-49_Dronen_records_Phantom4-static-flight/0_0-0_19",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Phantom static run; a branch rises distinctly while another stays lower. Horizontal range remains 20.1–20.4 m. The traced harmonic median moves 377 → 412 Hz (9.3%) between 407.7–408.8 s and 410.5–411.2 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/IDMT-Berne-frames/010/spectra.npz; IDMT-Berne-frames@7de75c07dfe0 audio[0]; https://zenodo.org/records/17525811, primary channel 0 and DOATruePos.csv (horizontal range, no altitude)"
+  },
+  {
+    "dataset": "IDMT-Berne-frames",
+    "key": "external/flight/phantom4_static/2022-08-03T11-42-49_reusev3012022-08-03T11-42-49_Dronen_records_Phantom4-static-flight/1_0-1_7",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Phantom static run; rise resolved in the higher harmonic with continuing lower-order support. Horizontal range remains 23.6–23.7 m. The traced harmonic median moves 386 → 408 Hz (5.7%) between 155.5–156.2 s and 157.6–158.7 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/IDMT-Berne-frames/011/spectra.npz; IDMT-Berne-frames@7de75c07dfe0 audio[0]; https://zenodo.org/records/17525811, primary channel 0 and DOATruePos.csv (horizontal range, no altitude)"
+  },
+  {
+    "dataset": "QMUL-bird-drone-frames",
+    "key": "suspended/flight/playback_hover_10m/10m",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "10 m parked hover; the lower line rises while the two upper families stay put or fall. Co-moving upper/lower orders distinguish rotor noise from playback. The traced harmonic median moves 336 → 351.5 Hz (4.6%) between 314–315.1 s and 319.3–320.7 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/QMUL-bird-drone-frames/001/spectra.npz; QMUL-bird-drone-frames@35569b18618d audio[0]; https://zenodo.org/records/8403622 and https://doi.org/10.1111/2041-210X.14234 §4.2"
+  },
+  {
+    "dataset": "QMUL-bird-drone-frames",
+    "key": "suspended/flight/playback_hover_20m/20m",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "20 m parked hover; one harmonic bends down while a higher family near 460 Hz stays near flat, so common suspension Doppler cannot explain it. The traced harmonic median moves 369 → 345 Hz (6.5%) between 25–27 s and 32–33.5 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/QMUL-bird-drone-frames/002/spectra.npz; QMUL-bird-drone-frames@35569b18618d audio[0]; https://zenodo.org/records/8403622 and https://doi.org/10.1111/2041-210X.14234 §4.2"
+  },
+  {
+    "dataset": "QMUL-bird-drone-frames",
+    "key": "suspended/flight/playback_hover_25m/25m",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "25 m parked hover; curved higher rotor harmonic and a separate lower family visible on the suspended recorder, not an isolated playback transient. The traced harmonic median moves 423 → 404 Hz (4.5%) between 697.25–698 s and 699–700.3 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/QMUL-bird-drone-frames/003/spectra.npz; QMUL-bird-drone-frames@35569b18618d audio[0]; https://zenodo.org/records/8403622 and https://doi.org/10.1111/2041-210X.14234 §4.2"
+  },
+  {
+    "dataset": "QMUL-bird-drone-frames",
+    "key": "suspended/flight/playback_hover_5m/5m",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "5 m parked hover; repeated lower and upper non-parallel changes in the suspended view, including the bend at 241–244 s. The traced harmonic median moves 384 → 367 Hz (4.4%) between 240.25–241.2 s and 242.9–244.1 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/QMUL-bird-drone-frames/004/spectra.npz; QMUL-bird-drone-frames@35569b18618d audio[0]; https://zenodo.org/records/8403622 and https://doi.org/10.1111/2041-210X.14234 §4.2"
+  },
+  {
+    "dataset": "QMUL-insitu-aerial-frames",
+    "key": "suspended/flight/hover_suspended_and_ground_20m/Mavic2Pro_Section1_Altitude_65ft",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "65 ft suspended view. Near 678–679 s one rotor harmonic rises to ~400 Hz while the adjacent lower branch falls from ~375 to 362 Hz; opposing multi-order ridge movements cannot be common suspension Doppler.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/QMUL-insitu-aerial-frames/001/spectra.npz; QMUL-insitu-aerial-frames@1ebd9ba6ed09 audio[0]; https://zenodo.org/records/19925797 and https://doi.org/10.1111/2041-210X.70324"
+  },
+  {
+    "dataset": "QMUL-insitu-aerial-frames",
+    "key": "suspended/flight/hover_suspended_and_ground_25m/Mavic2Pro_Section1_Altitude_82ft",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "82 ft suspended view; falling harmonic while a higher branch rises across 844–846 s. The traced harmonic median moves 383.5 → 354 Hz (7.7%) between 840.7–842.3 s and 846.4–848.2 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/QMUL-insitu-aerial-frames/002/spectra.npz; QMUL-insitu-aerial-frames@1ebd9ba6ed09 audio[0]; https://zenodo.org/records/19925797 and https://doi.org/10.1111/2041-210X.70324"
+  },
+  {
+    "dataset": "QMUL-insitu-aerial-frames",
+    "key": "suspended/flight/hover_suspended_and_ground_30m/Mavic2Pro_Section1_Altitude_98ft",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "98 ft suspended view; lower harmonic climbs as a higher line moves down, excluding a single suspension Doppler factor. The traced harmonic median moves 357 → 381 Hz (6.7%) between 170.4–172 s and 175.6–177 s.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/long/QMUL-insitu-aerial-frames/003/spectra.npz; QMUL-insitu-aerial-frames@1ebd9ba6ed09 audio[0]; https://zenodo.org/records/19925797 and https://doi.org/10.1111/2041-210X.70324"
+  },
+  {
+    "dataset": "SDU-DroneBatArray-frames",
+    "key": "suspended/flight/noise_test_tether_10m_sonar_unshielded/DroneNoise10meter_includingPinger",
+    "field": "speed_regime",
+    "value": "constant",
+    "basis": "acoustic",
+    "evidence": "10 m unshielded sonar take. Multiple continuous sub-2 kHz rotor orders; 40 kHz pulses are outside this estimate. The comb is absent from the foam noise-floor control. harmonic-spacing p10–p90 126.8–128.8 Hz (1.5% of median, 81/81 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SDU-DroneBatArray-frames/003/spectra.npz; SDU-DroneBatArray-frames@e85db749c130 audio[0]; https://doi.org/10.1002/ece3.9577 §§2.1, 2.2, 2.4, 3.1 and https://zenodo.org/records/7329733"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__1prop_repeat1",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 1-prop repeat 1, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~29–36 s; not just switching among fixed tones. BPF-candidate p10–p90 177.6–202.0 Hz (12.4% of median, 605/606 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/001/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__1prop_repeat2",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 1-prop repeat 2, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~13–23 s; not just switching among fixed tones. BPF-candidate p10–p90 182.0–201.5 Hz (10.0% of median, 479/480 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/002/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__1prop_repeat3",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 1-prop repeat 3, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~20–28 s; not just switching among fixed tones. BPF-candidate p10–p90 181.8–200.2 Hz (9.4% of median, 484/484 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/003/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__2prop_repeat1",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 2-prop repeat 1, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~19–24 and 32–39 s; not just switching among fixed tones. BPF-candidate p10–p90 308.0–340.3 Hz (9.8% of median, 487/498 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/004/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__2prop_repeat2",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 2-prop repeat 2, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~10–17 and 50–56 s; not just switching among fixed tones. BPF-candidate p10–p90 314.3–338.0 Hz (7.2% of median, 566/573 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/005/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__2prop_repeat3",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 2-prop repeat 3, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~25–33 and 56–65 s; not just switching among fixed tones. BPF-candidate p10–p90 312.5–335.7 Hz (7.1% of median, 597/607 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/006/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__3prop_repeat1",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 3-prop repeat 1, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~12–15 and 44–49 s; not just switching among fixed tones. BPF-candidate p10–p90 434.0–482.4 Hz (10.5% of median, 427/473 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/007/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__3prop_repeat2",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 3-prop repeat 2, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~32–43 s; not just switching among fixed tones. BPF-candidate p10–p90 439.4–471.6 Hz (7.0% of median, 535/565 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/008/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "ChuMS__UAV_rotor_recordings__3prop_repeat3",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "ChuMS 3-prop repeat 3, altitude-hold airborne, chassis-center mic 8. Multiple pitch contours bend in the BPF band and shaft-order bands near ~27–33 and 54–62 s; not just switching among fixed tones. BPF-candidate p10–p90 430.6–474.9 Hz (9.8% of median, 560/645 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/009/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[7]; src/data_processing/sources/spcup19_meta/ChuMS.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "Diagonal_Unloading__recordings__static__static_10m",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Diagonal Unloading 10 m hover. In the rigid onboard primary mic, one branch goes from ~197 to ~184 Hz between 3.7 and 7.5 s while another rises to ~204 Hz; the same separation appears at twice the frequencies.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/010/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/Diagonal_Unloading.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "Diagonal_Unloading__recordings__unlabeled__01",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Unlabeled flight, rigid onboard mic. A persistent strong ridge near ~203 Hz at ~9–15 s bends to ~191 Hz at ~25–31 s, with higher orders; consistent with the annotator’s independent 1 s comb check.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/012/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/Diagonal_Unloading.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "Idea_ssu__stationary_1",
+    "field": "speed_regime",
+    "value": "mixed",
+    "basis": "acoustic",
+    "evidence": "Idea! SSU stationary_1 is a whole flight recording. Distinct rising take-off harmonics in roughly the first 5 s, then a long hover portion: the resolved lower BPF family has 183.6–186.3 Hz p10–p90 over 10–59 s (1.43%, 201 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/013/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/Idea_ssu.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "Idea_ssu__stationary_2",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Idea! SSU stationary_2 includes a launch sweep (~3–6 s) and later nonparallel hover ridge changes; the supported 182–195 Hz families vary rather than all settling. Broad BPF-candidate spread 182.2–194.3 Hz, 356/539 frames.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/014/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/Idea_ssu.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "LEADS_UAV__data__1",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "LEADS onboard mono, published hover. A lower comb branch bends from ~172 to ~159 Hz around 3–6 s while an upper near 177–184 Hz bends separately. The change is seen across harmonic orders, not assigned from loudness.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/016/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/LEADS_UAV.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "LEADS_UAV__data__3",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "LEADS onboard mono, published hover. An upper rotor-order family bends from ~187 to ~177 Hz in the first 2 s, distinct from the nearly parallel ~172 Hz band that persists afterward. The change is seen across harmonic orders, not assigned from loudness.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/019/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/LEADS_UAV.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "LEADS_UAV__data__9",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "LEADS onboard mono, published hover. A lower rotor-order family bends from ~165 to ~156 Hz mid-take while the upper ~180 Hz family persists. The change is seen across harmonic orders, not assigned from loudness.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/025/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/LEADS_UAV.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "LEADS_UAV__data__motor_recording",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "LEADS onboard mono, published hover. Speech-free hover reference: the upper comb moves from ~180.5 Hz at 2–3 s to ~190.3 Hz at 7–7.7 s; neighboring lines move differently. The change is seen across harmonic orders, not assigned from loudness.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/026/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/LEADS_UAV.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "Salford-DroneNoise-frames",
+    "key": "external/flight/3p_hover/Ed_3p_10_H00_N_C_nw/ev1",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Mini 3 Pro nominal hover over M5. One rotor harmonic rises ~153→182 Hz while another falls ~234→226 Hz, inconsistent with a common Doppler factor. BPF-candidate p10–p90 224.2–254.0 Hz (12.9% of median, 158/164 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/Salford-DroneNoise-frames/004/spectra.npz; Salford-DroneNoise-frames@bfa82a593e97 audio[4]; https://doi.org/10.17866/rd.salford.22133411.v3; https://doi.org/10.61782/fa.2023.0248 §2.1 and https://doi.org/10.61782/fa.2023.0249 §3"
+  },
+  {
+    "dataset": "Salford-DroneNoise-frames",
+    "key": "external/flight/3p_hover/Ed_3p_10_H00_N_C_nw/ev2_M5",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Mini 3 Pro nominal hover, M5 only. A coherent ~181→170 Hz change occurs across several harmonics between 2–4 s and 12.5–15.5 s; Doppler alone would require a radial velocity swing of ~21 m/s, inconsistent with this parked protocol. BPF-candidate p10–p90 170.4–181.8 Hz (6.4% of median, 150/164 supported frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/Salford-DroneNoise-frames/005/spectra.npz; Salford-DroneNoise-frames@bfa82a593e97 audio[0]; https://doi.org/10.17866/rd.salford.22133411.v3; https://doi.org/10.61782/fa.2023.0248 §2.1 and https://doi.org/10.61782/fa.2023.0249 §3"
+  },
+  {
+    "dataset": "Salford-DroneNoise-frames",
+    "key": "external/flight/3p_hover/Ed_3p_10_H00_N_C_nw/ev3_M5",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Mini 3 Pro nominal hover, M5 only. At 1.25–2.35 s versus 5.2–6.6 s two simultaneous harmonics go 255→216 and 221→177 Hz; their ratio changes by 5.8%, inconsistent with common Doppler.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/Salford-DroneNoise-frames/006/spectra.npz; Salford-DroneNoise-frames@bfa82a593e97 audio[0]; https://doi.org/10.17866/rd.salford.22133411.v3; https://doi.org/10.61782/fa.2023.0248 §2.1 and https://doi.org/10.61782/fa.2023.0249 §3"
+  },
+  {
+    "dataset": "Salford-DroneNoise-frames",
+    "key": "external/flight/m3_hover/Ed_M3_10_H00_N_C_nw/ev1",
+    "field": "speed_regime",
+    "value": "variable",
+    "basis": "acoustic",
+    "evidence": "Unloaded Matrice 300 hover, M5. Two simultaneous harmonic branches trade direction at about 13–15 s, one going ~163→175 Hz while the other ~186→165 Hz (ratio change 21% between 3.6–5.5 and 13.5–15 s).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/Salford-DroneNoise-frames/015/spectra.npz; Salford-DroneNoise-frames@bfa82a593e97 audio[4]; https://doi.org/10.17866/rd.salford.22133411.v3; https://doi.org/10.61782/fa.2023.0248 §2.1 and https://doi.org/10.61782/fa.2023.0249 §3"
+  },
+  {
+    "dataset": "AIRA-UAS-frames",
+    "key": "onboard/flight/flight_vertical/Protocol1/Recording11",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "Recording 11 is a documented 5–10 m ascent, not an RPM setting. The dominant onboard family and its harmonics stay near 197 Hz with modest drift (193.0–200.2 Hz p10–p90, 3.7%; 90/93 frames). A weaker branch wanders more and dips briefly near 10 s; no sustained speed ramp dominates the take.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/AIRA-UAS-frames/012/spectra.npz; AIRA-UAS-frames@ca182fba6b5c audio[0]; https://doi.org/10.3390/s19183902 §2.2 and Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_1020mA/Recording_1020mA",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "1020 mA fixed-current bench setting. Parallel motor harmonics remain visible throughout with small shared meanders and no sustained ramp; spacing near 72.6 Hz has 3.31% p10–p90 spread (81/81 frames). Current is not shaft feedback.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/001/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_110mA/Recording_110mA",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "110 mA fixed-current bench setting. The 9th, 12th, 15th and 18th orders of the ~37.2 Hz spacing form persistent nearly horizontal lines, with 2.26% p10–p90 spread (81/81 frames). Current is not shaft feedback.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/002/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_410mA/Recording_410mA",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "410 mA fixed-current bench setting. A persistent ~43.3 Hz motor family is especially clear near 173 and 260 Hz; weaker orders drop out but the line positions change modestly (2.49% p10–p90, 69/81 frames). Current is not shaft feedback.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/005/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_500mA/Recording_500mA",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "500 mA fixed-current bench setting. Persistent tones near 97, 194 and 290 Hz wander together slightly without a large sweep; spacing near 48.4 Hz has 3.72% p10–p90 spread (81/81 frames). Current is not shaft feedback.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/006/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_720mA/Recording_720mA",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "720 mA fixed-current bench setting. Several motor harmonics around multiples of 60 Hz form continuous shallow undulations, with 2.60% p10–p90 spacing variation (81/81 frames). Current is not shaft feedback.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/008/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "ANU-drone-motor-current-frames",
+    "key": "onboard/bench/stand_990mA/Recording_990mA",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "990 mA fixed-current bench setting. The ~70.8 Hz motor family, especially orders 4, 6 and 8, runs across the take with small correlated drift (2.20% p10–p90, 81/81 frames). Current is not shaft feedback.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/ANU-drone-motor-current-frames/011/spectra.npz; ANU-drone-motor-current-frames@7e6cdd6a83f8 audio[0]; https://zenodo.org/records/16196947 and authors’ DroneAcousticDataset Readme.pdf Table 1"
+  },
+  {
+    "dataset": "SDU-DroneBatArray-frames",
+    "key": "suspended/flight/noise_test_tether_10m/DroneNoise10meter",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "10 m published hover. Parallel rotor harmonics near 380, 510 and 630 Hz persist and wander slightly, not sweeping; 124.1–127.8 Hz dominant spacing p10–p90 (2.94%, 81/81 frames). Audible orders persist despite the published 9/16 kHz high-pass options.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SDU-DroneBatArray-frames/002/spectra.npz; SDU-DroneBatArray-frames@e85db749c130 audio[0]; https://doi.org/10.1002/ece3.9577 §§2.1, 2.2, 2.4, 3.1 and https://zenodo.org/records/7329733"
+  },
+  {
+    "dataset": "SDU-DroneBatArray-frames",
+    "key": "suspended/flight/noise_test_tether_1m/DroneNoise1meter",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "1 m hover; exact mono recording chain unspecified. The 284 and 426 Hz lines remain clear and nearly horizontal across the take, with matching higher orders; their spacing is 140.2–143.5 Hz p10–p90 (2.33%, 85/85 frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SDU-DroneBatArray-frames/004/spectra.npz; SDU-DroneBatArray-frames@e85db749c130 audio[0]; https://doi.org/10.1002/ece3.9577 §§2.1, 2.2, 2.4, 3.1 and https://zenodo.org/records/7329733"
+  },
+  {
+    "dataset": "SDU-DroneBatArray-frames",
+    "key": "suspended/flight/noise_test_tether_30m/DroneNoise30meter",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "30 m published hover. The lowest orders are weak, but parallel orders near 500, 760, 1000 and 1260 Hz persist with small drift, distinguishable from the foam noise-floor control; spacing is 124.1–127.0 Hz p10–p90 (2.28%, 81/81 frames). This does not resolve every shaft or characterize the ultrasonic band.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SDU-DroneBatArray-frames/005/spectra.npz; SDU-DroneBatArray-frames@e85db749c130 audio[0]; https://doi.org/10.1002/ece3.9577 §§2.1, 2.2, 2.4, 3.1 and https://zenodo.org/records/7329733"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "Diagonal_Unloading__recordings__static__static_2m",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "Diagonal Unloading 2 m hover. The dominant family around 199 Hz and its higher orders persist through most of the rigid-onboard recording, with gentle drift and no dominant sweep: 195.3–201.3 Hz p10–p90 (3.03%, 250/294 frames). Weaker families are less well resolved.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/011/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/Diagonal_Unloading.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "LEADS_UAV__data__2",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "LEADS file 2, hover with co-recorded speech. Speech intermittently masks the onboard comb, but the same ~171 Hz family is visible in every 2 s portion; 165.7–173.0 Hz p10–p90 (4.27%, 52/81 supported frames), without a sustained sweep.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/018/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/LEADS_UAV.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "LEADS_UAV__data__4",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "LEADS file 4, hover with co-recorded speech. Two near-parallel onboard families around 163 and 180 Hz remain visible across the take, with modest within-family drift (3.00% and 3.10% p10–p90; 68/81 and 79/81 frames).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/020/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/LEADS_UAV.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "LEADS_UAV__data__5",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "LEADS file 5, hover with co-recorded speech. Two onboard combs persist around 163 and 181 Hz despite short speech dropouts; 2.30% and 2.61% p10–p90 spacing variation (60/81 and 73/81 frames), without sustained sweeps.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/021/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/LEADS_UAV.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "SPCUP19-frames",
+    "key": "LEADS_UAV__data__7",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "LEADS file 7, hover with co-recorded speech. The upper onboard family drifts gradually upward toward the end rather than ramping sharply: 172.8–179.7 Hz p10–p90 (3.88%, 54/81 supported frames distributed across the take).",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/SPCUP19-frames/023/spectra.npz; SPCUP19-frames@a81ee75821c6 audio[0]; src/data_processing/sources/spcup19_meta/LEADS_UAV.yaml (team report and exact native file binding)"
+  },
+  {
+    "dataset": "Salford-DroneNoise-frames",
+    "key": "external/flight/yn_hover/Ed_Yn_10_H00_Y_C_nw/ev1",
+    "field": "speed_regime",
+    "value": "near_steady",
+    "basis": "acoustic",
+    "evidence": "Yuneec H520E nominal hover, M5. Two continuous families around 146 and 155 Hz remain distinct with shallow undulations, spanning 2.68% and 2.08% p10–p90 respectively (164/164 frames each). The fixed-position protocol and separate tracks avoid interpreting changes in relative loudness as a shaft-speed sweep.",
+    "source": "r2://ml-data/artifacts/survey-speed-other/short/Salford-DroneNoise-frames/020/spectra.npz; Salford-DroneNoise-frames@bfa82a593e97 audio[4]; https://doi.org/10.17866/rd.salford.22133411.v3; https://doi.org/10.61782/fa.2023.0248 §2.1 and https://doi.org/10.61782/fa.2023.0249 §3"
+  }
+]

@@ -975,3 +975,261 @@ For this first sweep, those two were *skipped for missing blade count*, not
 shown to be acoustically unresolvable. The subsequent source audit established
 two blades per rotor in [Maverick's Fig. 2](https://dregon.inria.fr/SPCup2019_egonoise/SPCUP19_Maverick_documentation.pdf)
 and the [AS setup, Fig. 1](https://doi.org/10.1109/JSEN.2018.2825879).
+
+**Frozen corrected estimator `c7f73e94a0dc`: independent verdict.**
+`msbench-final-dev-a5242b`, `msbench-final-field-1ad0b9` and
+`msbench-final-sealed-0b92b8` succeeded on `uni-cpu`. On the same 70 AVQ
+reference centres the corrected blind method matched all four 36 times
+(7/28, 22/32, 7/10), versus 23 for the old gated method and 33 before its
+gate. This is distinct from the 63/70 obtained with the scale-assisted
+method above. The blind model still read the disputed 55 rev/s line at
+double speed at 18.5 s; it did not reproduce all four within 18–20 s.
+
+On the two MD2 flights with independent ESC feedback, only **1/276**
+labelled one-second centres matched all four shaft rates within 0.65 rev/s
+blind. When asked to search for four on held-out single-rotor recordings,
+it emitted more than one on 118/340 DREGON and 3/66 AGH seconds; one of 96
+muted-speech seconds also had a false detection. Interpolation was more
+reliable than assigning multiplicity: on the sealed planted tests, 16/24,
+32/48 and 0/84 shaft-seconds in respectively 2, 4 and 7 s gaps were filled,
+with every emitted gap estimate within tolerance. This does not validate a
+blind, general-purpose four-shaft label. No change to the trusted release.
+
+**Corrected full-corpus closeout.** All 608 groups / 1,728 exact source views
+completed and were cold-verified, including the two sources whose propeller
+blade counts were recovered from figures. After order adjustment, 562/580
+four-rotor groups produced four simultaneous estimates somewhere; 73 covered
+at least 90% of their assessed active time; seven covered all of it. Only one
+of those seven also matched all held-out four-rate references at three or
+more centres spanning at least four seconds. Source-view matched rates on
+the same withheld acoustic references increased from 14,249 to 17,228 of
+18,534 after order adjustment; complete sets from 159 to 281 of 320
+(including single-rotor controls). Do not equate either with ESC validation.
+
+Maverick yielded four candidate rates for 7/16 s; AS `n121` for 98/130 s.
+Both remain partial, without held-out complete references. Including singles,
+the corrected experiment has [591 partially covered groups](../../results/multiscale_reviewed_order_c7f73e94/review/partial.tsv),
+[17 complete](../../results/multiscale_reviewed_order_c7f73e94/review/complete.tsv)
+and none without any rate. The corrected opt-in dload version is
+`drone-rotor-track-candidates@5c90fd52418a` (17 cold-read packs; every Frame
+decoded); `bd1605309f7c` remains the reproducible first pass. Neither changes
+the trusted `drone-recording-annotations` pin.
+
+## Stationary four-shaft calibration panel (2026-11-27)
+
+The selection unit is an original recording, not a microphone, an FFT window
+or a throttle label. The target is three distinct four-rotor originals per
+airframe when available. Five of the ten airframes have just one eligible
+simultaneous four-rotor take. The 28 single-rotor recordings are calibration
+controls, not additional four-rotor examples. Acoustic evidence supports a
+specific native-clock interval only. A speed is in revolutions per second;
+anonymous low-to-high order does not identify a physical motor.
+
+**AVQ.** Two disjoint four-mic/order sets agree within 0.22 rev/s on all four
+families. Complex microphone signatures repeat across distinct time blocks.
+The four proposals produced zero complete matches in 72 trials on muted
+speech controls (three clips on the same platform; not 72 independent clips).
+The corroborated intervals were `S1_seq1` 105–111 s, `S1_seq2` 21–33 s,
+`S1_seq3` 26–31 s, `S2_seq1` 49–53 s. There is no independent tachometer.
+Time series, individual orders, tolerances and checks:
+[`avq/records.json`](../../results/rig_four_panel/avq/records.json).
+
+**Independent telemetry check.** No ≥2 s simultaneous four-motor plateau
+passed the fixed stability criterion in three additional *variable-speed*
+DREGON room-1 flights. On each original ESC stream the within-span P90−P10
+had to be ≤max(1 rev/s, 2% of its median), with bounded excursions and no
+dropouts. These flights are not in the constant-recording denominator.
+
+**Panel closeout:** 33 separate originals, 9 of 10 rigs with at least one
+corroborated four-rate interval. By rig: F450 10, F330 10, AVQ 4, KU Leuven
+3, AGH 2, DREGON 1, Maverick 1, Salford M300 1, 3DR IRIS 1, NSS Chellamma
+0. AGH arrays 1 and 2 each have about 30 s of consecutive block estimates;
+arrays 3 and 4 have competing shaft scales, while array 0 and the
+static-corrupted take remain unresolved. For NSS, 385 native 4–12 s windows
+were tested even assuming the documented three blades; mono phase deskew
+supported at most one family at a time. For F450/F330, the longest direct
+supports were 3 s: no unsupported intervals were bridged to make a long fit.
+KU's three corroborated takes also contain live speech.
+[All 33 exact intervals, rates and uncertainty](../../results/rig_four_panel/corroborated.tsv)
+· [per-airframe counts](../../results/rig_four_panel/rigs.tsv)
+· [all partial whole-record cases](../../results/rig_four_panel/partial_originals.tsv).
+The last table joins new interval witnesses to the original full-take
+coverage; it does not turn a confirmed excerpt into a whole-record annotation.
+
+Code: `scripts/rig_four.py` (`avq`, `bench`, `bench-records`,
+`das-{prepare,fit,reduce}`, `dregon-plateau`, `rare`, `panel`). Receipts
+published before 2026-12-03 name the former per-step `rig_four_*.py`
+scripts; the code that produced them is archived in each `source-*/overlay.tgz`.
+
+### Does a stationary fit reconstruct unseen audio from the same rig?
+
+The AVQ pilot uses the same original eight-channel S1 setup at three throttle
+settings. It fixes the operating condition by the separately estimated,
+slowly varying four-shaft trajectories; it does not take the audio waveform
+as a synthesis input. Fits see 64 s total. A disjoint 12 s per take is
+reserved before fitting (`S1_seq1` 99–111 s, `S1_seq2` 60–72 s,
+`S1_seq3` 23–35 s). Source PCM is resampled from 44.1 to 16 kHz with no
+per-recording normalization. The native source pin, exact fit/test coordinates,
+rates, channel order and sample hashes are in the
+[input manifest](../../results/stationary_rig_pilot/input/manifest.json).
+This is a test of stochastic reconstruction at calibrated operating points,
+not prediction on a new drone or an untrained speed. A renderable set of
+parameters need not be a uniquely identified set of physical motor parameters.
+
+The comparison uses `experiments.noise_model.stationary_v4` with either
+3.97–4.99 s Hann windows or the 0.128 s flight window. The model integrates
+the supplied carrier drift over each taper. Both variants use the production
+v4 oscillator/floor renderer, one seed and the same observations and optimizer
+budget. The [long fit](../../results/stationary_rig_pilot/fit/long/rig.json)
+and [short fit](../../results/stationary_rig_pilot/fit/short/rig.json) both
+reload and render without any source audio. Fifty rotor/order combinations
+offered isolated across-setting training evidence in the long arm, versus
+three in the short arm. The long arm estimated an aerodynamic speed exponent
+of 5.32; the short arm retained its prior. Neither identified a separate
+electrical family, and both reached the 100-iteration limit.
+
+| Held-out take | Median per-mic LTAS LSD, long / short (dB) | Median absolute third-octave error, long / short (dB) |
+|---|---:|---:|
+| S1_seq1 | 2.56 / 4.01 | 1.60 / 1.77 |
+| S1_seq2 | 3.52 / 5.45 | 3.51 / 2.71 |
+| S1_seq3 | 2.92 / 4.56 | 2.57 / 1.69 |
+
+The prespecified primary strong-line mask could not independently attribute
+enough stationary-frequency bins to all four shafts. The long fit did **not**
+pass the full fidelity gate. A separate [order-following diagnostic](../../results/stationary_rig_pilot/line-audit/report.json)
+used disjoint two-second Hann windows on each shaft's own angle grid,
+rejecting neighboring swept orders. All four tracks had qualifying lines in
+each test take. This is a different diagnostic, not a relaxation of the
+primary gate. Recorded complex microphone signatures repeated, but the model
+drew independent start phases per microphone, even on stable harmonics.
+
+**Transfer control, DREGON.** The two middle families of `motor_allMotors_70`
+are about 68.47 and 68.75 rev/s in the 7–17 s block. Their frequency
+separation increases with order; a fixed-offset modulation sideband does not
+explain the split. Complex mic/order templates from the separate single-motor
+recordings favor the low-to-high permutation M2, M1, M3, M4, not a hardware
+identity measurement. On the combined take at 28–35 s, the frozen c7
+single-rotor rig from 20 original single-motor recordings had a 9.32 dB
+third-octave RMS error. It omitted much of the low-frequency noise.
+Fitting one gain and one static downwash level per mic on 7–17 s, **without
+changing the rotor profiles or speed laws**, reduced third-octave RMS from
+8.66 to 3.41 dB on a separate 18–26 s interval (real-half reference 1.61
+dB); signed band-level bias changed from −3.34 to +0.22 dB. This is
+within-rig acoustic transfer, not gust dynamics or measured wind speed.
+[Original held-out control](../../results/stationary_rig_pilot/dregon/report.json) ·
+[recalibrated rig](../../results/stationary_rig_pilot/dregon-joint/joint-rig.json).
+
+**Stationary operating-point adaptation.** Each setting's expert starts from
+the pooled long-window rig. Only the original five training excerpts were
+used to estimate local line powers, channel gains, the off-line broadband
+spectrum and supported relative microphone phases (4/21/6 rotor-order phase
+vectors in settings 1/2/3). The common start phase is still stochastic. All
+other rotor-orders retain unconstrained phases; no diffuse-field spatial
+covariance was learned. Select the [bundle](../../results/stationary_rig_pilot/fit-local/bundle.json)
+by operating setting, not by fitting to the test audio.
+
+| Fresh interval (s) | Third-octave median absolute error: pooled → local | Order-following line error: pooled → local | Harmonic steering similarity: pooled → local / real repeat |
+|---|---:|---:|---:|
+| S1_seq1 4–16 | 3.08 → 2.30 dB | 3.91 → 2.67 dB | 0.375 → 0.514 / 0.985 |
+| S1_seq2 45–53 | 3.60 → 0.78 dB | 3.97 → 1.77 dB | 0.396 → 0.953 / 0.994 |
+| S1_seq3 2–6 | 2.40 → 1.37 dB | insufficient duration | insufficient duration |
+
+Third-octave scores use the unchanged [primary measurement](../../results/stationary_rig_pilot/eval-local/report.json).
+The two right columns are the [secondary 2 s order-following check](../../results/stationary_rig_pilot/lines-local/fresh/report.json):
+median across the four per-shaft medians. Similarity is the absolute complex
+inner product of unit microphone steering vectors (one is best); the real
+reference compares distinct windows. The four-second excerpt cannot supply
+three disjoint windows and all four test mean speeds are outside the local
+training ranges. Its primary exclusive-line error still exceeds 3 dB.
+No fresh case passed the full preregistered four-source gate; broadband
+coherence did not improve. The second setting is a useful *within-setting*
+reconstruction, not evidence of full spatial or cross-speed generalization.
+
+Reproduction: pull `stationary_rig_pilot/{fit,fit-local,eval,eval-local,dregon,dregon-joint,lines-local}`
+with `scripts/r2sync.py`; this retrieves parameter JSONs, trajectories,
+receipts and short multichannel WAVs, not the full corpus. The self-contained
+[listening page](../../writing/reports/2026-11-28_stationary-rig-pilot/index.html)
+plays the same microphone at a common level. No trusted annotation or dataset
+pin was changed.
+
+Code: `scripts/stationary_stage.py {avq,dregon}` stages the supports;
+`scripts/stationary_rig.py {fit,fit-local,evaluate-avq,line-audit,dregon-control}`
+fits and evaluates (`experiments.noise_model.stationary_v4` holds both the
+pooled and the operating-point fit); `scripts/stcmp.sh stationary-fit RIG…`
+submits the `uni-cpu` fit job. Older receipts name the former
+`stationary_v4_*.py`, `rig_stationary_stage.py` and `stcmp_dregon.py`.
+
+## Acoustic rig bank for every constant-speed airframe (2026-11-28)
+
+The original-acquisition census above contains ten distinct airframes. AVQ and
+DREGON retain their native v4 fits. Eight new calibrations used original
+recordings on `uni-cpu`. The bank also ships a separate AGH external, single
+motor-4 configuration; it is **not an eleventh airframe**. A complete, loadable
+JSON does not mean every parameter or every physical motor was identifiable.
+
+### Calibrated speed laws
+
+`alpha_aero` is an exponent of **power**, not amplitude. The broadband
+exponent is `b0 + b1 log2(f / 2 kHz)` inside the measured band. Speed laws
+were fitted across independently recorded operating settings, not inferred
+from within-take drift. The [catalog](../../results/stationary_all/bank/catalog.json)
+distinguishes fitted quantities from frozen values and gives the actual
+training speeds in rev/s. All new joint Whittle fits reached the 100-iteration
+limit; objective improvement was observed, optimizer convergence was not.
+
+Staging: `scripts/stationary_stage.py {bench,das,rare,agh-ladder}`;
+calibration, held-out scoring and packaging:
+`scripts/stationary_rig.py {fit,channel-gain,regime-power,geared,evaluate,catalog}`
+(formerly `stationary_all_*.py`).
+
+| Rig and microphone configuration | Speed support and interpretation |
+|---|---|
+| DJI F450, upper array at 25 cm | Low/high at the same geometry. Effective tonal exponent 9.19 from bounded, pooled order-band excess; broadband level exponent 9.22. Whole original files held out at both throttles. |
+| DJI F330, upper array at 50 cm | Three training originals at each throttle. Holding the fitted floor law fixed gave an effective tonal exponent 8.98; median leave-one-training-original-out improvement over a fitted intercept alone was 1.49 dB. Direct received total-power exponent 7.36. These are not independent per-order laws. One low-test shaft scale lacks an odd-order confirmation. |
+| AGH quad, eight-channel array | Two measured settings (~40.6 and 52.6 rev/s). Effective broadband level exponent 6.55; a single transferable tonal slope was **not** supported. The weak fitted broadband tilt should not be read physically. |
+| AGH motor 4 alone, external AKG C451 B | Five settings from 77.7 to 159.7 rev/s. The joint spectral exponent is 8.06; independently measured BPF-dominated received tonal power scales as `rps^4.44` (OLS SE 0.70). These are different estimands. The external ladder does not validate either slope on the onboard array: geometry differs and speed ranges do not overlap. |
+| KU Leuven, sixteen onboard microphones | Three different measured speed sets; nominal RPM labels were not used as actual shaft rates. Tonal exponent 2.80 (25 repeated isolated orders), broadband level 4.11, tilt −0.41. A train-only shared gain per microphone addresses the different levels of under-drone and under-rotor capsules; ch17 is a speech reference, not a generated channel. |
+| Maverick, Salford M300, 3DR IRIS, NSS Chellamma | One defensible setting each. No cross-speed law is claimed. Other captures were checked: changing load and geometry, variable power without four supported tracks, or uncorroborated families prevent an independent speed comparison. |
+
+### What the fits reproduce
+
+The [held-out table](../../results/stationary_all/bank/heldout.tsv) records
+every test interval, unadjusted spectral error, level bias and real-half
+repeatability. For multiple speeds, a matched draw with amplitude laws
+frozen at the training reference supplies a comparison. F450's low/high
+third-octave errors were 3.06/3.16 dB with the fitted laws, versus 6.34/4.90
+dB when flattened. F330 remains weaker: its previously unseen low/high files
+gave 5.68/4.65 dB even with the received-power calibration. The KU gain
+calibration reduced residual channel-level error from 6.29 to 1.69 dB when
+each training setting was predicted from the others; on the held-out excerpts
+the third-octave errors were 4.84, 4.35 and 5.51 dB. Raw-versus-cleaned
+comparisons are numerical only; no KU speech waveform is redistributed here.
+
+Maverick's four observed propeller families drive a second acoustic comb at
+7.115× their shaft frequencies. The `noise-v4-fit/4` payload represents that
+ratio explicitly: older readers must reject it instead of rounding the line
+orders. Empirically supported drive teeth retain their microphone-specific
+levels. Median held-out error in bands around the four drive fundamentals
+fell from 4.64 to 1.69 dB; this did **not** improve the overall third-octave
+error. Neither a mechanical tooth count nor physical motor identities are
+inferred. Salford is the loaded hover as received on its nine ground mics.
+3DR's native 8 kHz mono source supports only 30–3600 Hz. NSS's model has
+one observed equivalent BPF/3 mode on a four-rotor aircraft, not four
+independently controllable motor responses.
+
+### Obtain and render the parameters
+
+The [parameter archive](../../results/stationary_all/bank/rig-parameters.tar.gz)
+contains the model JSONs, their checksums, measured speed ranges, score table
+and production CPU renderer. No source audio, dataset download or gain
+normalization is required to synthesize. From a checkout:
+
+```bash
+python scripts/r2sync.py pull stationary_all/bank
+python scripts/stationary_bank_render.py results/stationary_all/bank f450 f450.wav --seconds 2
+```
+
+Alternatively extract the archive and run `python render.py . f450 f450.wav`.
+Use `--rps` for a constant vector in the catalog's row order, or
+`--conditioning` for a published held-out trajectory. Do not extrapolate a
+single-setting fit or interpret acoustic row rank as physical motor identity.

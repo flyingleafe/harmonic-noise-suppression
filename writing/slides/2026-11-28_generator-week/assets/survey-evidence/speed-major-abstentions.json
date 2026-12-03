@@ -1,0 +1,1039 @@
+[
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/anechoic_transit/48-FF",
+    "field": "speed_regime",
+    "reason": "The publisher marks this 4.42 s take invalid. Fixed lines plus unresolved short branches do not independently establish a rotor-speed regime.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/anechoic_transit/48-FF",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/invalid-01.jpg",
+    "visual_observation": "The publisher marks this 4.42 s take invalid. Fixed lines plus unresolved short branches do not independently establish a rotor-speed regime."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/anechoic_transit/57-FF",
+    "field": "speed_regime",
+    "reason": "The publisher marks this 0.778 s take invalid. Only eight spectra exist and the near-horizontal lines do not independently establish a sustained rotor-speed regime.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/anechoic_transit/57-FF",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/invalid-01.jpg",
+    "visual_observation": "The publisher marks this 0.778 s take invalid. Only eight spectra exist and the near-horizontal lines do not independently establish a sustained rotor-speed regime."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/02-36-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/02-36-F-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-01.jpg",
+    "visual_observation": "The 19–23 s event shifts several orders by 9.6%; later bright passages do not clearly reproduce that motion outside their changing visibility."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/04-36-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/04-36-F-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-01.jpg",
+    "visual_observation": "Several narrow bands are visible during loud approach/recede portions, but the centre drops away and later bends do not persist across enough orders."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/07-36-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/07-36-F-15m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/09-36-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/09-36-F-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-01.jpg",
+    "visual_observation": "An 8.8% falling multi-order event was measured at 77–81 s, but other bends coincide with brief visibility bursts near 25 and 125 s and cannot securely separate the cause."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/13-43-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/13-43-F-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-01.jpg",
+    "visual_observation": "Two separated high-SNR passes show similar horizontal tones and a short dip near 28 s; intervening masking means no continuous regime is evidenced."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/15-43-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/15-43-F-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-02.jpg",
+    "visual_observation": "The first pass shows an 8.8% change around 9.5–13.2 s, but the rest is faint or dominated by abrupt level changes rather than a second clear ridge bend."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/18-35-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/18-35-F-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-02.jpg",
+    "visual_observation": "Orders 2–4 shift −8.6% at 23.7–27.4 s. Separate bright parallel lines near 42–63 s bend and settle to a lower band too; this is not just level changes during a single pass."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/20-35-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/20-35-F-30m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/23-16-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/23-16-F-15m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/25-16-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/25-16-F-30m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/29-43-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/29-43-F-15m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/32-43-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/32-43-F-30m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/35-44-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/35-44-F-15m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/37-44-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/37-44-F-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-03.jpg",
+    "visual_observation": "Many short bright combs near 30, 95 and 110 s follow separate visibility bursts; no single sustained multi-order speed transition can be distinguished from passage."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/40-7-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/40-7-F-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-03.jpg",
+    "visual_observation": "The shared +7.6% event near 111–115 s is isolated in a bright pass; the separate 20–30 s comb is too locally visible to confirm another strong bend."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/42-7-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/42-7-F-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-03.jpg",
+    "visual_observation": "Only the passes around 20–35 and 110–130 s reveal upper harmonics clearly; the weak intervening families do not support fixed speed or a coherent large change."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/45-7-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/45-7-F-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-04.jpg",
+    "visual_observation": "One conspicuous brief pass near 25–30 s and a few late reverberant/overlapping bands; no separately clear repeated substantial spacing change."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/47-7-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/47-7-F-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-04.jpg",
+    "visual_observation": "Early and late comb fragments are visible but oscillation, gain variation and competition between families make a continuous moving line hard to isolate."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/50-23-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/50-23-F-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-04.jpg",
+    "visual_observation": "There are several bright bands and bends, but much of the spacing appears horizontal within visibility bursts; track identity through the intervening gaps remains uncertain."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/52-23-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/52-23-F-30m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/57-23-F-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/57-23-F-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-05.jpg",
+    "visual_observation": "Several strong tones ramp together near 4–10 s and again near 55–64 s, to distinguishable sustained spacings. The first low band rises approximately 60 to 80 Hz, well beyond a small flyby shift."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_fast/59-23-F-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_fast/59-23-F-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-05.jpg",
+    "visual_observation": "Several bright harmonics curve sharply upward near 6–9 s and reconfigure again near 15–20 s. The first comb spacing visibly rises by much more than the usual few-percent flyby band (roughly one quarter), not just in contrast."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/01-36-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/01-36-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-01.jpg",
+    "visual_observation": "The 178–184 s change has 9.6% shared-order evidence, but the tone family becomes hard to follow through the surrounding pass; the 20–30 s bend is brief and not independently strong."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/03-36-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/03-36-S-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-01.jpg",
+    "visual_observation": "Visible lower-order ripples around 115–180 s follow a long weak interval; no decisively connected motion separate from the flyby."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/06-36-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/06-36-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-01.jpg",
+    "visual_observation": "Bright near-horizontal comb at both ends, with weaker and differently coloured bands during the low-level 70–115 s portion; cannot establish steady speed throughout the route."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/08-36-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/08-36-S-30m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/12-43-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/12-43-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-01.jpg",
+    "visual_observation": "Long near-horizontal low-order bands are visible on louder sections; brief end-of-pass bends and weaker interior high orders preclude a whole-take shaft judgement."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/14-43-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/14-43-S-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-02.jpg",
+    "visual_observation": "A strong isolated descending line near 85–110 s is not matched by a parallel harmonic series; the drone-like comb is mostly confined to separate passes."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/17-35-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/17-35-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-02.jpg",
+    "visual_observation": "A short 7.4% event at about 5 s and a weak mid-take rise are visible, but there is not enough common order continuity to establish repeated beyond-pass changes."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/19-35-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/19-35-S-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-02.jpg",
+    "visual_observation": "The measured 8.8% change at 8.9–14.9 s has no comparably clear second event; the branches at ~145 s are weaker and overlapping."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/22-16-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/22-16-S-15m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/24-16-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/24-16-S-30m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/28-43-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/28-43-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-02.jpg",
+    "visual_observation": "A broad upward step into a new comb near 40–48 s remains visible into the subsequent interval; another +7.2% four-order change occurs at 65–69 s, followed by a distinct downshift late in the take."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/31-43-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/31-43-S-30m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/34-44-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/34-44-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-03.jpg",
+    "visual_observation": "High orders appear in early and late loud passes but are faint through much of the middle; the low strong horizontal line alone is not a steady rotor regime."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/36-44-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/36-44-S-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-03.jpg",
+    "visual_observation": "Several stable-looking bands brighten separately near 35 and 165–190 s; small bends and long partly missing stretches leave motion and visibility confounded."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/39-7-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/39-7-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-03.jpg",
+    "visual_observation": "Horizontal families are well seen around early and late passes but fade strongly around 60–135 s; brief passages do not establish a full-take regime."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/41-7-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/41-7-S-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-03.jpg",
+    "visual_observation": "Numerous narrow bands emerge in two passes, separated by a relatively hidden centre; apparent late wiggles are not separable from geometry and competing lines."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/44-7-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/44-7-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-04.jpg",
+    "visual_observation": "Near-horizontal tones around 25–40 and 160–170 s have a long weak middle section; late oscillatory bands remain weak and flyby-confounded."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/46-7-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/46-7-S-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-04.jpg",
+    "visual_observation": "A measured −9.2% change occurs near 200–206 s, but earlier bends near 45–55 s are weaker and associated with marked changes in which order is visible."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/49-23-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/49-23-S-15m"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/51-23-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/51-23-S-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-04.jpg",
+    "visual_observation": "Long near-horizontal ranges surround the measured −7.2% decline at 122–126 s; the isolated decline coincides with changing visibility and does not firmly establish shaft speed variation."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/56-23-S-15m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/56-23-S-15m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-05.jpg",
+    "visual_observation": "A long low-frequency band remains narrow and several harmonics reappear at about the same spacing, but higher-order coverage between passes is incomplete and range changes are not measured."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_slow/58-23-S-30m",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_slow/58-23-S-30m",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-05.jpg",
+    "visual_observation": "−7.2% multi-order variation near 125–129 s aligns with a later visibility burst; the rest of the prominent family is near-horizontal between several weaker passages."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/05-36-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/05-36-var",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/AuDroK-frames/dresden-unknown-05-36-var.png",
+    "visual_observation": "Parallel bends are visible around 95–98 s and 145–174 s. The spectrogram alone does not show these correspond to a changing simultaneous family ratio, and repeated Doppler shifts are possible."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/10-36-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/10-36-var"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/16-43-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/16-43-var",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-02.jpg",
+    "visual_observation": "Bright bands near 105 and 145 s are separated by changing visibility and a brief transient near 135 s; independently repeated large scaled motion is not established."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/21-35-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/21-35-var",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-02.jpg",
+    "visual_observation": "Measured +8.0% at 49.3–52.9 s. Independent later coverage shows several proportional rising harmonics near 58–82 s sustained in a new band; the repeated shifts span the pass rather than just a gain crest."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/26-16-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/26-16-var"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/27-43-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/27-43-var"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/33-43-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/33-43-var"
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/38-44-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/38-44-var",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-03.jpg",
+    "visual_observation": "Several actual harmonics undulate together around 110–145 s and near 170–185 s, with a separate measured −9.8% change at 204–210 s. The ridge shapes recur across the view consensus, not just level envelopes."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/43-7-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/43-7-var",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-04.jpg",
+    "visual_observation": "Measured +8.0% at 112.8–116.5 s; later multiple harmonics dip together and recover between ~150 and 175 s, not merely switching level at one shared frequency."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/48-7-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/48-7-var",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-04.jpg",
+    "visual_observation": "Connected falling harmonics around 174–181 s give −9.2% and −7.0% checks on overlapping portions. Independent whole-panel review shows further parallel bends across the bright bands around 125–155 and 200–220 s."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/53-23-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/53-23-var",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-05.jpg",
+    "visual_observation": "The dips near 24 and 105 s appear in a patchwork of brief gains and short bands; no corroborated continuous large spacing motion is isolated."
+  },
+  {
+    "dataset": "AuDroK-frames",
+    "key": "external/flight/outdoor_var/60-23-var",
+    "field": "speed_regime",
+    "reason": "No radial-speed bound or corroborated change in the ratio of simultaneous distinct harmonic families; same-family bends, even when repeated, do not rule out Doppler.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/outdoor_var/60-23-var",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/outdoor-05.jpg",
+    "visual_observation": "The strongest bursts near 60 and 80 s illuminate different bands; their brief overlap and weak central ridges do not firmly establish connected multi-order changes."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_113908",
+    "field": "speed_regime",
+    "reason": "A persistent 167 Hz comb is visible, but conspicuous off-centre bends and a late competing family leave more than modest rotor-speed variation possible; no clean shared trajectory separates them.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_113908",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "A persistent 167 Hz comb is visible, but conspicuous off-centre bends and a late competing family leave more than modest rotor-speed variation possible; no clean shared trajectory separates them."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_114658",
+    "field": "speed_regime",
+    "reason": "Large central dropout from roughly 19–30 s removes most of the higher harmonics; neither fixed nor changing spacing is adequately corroborated there.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_114658",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "Large central dropout from roughly 19–30 s removes most of the higher harmonics; neither fixed nor changing spacing is adequately corroborated there."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_114800",
+    "field": "speed_regime",
+    "reason": "Visibility drops strongly around 5–10 s and multiple later branches coexist around the candidate 24–30 s shifts; upper orders do not securely identify one moving family across those changes.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_114800",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-03.jpg",
+    "visual_observation": "Visibility drops strongly around 5–10 s and multiple later branches coexist around the candidate 24–30 s shifts; upper orders do not securely identify one moving family across those changes."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_115648",
+    "field": "speed_regime",
+    "reason": "A lower family dominates early and a higher family around 160 Hz dominates later. Both appear during parts of the transition; changing prominence rather than motion of the same family remains plausible.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_115648",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-03.jpg",
+    "visual_observation": "A lower family dominates early and a higher family around 160 Hz dominates later. Both appear during parts of the transition; changing prominence rather than motion of the same family remains plausible."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_115944",
+    "field": "speed_regime",
+    "reason": "Brief apparent bends near 19–22 s occur among weak, overlapping lines. A coherent upper-order family through the bend is not visible despite stronger lower stationary tones.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_115944",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-04.jpg",
+    "visual_observation": "Brief apparent bends near 19–22 s occur among weak, overlapping lines. A coherent upper-order family through the bend is not visible despite stronger lower stationary tones."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_121111",
+    "field": "speed_regime",
+    "reason": "A ~158 Hz family is visible in the first half, but upper orders fade strongly after about 20 s. The candidate shift near 17–19 s cannot be tracked reliably through the weaker period.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_121111",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-04.jpg",
+    "visual_observation": "A ~158 Hz family is visible in the first half, but upper orders fade strongly after about 20 s. The candidate shift near 17–19 s cannot be tracked reliably through the weaker period."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_122209",
+    "field": "speed_regime",
+    "reason": "Several close branches bend or exchange prominence around 12–14 and 29–33 s. The raw lines do not establish that the apparent spacing change belongs to one family across the crossings.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_122209",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-04.jpg",
+    "visual_observation": "Several close branches bend or exchange prominence around 12–14 and 29–33 s. The raw lines do not establish that the apparent spacing change belongs to one family across the crossings."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_123958",
+    "field": "speed_regime",
+    "reason": "The bright 165–178 Hz bands merge and split in the middle; stable lower lines coexist with wider apparent excursions, leaving branch selection vs speed unresolved.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_123958",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-07.jpg",
+    "visual_observation": "The bright 165–178 Hz bands merge and split in the middle; stable lower lines coexist with wider apparent excursions, leaving branch selection vs speed unresolved."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height10m/20241115_124050",
+    "field": "speed_regime",
+    "reason": "Weak early/mid bands and a broad split-late group around 150–165 Hz do not provide a continuous confirmed family.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height10m/20241115_124050",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-07.jpg",
+    "visual_observation": "Weak early/mid bands and a broad split-late group around 150–165 Hz do not provide a continuous confirmed family."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_111523",
+    "field": "speed_regime",
+    "reason": "Broad, broken candidate patches near 160 Hz and unclear upper harmonics do not establish either a sustained narrow family or coherent motion.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_111523",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-04.jpg",
+    "visual_observation": "Broad, broken candidate patches near 160 Hz and unclear upper harmonics do not establish either a sustained narrow family or coherent motion."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_113451",
+    "field": "speed_regime",
+    "reason": "Two weakly linked sets are selected across ~8 and 24 s; the plotted paths jump while competing upper lines are still present, not a clear continuous rotor trajectory.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_113451",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "Two weakly linked sets are selected across ~8 and 24 s; the plotted paths jump while competing upper lines are still present, not a clear continuous rotor trajectory."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_113553",
+    "field": "speed_regime",
+    "reason": "The brighter ~155 Hz band emerges in the latter half; earlier lower candidates and the obscured transition leave a continuous speed change uncertain.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_113553",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "The brighter ~155 Hz band emerges in the latter half; earlier lower candidates and the obscured transition leave a continuous speed change uncertain."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_115019",
+    "field": "speed_regime",
+    "reason": "Similar harmonic families bracket a 27–32 s dropout; overlapping bends and changing contrast before the gap prevent a clear whole-take judgement.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_115019",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "Similar harmonic families bracket a 27–32 s dropout; overlapping bends and changing contrast before the gap prevent a clear whole-take judgement."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_115134",
+    "field": "speed_regime",
+    "reason": "An early ~145 Hz band and later narrow family are visible, but several upper orders fade; the apparent excursion does not form a clean matched ridge.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_115134",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "An early ~145 Hz band and later narrow family are visible, but several upper orders fade; the apparent excursion does not form a clean matched ridge."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_115235",
+    "field": "speed_regime",
+    "reason": "Diffuse ~155–165 Hz patches and intermittent lower harmonics are too weak/overlapping for a steady or variable assignment.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_115235",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "Diffuse ~155–165 Hz patches and intermittent lower harmonics are too weak/overlapping for a steady or variable assignment."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_120446",
+    "field": "speed_regime",
+    "reason": "The initially bright ~164–167 Hz branch and later lower branch could be linked, but the transition near 21–25 s also crosses a competing family.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_120446",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "The initially bright ~164–167 Hz branch and later lower branch could be linked, but the transition near 21–25 s also crosses a competing family."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_120542",
+    "field": "speed_regime",
+    "reason": "A fixed low background tone is prominent; the expected rotor band near 150–160 Hz has weak/uneven upper-order support and limited continuity.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_120542",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-05.jpg",
+    "visual_observation": "A fixed low background tone is prominent; the expected rotor band near 150–160 Hz has weak/uneven upper-order support and limited continuity."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_121447",
+    "field": "speed_regime",
+    "reason": "Octave-related candidates and competing lower branches overlap, especially around 7–13 s; the spectra do not connect the earlier and later apparent spacing clearly enough.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_121447",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-06.jpg",
+    "visual_observation": "Octave-related candidates and competing lower branches overlap, especially around 7–13 s; the spectra do not connect the earlier and later apparent spacing clearly enough."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_121554",
+    "field": "speed_regime",
+    "reason": "Several narrow fragments emerge late, but faint higher orders and gaps in the early/middle portions leave the dominant rotor family uncertain.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_121554",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-06.jpg",
+    "visual_observation": "Several narrow fragments emerge late, but faint higher orders and gaps in the early/middle portions leave the dominant rotor family uncertain."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_122311",
+    "field": "speed_regime",
+    "reason": "Two nearby weak families drift and alternate in strength, with no clearly persistent upper-order set or verified strong continuous excursion.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_122311",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-06.jpg",
+    "visual_observation": "Two nearby weak families drift and alternate in strength, with no clearly persistent upper-order set or verified strong continuous excursion."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_122400",
+    "field": "speed_regime",
+    "reason": "A ~145 Hz lower family brightens through the middle; fewer clear upper orders and competing lines near both edges prevent a full-take judgement.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_122400",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-06.jpg",
+    "visual_observation": "A ~145 Hz lower family brightens through the middle; fewer clear upper orders and competing lines near both edges prevent a full-take judgement."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_122613",
+    "field": "speed_regime",
+    "reason": "Short bright fragments near 170–176 Hz occur around 6–12 s, but much of the rest is dim and mixed with other lines; a common family is not securely traced through the full take.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_122613",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-06.jpg",
+    "visual_observation": "Short bright fragments near 170–176 Hz occur around 6–12 s, but much of the rest is dim and mixed with other lines; a common family is not securely traced through the full take."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_123133",
+    "field": "speed_regime",
+    "reason": "Through the mid-take visibility loss around 8–15 s the higher orders do not remain trackable; post-gap bands are too weak to settle the interpretation.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_123133",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-07.jpg",
+    "visual_observation": "Through the mid-take visibility loss around 8–15 s the higher orders do not remain trackable; post-gap bands are too weak to settle the interpretation."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_123223",
+    "field": "speed_regime",
+    "reason": "A bright horizontal family near ~168 Hz fades around 14 s; the later ~157 Hz branch appears through a weak and overlapping section. A transition between the two branches is not securely linked in the raw spectra.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_123223",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-04.jpg",
+    "visual_observation": "A bright horizontal family near ~168 Hz fades around 14 s; the later ~157 Hz branch appears through a weak and overlapping section. A transition between the two branches is not securely linked in the raw spectra."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_123322",
+    "field": "speed_regime",
+    "reason": "Short wandering bands near 9–15 and 27–31 s overlap other near-horizontal lines, and a visibility gap breaks the first succession; sustained rotor motion is not independently isolated.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_123322",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-07.jpg",
+    "visual_observation": "Short wandering bands near 9–15 and 27–31 s overlap other near-horizontal lines, and a visibility gap breaks the first succession; sustained rotor motion is not independently isolated."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist10m_height20m/20241115_124203",
+    "field": "speed_regime",
+    "reason": "Patches near 150–164 Hz change prominence with several other bands; the apparent early drop and later wobble cannot be cleanly assigned to the same multi-order family.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist10m_height20m/20241115_124203",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-07.jpg",
+    "visual_observation": "Patches near 150–164 Hz change prominence with several other bands; the apparent early drop and later wobble cannot be cleanly assigned to the same multi-order family."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_094100",
+    "field": "speed_regime",
+    "reason": "A narrow lower family is suggested, but multiple orders intermittently fade at 12–15 and 25–33 s; corroboration through the whole take is weak.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_094100",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-01.jpg",
+    "visual_observation": "A narrow lower family is suggested, but multiple orders intermittently fade at 12–15 and 25–33 s; corroboration through the whole take is weak."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_094238",
+    "field": "speed_regime",
+    "reason": "Matching horizontal lines before and after the central 17–23 s dropout do not show what happened while multiple harmonics are masked.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_094238",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-01.jpg",
+    "visual_observation": "Matching horizontal lines before and after the central 17–23 s dropout do not show what happened while multiple harmonics are masked."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_094518",
+    "field": "speed_regime",
+    "reason": "Faint ~155 and ~137 Hz candidate bands overlap; several confirming upper orders vanish while only the lowest prominent lines remain.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_094518",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-01.jpg",
+    "visual_observation": "Faint ~155 and ~137 Hz candidate bands overlap; several confirming upper orders vanish while only the lowest prominent lines remain."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_094607",
+    "field": "speed_regime",
+    "reason": "There are only faint fragments around 160 Hz, with diffuse higher orders comparable in visibility to ambient controls.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_094607",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-01.jpg",
+    "visual_observation": "There are only faint fragments around 160 Hz, with diffuse higher orders comparable in visibility to ambient controls."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_094700",
+    "field": "speed_regime",
+    "reason": "Clear later harmonics near a ~167 Hz spacing are not comparably visible in the first third. The competing early line families cannot be connected securely to the apparent 12–18 s bend.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_094700",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-01.jpg",
+    "visual_observation": "Clear later harmonics near a ~167 Hz spacing are not comparably visible in the first third. The competing early line families cannot be connected securely to the apparent 12–18 s bend."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_100248",
+    "field": "speed_regime",
+    "reason": "Two low nearly horizontal candidate bands coexist, but the higher orders are intermittently obscured and the stable rotor-like family cannot be isolated confidently.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_100248",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "Two low nearly horizontal candidate bands coexist, but the higher orders are intermittently obscured and the stable rotor-like family cannot be isolated confidently."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_100956",
+    "field": "speed_regime",
+    "reason": "A mid-take visibility gap splits differently wandering families; the apparent step between first and last portions may be a change of spectral branch.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_100956",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "A mid-take visibility gap splits differently wandering families; the apparent step between first and last portions may be a change of spectral branch."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_101056",
+    "field": "speed_regime",
+    "reason": "The lower ~150 Hz family strengthens late, but early and middle orders are broken up by brief bright interferers and weak coverage.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_101056",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "The lower ~150 Hz family strengthens late, but early and middle orders are broken up by brief bright interferers and weak coverage."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_102054",
+    "field": "speed_regime",
+    "reason": "Several lower lines persist early, but the upper orders thin out around 23–30 s and the strongest lower candidate changes. The apparent decline near 25 s cannot confidently be traced across the gap.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_102054",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-02.jpg",
+    "visual_observation": "Several lower lines persist early, but the upper orders thin out around 23–30 s and the strongest lower candidate changes. The apparent decline near 25 s cannot confidently be traced across the gap."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_102151",
+    "field": "speed_regime",
+    "reason": "Only short faint narrow bands are visible between low-visibility intervals; no reliable whole-take frequency behaviour can be inferred.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_102151",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "Only short faint narrow bands are visible between low-visibility intervals; no reliable whole-take frequency behaviour can be inferred."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_104945",
+    "field": "speed_regime",
+    "reason": "A mid-take low-visibility gap and multiple late candidate branches leave the apparent 20–26 s changes ambiguous.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_104945",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-03.jpg",
+    "visual_observation": "A mid-take low-visibility gap and multiple late candidate branches leave the apparent 20–26 s changes ambiguous."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_110223",
+    "field": "speed_regime",
+    "reason": "Several relatively narrow lower harmonics remain, but upper orders are too weak to connect the mid-take and late scorer bands; the candidate rise near 36–38 s is not independently clear in the raw spectrogram.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_110223",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-03.jpg",
+    "visual_observation": "Several relatively narrow lower harmonics remain, but upper orders are too weak to connect the mid-take and late scorer bands; the candidate rise near 36–38 s is not independently clear in the raw spectrogram."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_110320",
+    "field": "speed_regime",
+    "reason": "The candidate near 168 Hz is narrow but weak, especially in the first/middle span; too few clear confirming orders persist independently.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_110320",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-04.jpg",
+    "visual_observation": "The candidate near 168 Hz is narrow but weak, especially in the first/middle span; too few clear confirming orders persist independently."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height10m/20241115_110413",
+    "field": "speed_regime",
+    "reason": "A ~165 Hz family is more apparent before ~22 s and later in the tail. The line set loses continuity around 25–32 s, so the candidate change cannot be separated from competing lines becoming visible.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height10m/20241115_110413",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-03.jpg",
+    "visual_observation": "A ~165 Hz family is more apparent before ~22 s and later in the tail. The line set loses continuity around 25–32 s, so the candidate change cannot be separated from competing lines becoming visible."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_093611",
+    "field": "speed_regime",
+    "reason": "Several low bands are visible, but the ~155–168 Hz comb-score band wanders and trades strength with another family in the middle and late spans.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_093611",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-01.jpg",
+    "visual_observation": "Several low bands are visible, but the ~155–168 Hz comb-score band wanders and trades strength with another family in the middle and late spans."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_093711",
+    "field": "speed_regime",
+    "reason": "A bright upper candidate near 190 Hz appears mid-take above a weaker low comb; the first third lacks continuous corroborating orders.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_093711",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-01.jpg",
+    "visual_observation": "A bright upper candidate near 190 Hz appears mid-take above a weaker low comb; the first third lacks continuous corroborating orders."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_095206",
+    "field": "speed_regime",
+    "reason": "Lines near ~150–160 Hz brighten and shift slightly around 7–11 s, but other nearby bands coexist; attenuation near 24–30 s further obscures which later ridge is the same family.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_095206",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-01.jpg",
+    "visual_observation": "Lines near ~150–160 Hz brighten and shift slightly around 7–11 s, but other nearby bands coexist; attenuation near 24–30 s further obscures which later ridge is the same family."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_095305",
+    "field": "speed_regime",
+    "reason": "Lower bands become more visible in the latter half; earlier branch changes and a central dip in visibility leave the regime unclear.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_095305",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-01.jpg",
+    "visual_observation": "Lower bands become more visible in the latter half; earlier branch changes and a central dip in visibility leave the regime unclear."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_095353",
+    "field": "speed_regime",
+    "reason": "Several horizontal lines around the expected spacing are visible late, but the first third has very sparse multi-order evidence.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_095353",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-01.jpg",
+    "visual_observation": "Several horizontal lines around the expected spacing are visible late, but the first third has very sparse multi-order evidence."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_100536",
+    "field": "speed_regime",
+    "reason": "A narrow low band recurs, but visibility shifts between lower branches; higher orders are too intermittent to infer a whole-take stable family.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_100536",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "A narrow low band recurs, but visibility shifts between lower branches; higher orders are too intermittent to infer a whole-take stable family."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_100625",
+    "field": "speed_regime",
+    "reason": "Faint overlapping bands around 140–165 Hz separate and vanish in the middle; neither a persistent fixed comb nor a clear connected large glissando is visible.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_100625",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "Faint overlapping bands around 140–165 Hz separate and vanish in the middle; neither a persistent fixed comb nor a clear connected large glissando is visible."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_100715",
+    "field": "speed_regime",
+    "reason": "There are weak, overlapping families around 160–175 Hz. A smooth comb-score change near 21–25 s does not resolve the raw ridge continuity at the point where their strengths change.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_100715",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-01.jpg",
+    "visual_observation": "There are weak, overlapping families around 160–175 Hz. A smooth comb-score change near 21–25 s does not resolve the raw ridge continuity at the point where their strengths change."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_101358",
+    "field": "speed_regime",
+    "reason": "A small peak around 21–23 s is visible in the spacing score, but the raw upper families are too weak and intermittent to verify one connected rotor change.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_101358",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "A small peak around 21–23 s is visible in the spacing score, but the raw upper families are too weak and intermittent to verify one connected rotor change."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_101450",
+    "field": "speed_regime",
+    "reason": "The few clear low orders compete with drifting/fragmentary upper ridges; no consistent spacing is visible across all thirds.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_101450",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "The few clear low orders compete with drifting/fragmentary upper ridges; no consistent spacing is visible across all thirds."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_101633",
+    "field": "speed_regime",
+    "reason": "A later ~168–172 Hz comb strengthens around 32 s. An earlier diffuse family near ~155–160 Hz overlaps it; the apparent late step is not clearly a continuous multi-order ramp.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_101633",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-01.jpg",
+    "visual_observation": "A later ~168–172 Hz comb strengthens around 32 s. An earlier diffuse family near ~155–160 Hz overlaps it; the apparent late step is not clearly a continuous multi-order ramp."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_102357",
+    "field": "speed_regime",
+    "reason": "The weaker low horizontal family persists in places, but intermittent narrow spikes and indistinct upper bands prevent a confident whole-take rhythm label.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_102357",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-02.jpg",
+    "visual_observation": "The weaker low horizontal family persists in places, but intermittent narrow spikes and indistinct upper bands prevent a confident whole-take rhythm label."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_102454",
+    "field": "speed_regime",
+    "reason": "Low order bands run nearly horizontally for parts of the take; the competing ~145–160 Hz families lack clear upper-order and full-take support.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_102454",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-03.jpg",
+    "visual_observation": "Low order bands run nearly horizontally for parts of the take; the competing ~145–160 Hz families lack clear upper-order and full-take support."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_102552",
+    "field": "speed_regime",
+    "reason": "Two candidate bands near 140 and 160 Hz coexist intermittently; multi-order consistency across their gaps is unclear.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_102552",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-03.jpg",
+    "visual_observation": "Two candidate bands near 140 and 160 Hz coexist intermittently; multi-order consistency across their gaps is unclear."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_105152",
+    "field": "speed_regime",
+    "reason": "Most upper harmonics are barely visible before the latter third, when a ~155 Hz band brightens; weak early fragments cannot establish the full regime.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_105152",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-03.jpg",
+    "visual_observation": "Most upper harmonics are barely visible before the latter third, when a ~155 Hz band brightens; weak early fragments cannot establish the full regime."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_105251",
+    "field": "speed_regime",
+    "reason": "The ~150–165 Hz score wanders, but the corresponding higher orders are intermittent and the centre is relatively faint. Nearby branches cannot be followed reliably across the early and middle shifts.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_105251",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/final-mast-review/mast-02.jpg",
+    "visual_observation": "The ~150–165 Hz score wanders, but the corresponding higher orders are intermittent and the centre is relatively faint. Nearby branches cannot be followed reliably across the early and middle shifts."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_105408",
+    "field": "speed_regime",
+    "reason": "A fairly narrow ~169 Hz family is clear in the first two thirds but drops below reliable high-order visibility after about 31 s.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_105408",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-03.jpg",
+    "visual_observation": "A fairly narrow ~169 Hz family is clear in the first two thirds but drops below reliable high-order visibility after about 31 s."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_105515",
+    "field": "speed_regime",
+    "reason": "Several modest but inconsistent upper-ridge bends and competing late candidates prevent treating the lower horizontal family as the regime of the whole take.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_105515",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-03.jpg",
+    "visual_observation": "Several modest but inconsistent upper-ridge bends and competing late candidates prevent treating the lower horizontal family as the regime of the whole take."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_110533",
+    "field": "speed_regime",
+    "reason": "Short early dips come from low bands with sparse upper-order corroboration; the later family is too weak to decide whether those dips describe rotor speed.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_110533",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-04.jpg",
+    "visual_observation": "Short early dips come from low bands with sparse upper-order corroboration; the later family is too weak to decide whether those dips describe rotor speed."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_110737",
+    "field": "speed_regime",
+    "reason": "Upper spectral lines are clearest early and late but absent in much of the middle; the strong low background tones alone are not a stable rotor comb.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_110737",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-04.jpg",
+    "visual_observation": "Upper spectral lines are clearest early and late but absent in much of the middle; the strong low background tones alone are not a stable rotor comb."
+  },
+  {
+    "dataset": "UaVirBASE-frames",
+    "key": "external/flight/mavic3cine_static_dist20m_height20m/20241115_110833",
+    "field": "speed_regime",
+    "reason": "Several low persistent bands also resemble ambient candidates; the expected rotor-like family is faint and lacks reliable higher-order continuity.",
+    "source": "assets/survey-evidence/speed-major-metrics.json#external/flight/mavic3cine_static_dist20m_height20m/20241115_110833",
+    "artifact": "r2://ml-data/artifacts/survey-speed-major/abstention-review/mast-04.jpg",
+    "visual_observation": "Several low persistent bands also resemble ambient candidates; the expected rotor-like family is faint and lacks reliable higher-order continuity."
+  }
+]

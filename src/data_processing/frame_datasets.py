@@ -13,6 +13,10 @@ This module holds the concrete adapters wired into ``conf/data/``:
   ``td.Frame`` instead of a raw ``(audio, rps)`` tensor pair, and also
   attaches per-sample ``metadata.json`` fields (``input_snr`` etc., when
   present) under ``"meta"``.
+- :class:`DloadFrameDataset` — the streamed (dload) counterpart: per-sample
+  Frames decoded by ``data_processing.streams`` (``tdframe-v1`` codec or the
+  DREGON-LM file-stem convention), worker-sharded via ``dload.torch``; a
+  Hydra ``_target_`` (see ``conf/data/dregon_lm_v4_stream.yaml``).
 - :class:`DNLMFrameDataset` — the DN-LM (DroneNoise-LibriMix, Paper 1)
   analogue for ``speech_enhancement``: folder of
   ``sample_*/{mixture.wav,vocals.wav,noise.wav}`` (no ``rps.npy`` — DN-LM
@@ -52,7 +56,7 @@ import logging
 import os
 import pickle
 import zlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any, cast
@@ -60,6 +64,7 @@ from typing import Any, cast
 import numpy as np
 import soundfile as sf
 import tdseries as td
+from dload.torch import as_iterable_dataset
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import Dataset, IterableDataset
 
@@ -67,16 +72,24 @@ from data_processing.frames import audio_series as _audio_series
 from data_processing.frames import get_meta, meta_dict, with_meta
 from data_processing.frames import rps_series as _rps_series
 from data_processing.streams import (
+    LAYOUT_META_KEY,
+    TDFRAME_LAYOUT,
+    Sample,
+    decode_dregon_lm,
+    decode_tdframe,
     iter_published_frames,
     local_repository,
+    open_repository,
     resolve_source,
     stretch_rps_to_frames,
+    to_frames,
 )
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "DregonLMFrameDataset",
+    "DloadFrameDataset",
     "DNLMFrameDataset",
     "OnlineMixFrameDataset",
     "NoiseGenFrameDataset",
@@ -236,6 +249,107 @@ class DregonLMFrameDataset(Dataset):
                 cond, sample_rate=self.sample_rate, hop_length=self.hop_length
             )
         return td.Frame(entries)
+
+
+class DloadFrameDataset(IterableDataset):
+    """Stream a dload-hosted dataset as per-sample ``td.Frame``s.
+
+    The object-storage counterpart of ``DregonLMFrameDataset`` — a torch
+    ``IterableDataset`` usable directly as a Hydra ``_target_`` in
+    ``conf/data/*.yaml`` (see ``conf/data/dregon_lm_v4_stream.yaml``), wired
+    through ``dload.torch.as_iterable_dataset`` so DataLoader workers shard
+    shards exactly and ``set_epoch`` reshuffles deterministically.
+
+    Decoding dispatches on the dataset's manifest ``meta``: datasets
+    published with the generic Frame codec (``meta.layout == "tdframe-v1"``)
+    decode via ``streams.decode_tdframe``; anything else uses the DREGON-LM
+    file-stem convention (``streams.decode_dregon_lm`` with this dataset's
+    ``n_fft``/``hop_length``/``sample_rate``/``channel``). Pass ``decoder``
+    (any picklable ``fn(sample) -> td.Frame``) to override both.
+
+    Parameters mirror the sibling folder datasets plus stream knobs:
+
+    - ``dataset`` / ``version``: dload dataset name and optional version
+      (default: repo-root ``dload.lock`` pin, else ``refs/latest``);
+    - ``shuffle``: ``False`` (ordered), ``True`` (shuffled, fresh seed per
+      construction), or an ``int`` seed for reproducible order;
+    - ``shuffle_buffer`` / ``prefetch``: dload streaming-shuffle buffer and
+      shard prefetch window;
+    - ``take``: cap the stream at N samples (smoke tests / tiny valid sets);
+    - ``repeat``: loop the dataset forever — required for the ``train:`` slot
+      of the unified loop, which pulls ``samples_per_validation``-sized
+      chunks from one persistent iterator (like the online-mix stream). Two
+      caveats: the shard *visit order* repeats per cycle within one iterator
+      (only ``set_epoch`` re-derives it; the streaming shuffle buffer keeps
+      mixing across cycles), and a DataLoader worker whose shard stripe is
+      empty (``num_workers`` > shard count — small datasets pack into few
+      ~128 MiB shards) ends its stream instead of looping, so the remaining
+      workers carry the stream.
+    """
+
+    def __init__(
+        self,
+        dataset: str,
+        *,
+        version: str | None = None,
+        decoder: Callable[[Sample], td.Frame] | None = None,
+        n_fft: int = DEFAULT_N_FFT,
+        hop_length: int = DEFAULT_HOP_LENGTH,
+        sample_rate: int = DEFAULT_SAMPLE_RATE,
+        channel: int | None = None,
+        shuffle: bool | int = False,
+        shuffle_buffer: int = 4096,
+        prefetch: int = 3,
+        take: int | None = None,
+        repeat: bool = False,
+    ) -> None:
+        self.dataset_name = str(dataset)
+        ds = open_repository().dataset(self.dataset_name, version)
+        self.version = ds.version
+        self.n_samples = len(ds)
+        manifest_meta = ds.manifest.meta if isinstance(ds.manifest.meta, dict) else {}
+        if decoder is None:
+            if manifest_meta.get(LAYOUT_META_KEY) == TDFRAME_LAYOUT:
+                decoder = decode_tdframe
+            else:
+                decoder = partial(
+                    decode_dregon_lm,
+                    n_fft=int(n_fft),
+                    hop_length=int(hop_length),
+                    sample_rate=int(sample_rate),
+                    channel=channel,
+                )
+        self.decoder = decoder
+
+        pipe = ds.samples(prefetch=int(prefetch))
+        if shuffle is not False:
+            seed = None if shuffle is True else int(shuffle)
+            pipe = pipe.shuffle(int(shuffle_buffer), seed=seed)
+        pipe = to_frames(pipe, decoder)
+        if take is not None:
+            pipe = pipe.take(int(take))
+        self._repeat = bool(repeat)
+        self._inner = as_iterable_dataset(pipe)
+
+    def set_epoch(self, epoch: int) -> None:
+        """Deterministic per-epoch reshuffle (see ``dload.torch``)."""
+        self._inner.set_epoch(int(epoch))
+
+    def __iter__(self) -> Iterator[td.Frame]:
+        if not self._repeat:
+            yield from self._inner
+            return
+        while True:
+            empty = True
+            for frame in self._inner:
+                empty = False
+                yield frame
+            if empty:
+                # This DataLoader worker's shard stripe is empty (more workers
+                # than the dataset has shards). Ending the stream lets the
+                # DataLoader retire the worker; looping would spin forever and
+                # deadlock the loader waiting on this worker's first batch.
+                return
 
 
 class DNLMFrameDataset(Dataset):

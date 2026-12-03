@@ -35,7 +35,7 @@ Historical experiments are catalogued in `REPLICATION.md` (repo root).
 
 - **Stream pattern** — `conf/data/dregon_lm_v4_stream.yaml` streams
   DREGON-LM-V4 straight from the R2 store via
-  `data_processing.streams.DloadFrameDataset` (no `datasets/` checkout
+  `data_processing.frame_datasets.DloadFrameDataset` (no `datasets/` checkout
   needed); output Frames are structurally identical to the folder config
   (`conf/data/dregon_lm_v4.yaml`). Contract: train is an infinite shuffled
   stream (`repeat: true`), so the experiment **must set

@@ -3,7 +3,7 @@
 All tests run against a ``dload.remote.LocalRemote`` (directory-backed bucket
 under ``tmp_path``) + a local ``ShardCache``; no network, no repo-root
 ``dload.toml``. Where code under test goes through
-``streams.open_repository()`` (DloadFrameDataset, ensure_local,
+``streams.open_repository()`` (``frame_datasets.DloadFrameDataset``, ensure_local,
 resolve_source), the module-level repository cache is monkeypatched to the
 test Repository.
 """
@@ -13,6 +13,8 @@ from __future__ import annotations
 import io
 import multiprocessing
 import os
+import subprocess
+import sys
 from functools import partial
 from pathlib import PurePosixPath
 
@@ -29,6 +31,7 @@ from dload.repo import Repository
 
 import data_processing.streams as streams
 from data_processing.collate import frame_collate
+from data_processing.frame_datasets import DloadFrameDataset
 from data_processing.frames import get_meta
 
 SR = 16000
@@ -330,11 +333,22 @@ def test_resample_frames(dregon_lm_dataset):
     assert frame["rps"].shape == (4, N_FRAMES)
 
 
-# ─── DloadFrameDataset ─────────────────────────────────────────────────────────
+def test_streams_import_is_torch_free():
+    """Publishing (``scripts/derive.py``) imports streams on memory-capped
+    hosts; torch must stay out until a torch adapter is used."""
+    code = (
+        "import sys, data_processing.streams; "
+        "assert 'torch' not in sys.modules, 'streams imported torch'"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    subprocess.run([sys.executable, "-c", code], check=True, env=env)
+
+
+# ─── frame_datasets.DloadFrameDataset ──────────────────────────────────────────
 
 
 def test_dload_frame_dataset_yields_collatable_frames(patched_repo, dregon_lm_dataset):
-    ds = streams.DloadFrameDataset(
+    ds = DloadFrameDataset(
         "DREGON-LM-TEST-train", sample_rate=SR, hop_length=HOP, channel=0, take=2
     )
     assert ds.n_samples == N_SAMPLES + 1  # raw manifest count (incl. `_meta`)
@@ -347,7 +361,7 @@ def test_dload_frame_dataset_yields_collatable_frames(patched_repo, dregon_lm_da
 
 
 def test_dload_frame_dataset_shuffle_and_repeat(patched_repo, dregon_lm_dataset):
-    ds = streams.DloadFrameDataset(
+    ds = DloadFrameDataset(
         "DREGON-LM-TEST-train",
         sample_rate=SR,
         hop_length=HOP,
@@ -368,7 +382,7 @@ def test_dload_frame_dataset_repeat_with_more_workers_than_shards(patched_repo, 
     instead of spinning forever and deadlocking the DataLoader."""
     from torch.utils.data import DataLoader
 
-    ds = streams.DloadFrameDataset(
+    ds = DloadFrameDataset(
         "DREGON-LM-TEST-train", sample_rate=SR, hop_length=HOP, channel=0, shuffle=5, repeat=True
     )
     loader = DataLoader(ds, batch_size=2, num_workers=2, collate_fn=frame_collate, timeout=60)
@@ -387,7 +401,7 @@ def test_dload_frame_dataset_dispatches_tdframe_layout(patched_repo):
         [("rec1", streams.frame_to_sample(frame))],
         meta={"layout": streams.TDFRAME_LAYOUT},
     )
-    ds = streams.DloadFrameDataset("RICH-FRAMES-TEST")
+    ds = DloadFrameDataset("RICH-FRAMES-TEST")
     frames = list(ds)
     assert len(frames) == 1
     assert frames[0]["audio"].equal(frame["audio"])

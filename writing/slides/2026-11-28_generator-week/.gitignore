@@ -1,0 +1,11 @@
+# Rendered deliverables; `make` / `make handout` rebuild them.
+slides.html
+handout.html
+slides_files/
+handout_files/
+.quarto/
+__pycache__/
+
+# Crops of published setup figures for private viewing only (not for
+# redistribution); `prepare.py constant-setups` regenerates them.
+assets/constant-setup-*.jpg

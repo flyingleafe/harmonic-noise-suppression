@@ -415,11 +415,11 @@ This test checks frequency control and peak visibility, **not sound realism or f
 <details>
 <summary>Study record and full evidence</summary>
 
-The earlier evidence and the EONE-RPS fits remain unchanged. The current tables use a separate evidence file that adds the PTR, HPN and DDSP-Piano arms. It records the source jobs and fit hashes for all reported methods.
+The earlier evidence and the EONE-RPS fits remain unchanged. The current tables use a separate, model-only evidence file, including the PTR, HPN and DDSP-Piano arms. It records the source jobs and fit hashes for all reported methods.
 
 The audio, spectrograms and equations work offline. The manuscript, source-code and evidence links below refer to the full research checkout.
 
-[Full manuscript](../../papers/2026-08_wrapup/build/generator/generator.pdf) · [Machine-readable evidence](../../../results/noise_generator_paper/neural_extension_evidence.json) · [Explainer provenance](assets/provenance.json)
+[Full manuscript](../../papers/2026-08_wrapup/build/generator/generator.pdf) · [Machine-readable evidence](../../../results/noise_generator_paper/active/neural_extension_evidence.json) · [Explainer provenance](assets/provenance.json)
 
 The cited baseline papers have retained full text in the bibliography project `drone-noise-generator`.
 

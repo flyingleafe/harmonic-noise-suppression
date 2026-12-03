@@ -1,0 +1,86 @@
+{
+  "artifact_root": "r2://ml-data/artifacts/survey-speed-major/",
+  "scan_jobs": {"AuDroK-frames": 37888521, "UaVirBASE-frames": 37888523, "DREGON-frames": "speed-major-complete-dre-08a06c"},
+  "inference_jobs": {"AuDroK-frames": "speed-major-complete-aud-d2f344", "UaVirBASE-frames": "speed-major-complete-uav-365091", "DREGON-frames": "speed-major-complete-dre-08a06c", "UaVirBASE-frames-mast-band": "speed-major-mast-band-ua-d9f7a2", "AuDroK-frames-extra": "speed-major-chamber-audi-b27e51"},
+  "label_blind_reanalysis_jobs": {"AuDroK-frames": "speed-major-revised-audr-b3e369", "DREGON-frames": "speed-major-revised-dreg-121f68", "UaVirBASE-frames": "speed-major-revised-uavi-7d1955", "UaVirBASE-frames-mast-band": "speed-major-revised-mast-d4eec4"},
+  "control_interpretation": "The images show clear commanded-constant DREGON plateaux inside files that also contain non-motor lead/tail material. Brief launch/landing transitions can be missed, especially when a fixed interference comb dominates. The notes below refer to the first-pass plots; report sensitivity from the later expected-label-blind pass, not their plot titles.",
+  "notes": {
+    "DREGON-frames/constant_control-unknown-motor_Motor1_50.png": "Multiple flat orders at ~49/98 Hz spacing from ~6 to 37 s; changes from 98 to 49 Hz in the fitted spacing are an alias of the same stationary comb, not a change in its spectral lines.",
+    "DREGON-frames/constant_control-unknown-motor_Motor1_70.png": "Clear active plateau at ~68/137 Hz spacing from ~4.5 to 36 s, then different low-order near-horizontal lines; not evidence of a second controlled throttle.",
+    "DREGON-frames/constant_control-unknown-motor_Motor1_90.png": "Clear ~88/176 Hz active plateau from ~4.5 to 17 s, with cross-view tones extending before and after at a slightly different spacing; keep protocol and apparent acoustics separate.",
+    "DREGON-frames/variable_control-variable-free-flight_nosource_room1.png": "Many coherent non-horizontal branches near t=12–15 and 40–68 s; independently, annotation measure.native_regime on native motors_measured reports 60.86 s varying, 3.04 s plateau within 63.90 s covered of a 71.13 s recording.",
+    "DREGON-frames/off_control-unknown-clean_chirps_45_-15_1.2.png": "Clean loudspeaker chirps have parallel frequency sweeps, not rotor noise; the algorithm abstains but harmonic motion alone cannot establish provenance.",
+    "AuDroK-frames/variable_control-unknown-61-TO.png": "Fixed lower-frequency horizontal lines can dominate the score; brief moving features at ~1.1–1.3 kHz alone do not support a sustained cross-view multi-order change.",
+    "AuDroK-frames/chamber_hover-constant-53-H2.png": "Nominally constant with long, almost horizontal harmonics; apparent low-frequency offsets and splitting are not a resolved multi-shaft track.",
+    "AuDroK-frames/chamber_hover-unknown-09-H1.png": "Persistent near-horizontal multi-order bands across mics. The lower orders and strongest candidate stay close to 105 Hz despite weaker wandering branches; consistent with publisher C.",
+    "AuDroK-frames/chamber_hover-unknown-79-H1.png": "Long nearly horizontal visible lower orders, but weaker split upper branches and an alias on the secondary tracker prevent the whole-record gate from verifying all tones.",
+    "AuDroK-frames/chamber_transit-mixed-13-FF.png": "The automatic path reports an early frequency bend in several orders, but strong visibility changes and competing close ridges mean a Doppler or branch-selection contribution cannot be separated. The spectrum does not justify overriding the publisher C code.",
+    "AuDroK-frames/chamber_transit-variable-23-FB.png": "One family sweeps upwards while other branches are nearly steady or move differently, with no uniform all-line warping of the kind expected from one source-to-mic radial velocity.",
+    "AuDroK-frames/chamber_transit-unknown-56-FB.png": "Some high ridges move, but not enough lower orders can be traced independently through the pass; a fitted jump around 10 s is a branch change and was not counted.",
+    "AuDroK-frames-extra/targeted-48-FF.png": "Publisher says invalid. The dominant scorer sits on fixed low-frequency lines while upper lines are weak, split or short; non-decisive as independent rotor confirmation.",
+    "AuDroK-frames-extra/targeted-57-FF.png": "Publisher says invalid. This 0.778 s excerpt has just eight STFT samples and cannot establish a sustained regime; horizontal lines also persist more generally in this campaign.",
+    "AuDroK-frames-extra/targeted-58-H1.png": "Publisher remarked unstable position, not unstable shaft speed. Relatively steady dominant low orders coexist with slight separate changes and changing prominence in upper ridges.",
+    "AuDroK-frames-extra/targeted-58-FB.png": "Publisher wrote fast | slow (translation); visibility changes rapidly with the pass, and sudden fitted path switches are not verified RPM changes.",
+    "AuDroK-frames/dresden-unknown-12-43-S-15m.png": "A near-horizontal family is visible during loud phases, but variable visibility and brief shifts at the beginning/end do not establish constant shaft speed through the moving-source take.",
+    "AuDroK-frames-extra/targeted-03-36-S-30m.png": "Several wavy short-lived ridges around 115–180 s, with loss of cross-view track in the middle; not enough for an unambiguous connected multi-order excursion beyond the useful Doppler margin.",
+    "AuDroK-frames/dresden-variable-31-43-S-30m.png": "Rise to a new long-lived band at ~37–40 s plus a later separate change; multiple simultaneous spectral lines translate by proportionate amounts, not just get louder or appear at fixed frequencies.",
+    "AuDroK-frames/dresden-variable-52-23-F-30m.png": "Shared ridge band rises and falls at ~60–75 s, distinct from variations in broadband level and weak intervals around 30–45 s.",
+    "AuDroK-frames/dresden-unknown-05-36-var.png": "Clear repeated non-horizontal ridge motion in both the single view and two-spatial-view summary, beyond the one 7.2% automatically checked segment. See individually adjudicated row.",
+    "UaVirBASE-frames/off_control-unknown-20241115_103931.png": "Moving low-frequency lines are present even in ambient mode; they do not support an inference about this drone, and the control returns no affirmative regime.",
+    "UaVirBASE-frames/mast_hover-variable-20241115_101304.png": "Gaps around 13–20 s, but motion near 35 s visible across multiple orders in the remaining strong portions. Do not turn weak signal into a steady label.",
+    "UaVirBASE-frames/mast_hover-variable-20241115_115451.png": "Near-threshold motion is concentrated in upper orders near 12–16 s. Persistent nominal hover alone would miss this variation.",
+    "UaVirBASE-frames/mast_hover-variable-20241115_123414.png": "Several orders dip coherently around 2–6 s and recover over the subsequent section, with a long steadier tail after ~25 s. The two portions are visibly distinct beyond the modest wobble in the tail.",
+    "UaVirBASE-frames/mast_hover-mixed-20241115_094427.png": "A short sustained modulation around 14–19 s sits between locally horizontal ridge segments. The jump near 34 s is a harmonic alias, not the accepted motion.",
+    "UaVirBASE-frames/mast_hover-constant-20241115_114905.png": "On the cross-view summary, multiple orders persist at nearly fixed spacing, although selected individual channel has intermittent weak visibility.",
+    "UaVirBASE-frames/mast_hover-unknown-20241115_121447.png": "Broad fitter alternates between octave-related spacings and a possible lower family; multiple branches overlap and there is no clean long glide after the alias check.",
+    "UaVirBASE-frames-mast-band/mast_hover-constant-20241115_095930.png": "Quasi-steady main line family from start to finish; the abrupt path detour near 25 s has no matching gradual migration of the dominant bright lines.",
+    "UaVirBASE-frames-mast-band/mast_hover-constant-20241115_122918.png": "Persistent ~167 Hz comb in nonadjacent mics even when the broad tracker switches to a harmonic alias. Small wobble, not invariant RPM.",
+    "UaVirBASE-frames-mast-band/mast_hover-mixed-20241115_104555.png": "The restricted band keeps the same rotor-like comb through the motion around 15–21 s and separate steady portions; the actual high-order ridges move with it.",
+    "UaVirBASE-frames-mast-band/mast_hover-unknown-20241115_113451.png": "Several competing branches and abrupt hops; higher apparent global speed range does not establish rotor variation without continuous matches.",
+    "UaVirBASE-frames-mast-band/mast_hover-unknown-20241115_122737.png": "Temporary bright upper branch at ~10–15 and 22–25 s is superposed on the horizontal lower family. Fitter changes branch rather than tracing a physically continuous sweep; abstain."
+  },
+  "individual_decisions": {
+    "external/flight/anechoic_hover/09-H1": {
+      "value": "constant",
+      "basis": "source",
+      "evidence": "Publisher code C on six mics. The initial spectra show horizontal bands, but the qualitative source classification stands on its own; closely adjacent chamber interference is not rotor corroboration.",
+      "artifact": "r2://ml-data/artifacts/survey-speed-major/AuDroK-frames/chamber_hover-unknown-09-H1.png"
+    },
+    "external/flight/anechoic_transit/13-FF": {
+      "value": "constant",
+      "basis": "source",
+      "evidence": "Publisher code C on six mics. An early apparent bend coincides with changing visibility on a transit; Doppler and ridge selection are not clearly excluded, so the apparent change does not override the source code.",
+      "artifact": "r2://ml-data/artifacts/survey-speed-major/AuDroK-frames/chamber_transit-mixed-13-FF.png"
+    },
+    "external/flight/mavic3cine_static_dist20m_height10m/20241115_094427": {
+      "value": "mixed",
+      "evidence": "The pooled spectrogram shows several harmonics bending together near 14–19 s, separated from a near-horizontal interval around 4–12 s. The late jump in the tracked rank is an alias and was not used. Visual evidence, not independently fit shafts or per-view events.",
+      "artifact": "r2://ml-data/artifacts/survey-speed-major/UaVirBASE-frames/mast_hover-mixed-20241115_094427.png"
+    },
+    "external/flight/mavic3cine_static_dist20m_height20m/20241115_101304": {
+      "value": "variable",
+      "evidence": "Around 34–38 s several lines above 500 Hz visibly dip, rise and return together in the pooled spectrogram. The mid-take visibility gap does not establish steady operation. No claim of independently fit motion in each mic.",
+      "artifact": "r2://ml-data/artifacts/survey-speed-major/UaVirBASE-frames/mast_hover-variable-20241115_101304.png"
+    },
+    "external/flight/mavic3cine_static_dist20m_height10m/20241115_104555": {
+      "value": "mixed",
+      "evidence": "Around 15–21 s several lines bend together in the pooled spectrum, followed by a sustained near-horizontal family around 30–40 s. The within-take contrast is visual, not a claim of independently fit motion in each mic.",
+      "artifact": "r2://ml-data/artifacts/survey-speed-major/UaVirBASE-frames-mast-band/mast_hover-mixed-20241115_104555.png"
+    },
+    "external/flight/mavic3cine_static_dist10m_height20m/20241115_120639": {
+      "value": "near_steady",
+      "evidence": "Several orders around a 170 Hz spacing persist across the take. A small, short common bend near 28–31 s is visible on the pooled spectrum but not sustained; the restricted-band p90–p10 is 2.8%.",
+      "artifact": "r2://ml-data/artifacts/survey-speed-major/UaVirBASE-frames-mast-band/mast_hover-mixed-20241115_120639.png"
+    },
+    "external/flight/mavic3cine_static_dist10m_height20m/20241115_123414": {
+      "value": "mixed",
+      "evidence": "Orders near the 2nd, 4th and 7th bend down together on the full-take spectrogram around 2–6 s, then recover; a separate quasi-steady tail is visible around 25–35 s. Nominal hover does not imply constant speed.",
+      "artifact": "r2://ml-data/artifacts/survey-speed-major/UaVirBASE-frames/mast_hover-variable-20241115_123414.png"
+    },
+    "external/flight/outdoor_var/05-36-var": {
+      "value": "unknown",
+      "evidence": "Parallel bends are visible around 95–98 s and 145–174 s. The spectrogram alone does not show these correspond to a changing simultaneous family ratio, and repeated Doppler shifts are possible.",
+      "artifact": "r2://ml-data/artifacts/survey-speed-major/AuDroK-frames/dresden-unknown-05-36-var.png"
+    }
+  }
+}

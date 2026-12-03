@@ -1,0 +1,536 @@
+setup	dataset	regime	method	native_method	display_label	id	lsd_db	geometry	sensitivity_only	start_s	end_s	source
+avq	AVQ	constant-speed	ours_matched	ours_matched	Proposed	S1_seq1-test-0	2.728220674342273		False	99	111	stationary
+avq	AVQ	constant-speed	ours_matched	ours_matched	Proposed	S1_seq2-test-0	3.7706813261938565		False	60	72	stationary
+avq	AVQ	constant-speed	ours_matched	ours_matched	Proposed	S1_seq3-test-0	3.175197849164871		False	23	35	stationary
+avq	AVQ	constant-speed	yang2025	yang2025	Yang	S1_seq1-test-0	3.228145576822349		False	99	111	stationary
+avq	AVQ	constant-speed	yang2025	yang2025	Yang	S1_seq2-test-0	4.271950295458783		False	60	72	stationary
+avq	AVQ	constant-speed	yang2025	yang2025	Yang	S1_seq3-test-0	4.512468496604386		False	23	35	stationary
+avq	AVQ	constant-speed	yang2025_phase	yang2025_phase	Yang carry	S1_seq1-test-0	3.222673472769662		False	99	111	stationary
+avq	AVQ	constant-speed	yang2025_phase	yang2025_phase	Yang carry	S1_seq2-test-0	4.204642694909614		False	60	72	stationary
+avq	AVQ	constant-speed	yang2025_phase	yang2025_phase	Yang carry	S1_seq3-test-0	4.428508128099745		False	23	35	stationary
+avq	AVQ	constant-speed	lee2026_gp	lee2026_gp	GP white	S1_seq1-test-0	4.2970993648711175	metric_published_channel_order_assumed	True	99	111	stationary
+avq	AVQ	constant-speed	lee2026_gp	lee2026_gp	GP white	S1_seq2-test-0	3.8742852169357898	metric_published_channel_order_assumed	True	60	72	stationary
+avq	AVQ	constant-speed	lee2026_gp	lee2026_gp	GP white	S1_seq3-test-0	4.480350367140599	metric_published_channel_order_assumed	True	23	35	stationary
+avq	AVQ	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	S1_seq1-test-0	4.21980240850494	metric_published_channel_order_assumed	True	99	111	stationary
+avq	AVQ	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	S1_seq2-test-0	4.016861867014973	metric_published_channel_order_assumed	True	60	72	stationary
+avq	AVQ	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	S1_seq3-test-0	4.43120128236525	metric_published_channel_order_assumed	True	23	35	stationary
+avq	AVQ	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	S1_seq1-test-0	3.1751394948172216	direct_fitted_curve_bank	False	99	111	stationary
+avq	AVQ	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	S1_seq2-test-0	5.155545070098969	direct_fitted_curve_bank	False	60	72	stationary
+avq	AVQ	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	S1_seq3-test-0	6.0121968968056745	direct_fitted_curve_bank	False	23	35	stationary
+avq	AVQ	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	S1_seq1-test-0	5.506713524157133	conditional_output_head_only	False	99	111	stationary
+avq	AVQ	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	S1_seq2-test-0	6.258311715855477	conditional_output_head_only	False	60	72	stationary
+avq	AVQ	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	S1_seq3-test-0	8.630208758907365	conditional_output_head_only	False	23	35	stationary
+avq	AVQ	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	S1_seq1-test-0	3.861460606235557		False	99	111	stationary
+avq	AVQ	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	S1_seq2-test-0	3.3113794539906625		False	60	72	stationary
+avq	AVQ	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	S1_seq3-test-0	5.277116579623789		False	23	35	stationary
+avq	AVQ	constant-speed	renault2023_piano	renault2023_piano	Piano	S1_seq1-test-0	4.289743296143869		False	99	111	stationary
+avq	AVQ	constant-speed	renault2023_piano	renault2023_piano	Piano	S1_seq2-test-0	4.745247508317064		False	60	72	stationary
+avq	AVQ	constant-speed	renault2023_piano	renault2023_piano	Piano	S1_seq3-test-0	6.892324229328002		False	23	35	stationary
+f450	DroneAudioSet	constant-speed	ours_matched	ours_matched	Proposed	f450_low_000139_02327091_02343091	4.661419828220683		False	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	ours_matched	ours_matched	Proposed	f450_low_000139_02343091_02359091	4.734281955063036		False	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	ours_matched	ours_matched	Proposed	f450_low_000139_02359091_02375091	4.585751934186434		False	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	ours_matched	ours_matched	Proposed	f450_high_000150_00800000_00840000	4.750432790583153		False	50.0	52.5	stationary
+f450	DroneAudioSet	constant-speed	yang2025	yang2025	Yang	f450_low_000139_02327091_02343091	4.5423957878350105		False	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	yang2025	yang2025	Yang	f450_low_000139_02343091_02359091	4.605875471557058		False	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	yang2025	yang2025	Yang	f450_low_000139_02359091_02375091	4.572900278955413		False	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	yang2025	yang2025	Yang	f450_high_000150_00800000_00840000	5.4849278744057735		False	50.0	52.5	stationary
+f450	DroneAudioSet	constant-speed	yang2025_phase	yang2025_phase	Yang carry	f450_low_000139_02327091_02343091	4.468778097391759		False	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	yang2025_phase	yang2025_phase	Yang carry	f450_low_000139_02343091_02359091	4.538859587049547		False	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	yang2025_phase	yang2025_phase	Yang carry	f450_low_000139_02359091_02375091	4.532523429132942		False	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	yang2025_phase	yang2025_phase	Yang carry	f450_high_000150_00800000_00840000	5.506198223938209		False	50.0	52.5	stationary
+f450	DroneAudioSet	constant-speed	lee2026_gp	lee2026_gp	GP white	f450_low_000139_02327091_02343091	6.045846663818349	sensitivity_categorical_not_geometry_specific	True	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	lee2026_gp	lee2026_gp	GP white	f450_low_000139_02343091_02359091	6.254486302479897	sensitivity_categorical_not_geometry_specific	True	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	lee2026_gp	lee2026_gp	GP white	f450_low_000139_02359091_02375091	6.2287412859320614	sensitivity_categorical_not_geometry_specific	True	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	lee2026_gp	lee2026_gp	GP white	f450_high_000150_00800000_00840000	6.448828824862261	sensitivity_categorical_not_geometry_specific	True	50.0	52.5	stationary
+f450	DroneAudioSet	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	f450_low_000139_02327091_02343091	6.631226409929728	sensitivity_categorical_not_geometry_specific	True	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	f450_low_000139_02343091_02359091	6.778749595578035	sensitivity_categorical_not_geometry_specific	True	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	f450_low_000139_02359091_02375091	6.80415720945313	sensitivity_categorical_not_geometry_specific	True	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	f450_high_000150_00800000_00840000	5.426374795655462	sensitivity_categorical_not_geometry_specific	True	50.0	52.5	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	f450_low_000139_02327091_02343091	8.497719897824176	direct_fitted_curve_bank	False	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	f450_low_000139_02343091_02359091	8.76089771095829	direct_fitted_curve_bank	False	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	f450_low_000139_02359091_02375091	8.57977627407486	direct_fitted_curve_bank	False	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	f450_high_000150_00800000_00840000	7.317524647780545	direct_fitted_curve_bank	False	50.0	52.5	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	f450_low_000139_02327091_02343091	13.301454499756069	conditional_output_head_only	False	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	f450_low_000139_02343091_02359091	13.223984869714148	conditional_output_head_only	False	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	f450_low_000139_02359091_02375091	13.17838644962719	conditional_output_head_only	False	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	f450_high_000150_00800000_00840000	18.72015827210232	conditional_output_head_only	False	50.0	52.5	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	f450_low_000139_02327091_02343091	6.463869872893967		False	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	f450_low_000139_02343091_02359091	6.595594090147834		False	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	f450_low_000139_02359091_02375091	6.675391067157212		False	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	f450_high_000150_00800000_00840000	5.6483418507349015		False	50.0	52.5	stationary
+f450	DroneAudioSet	constant-speed	renault2023_piano	renault2023_piano	Piano	f450_low_000139_02327091_02343091	8.964572092675795		False	145.4431875	146.4431875	stationary
+f450	DroneAudioSet	constant-speed	renault2023_piano	renault2023_piano	Piano	f450_low_000139_02343091_02359091	9.237232549646555		False	146.4431875	147.4431875	stationary
+f450	DroneAudioSet	constant-speed	renault2023_piano	renault2023_piano	Piano	f450_low_000139_02359091_02375091	9.239076963786607		False	147.4431875	148.4431875	stationary
+f450	DroneAudioSet	constant-speed	renault2023_piano	renault2023_piano	Piano	f450_high_000150_00800000_00840000	6.34237464842685		False	50.0	52.5	stationary
+f330	DroneAudioSet	constant-speed	ours_matched	ours_matched	Proposed	f330_low_000005_00328000_00344000	7.1059815004797695		False	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	ours_matched	ours_matched	Proposed	f330_low_000005_00344000_00360000	7.436592633698455		False	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	ours_matched	ours_matched	Proposed	f330_high_000024_00559998_00599998	5.95347718884484		False	34.999875	37.499875	stationary
+f330	DroneAudioSet	constant-speed	yang2025	yang2025	Yang	f330_low_000005_00328000_00344000	8.515578836447325		False	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	yang2025	yang2025	Yang	f330_low_000005_00344000_00360000	8.76239858782978		False	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	yang2025	yang2025	Yang	f330_high_000024_00559998_00599998	6.033418008421785		False	34.999875	37.499875	stationary
+f330	DroneAudioSet	constant-speed	yang2025_phase	yang2025_phase	Yang carry	f330_low_000005_00328000_00344000	8.351766380141552		False	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	yang2025_phase	yang2025_phase	Yang carry	f330_low_000005_00344000_00360000	8.666624656111724		False	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	yang2025_phase	yang2025_phase	Yang carry	f330_high_000024_00559998_00599998	5.791816667484766		False	34.999875	37.499875	stationary
+f330	DroneAudioSet	constant-speed	lee2026_gp	lee2026_gp	GP white	f330_low_000005_00328000_00344000	7.833018294986861	sensitivity_categorical_not_geometry_specific	True	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	lee2026_gp	lee2026_gp	GP white	f330_low_000005_00344000_00360000	8.083863514921573	sensitivity_categorical_not_geometry_specific	True	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	lee2026_gp	lee2026_gp	GP white	f330_high_000024_00559998_00599998	6.812167301479716	sensitivity_categorical_not_geometry_specific	True	34.999875	37.499875	stationary
+f330	DroneAudioSet	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	f330_low_000005_00328000_00344000	7.153058846834664	sensitivity_categorical_not_geometry_specific	True	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	f330_low_000005_00344000_00360000	7.463129283514798	sensitivity_categorical_not_geometry_specific	True	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	f330_high_000024_00559998_00599998	7.45903001732067	sensitivity_categorical_not_geometry_specific	True	34.999875	37.499875	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	f330_low_000005_00328000_00344000	8.839793494096662		False	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	f330_low_000005_00344000_00360000	9.102655306677915		False	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	f330_high_000024_00559998_00599998	7.0523866678773		False	34.999875	37.499875	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	f330_low_000005_00328000_00344000	8.00254379520646		False	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	f330_low_000005_00344000_00360000	8.00111177492749		False	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	f330_high_000024_00559998_00599998	12.29599624737683		False	34.999875	37.499875	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	f330_low_000005_00328000_00344000	6.662461163971977		False	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	f330_low_000005_00344000_00360000	6.920235287558418		False	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	f330_high_000024_00559998_00599998	7.8786999348724684		False	34.999875	37.499875	stationary
+f330	DroneAudioSet	constant-speed	renault2023_piano	renault2023_piano	Piano	f330_low_000005_00328000_00344000	6.80351307055217		False	20.5	21.5	stationary
+f330	DroneAudioSet	constant-speed	renault2023_piano	renault2023_piano	Piano	f330_low_000005_00344000_00360000	7.2569238017208715		False	21.5	22.5	stationary
+f330	DroneAudioSet	constant-speed	renault2023_piano	renault2023_piano	Piano	f330_high_000024_00559998_00599998	12.935089583416488		False	34.999875	37.499875	stationary
+agh	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	agh-80-test-002	6.151206165050487		False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	agh-60-test-002	6.562021384267709		False	24.25	33.88	stationary
+agh	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	agh-80-test-002	6.181741668936256		False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	agh-60-test-002	8.237415383347447		False	24.25	33.88	stationary
+agh	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	agh-80-test-002	6.204216656214621		False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	agh-60-test-002	8.114578286140919		False	24.25	33.88	stationary
+agh	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	agh-80-test-002	18.945605170971465	metric_derived	False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	agh-60-test-002	17.10389945445088	metric_derived	False	24.25	33.88	stationary
+agh	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	agh-80-test-002	4.4675265162315405	metric_derived	False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	agh-60-test-002	4.814966107018081	metric_derived	False	24.25	33.88	stationary
+agh	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	agh-80-test-002	8.255270380015858		False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	agh-60-test-002	13.186045711119878		False	24.25	33.88	stationary
+agh	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	agh-80-test-002	16.536350416086222		False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	agh-60-test-002	14.27856327519185		False	24.25	33.88	stationary
+agh	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	agh-80-test-002	7.720382033868844		False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	agh-60-test-002	9.562759404242307		False	24.25	33.88	stationary
+agh	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	agh-80-test-002	5.868093462915264		False	24.25	31.76	stationary
+agh	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	agh-60-test-002	5.288157534659406		False	24.25	33.88	stationary
+agh_motor4	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	agh_motor4-125-test	4.31030994069616		False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	agh_motor4-160-test	5.463268499363605		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	agh_motor4-190-test	5.924423372189137		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	agh_motor4-225-test	6.111058548184696		False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	agh_motor4-275-test	5.218630064248921		False	9.19485260770975	16.589727891156464	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	agh_motor4-125-test	3.676723439620102		False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	agh_motor4-160-test	3.0640733611471944		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	agh_motor4-190-test	3.403104043958204		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	agh_motor4-225-test	3.4339618325722614		False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	agh_motor4-275-test	3.0640427454790573		False	9.19485260770975	16.589727891156464	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	agh_motor4-125-test	3.482890945028382		False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	agh_motor4-160-test	2.791524053763419		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	agh_motor4-190-test	3.248603390207771		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	agh_motor4-225-test	3.2337907652761544		False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	agh_motor4-275-test	2.6930507427371584		False	9.19485260770975	16.589727891156464	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	agh_motor4-125-test	46.47557307568499	mono_no_spatial_claim	False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	agh_motor4-160-test	44.267054493742265	mono_no_spatial_claim	False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	agh_motor4-190-test	42.20395885627404	mono_no_spatial_claim	False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	agh_motor4-225-test	41.12126108320253	mono_no_spatial_claim	False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	agh_motor4-275-test	37.79550895757203	mono_no_spatial_claim	False	9.19485260770975	16.589727891156464	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	agh_motor4-125-test	12.904461293569323	mono_no_spatial_claim	False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	agh_motor4-160-test	10.47351269792797	mono_no_spatial_claim	False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	agh_motor4-190-test	8.355990069854835	mono_no_spatial_claim	False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	agh_motor4-225-test	5.884493648770424	mono_no_spatial_claim	False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	agh_motor4-275-test	1.9478650018827113	mono_no_spatial_claim	False	9.19485260770975	16.589727891156464	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	agh_motor4-125-test	45.72156427044545		False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	agh_motor4-160-test	41.47264981438652		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	agh_motor4-190-test	37.52280749844313		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	agh_motor4-225-test	33.74662257570409		False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	agh_motor4-275-test	28.508401655599723		False	9.19485260770975	16.589727891156464	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	agh_motor4-125-test	7.168260044800694		False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	agh_motor4-160-test	8.579648952487847		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	agh_motor4-190-test	9.418684198189135		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	agh_motor4-225-test	10.870433690224473		False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	agh_motor4-275-test	15.440878373962933		False	9.19485260770975	16.589727891156464	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	agh_motor4-125-test	7.253208114810068		False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	agh_motor4-160-test	10.021990289869558		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	agh_motor4-190-test	9.876269908326442		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	agh_motor4-225-test	8.80877911187789		False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	agh_motor4-275-test	13.940746091819031		False	9.19485260770975	16.589727891156464	stationary
+agh_motor4	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	agh_motor4-125-test	4.183970793340371		False	9.187596371882087	16.575215419501134	stationary
+agh_motor4	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	agh_motor4-160-test	4.410165957441811		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	agh_motor4-190-test	5.44309530248189		False	8.882834467120182	15.965691609977323	stationary
+agh_motor4	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	agh_motor4-225-test	6.389460852261011		False	8.578072562358276	15.356167800453514	stationary
+agh_motor4	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	agh_motor4-275-test	9.092597262700428		False	9.19485260770975	16.589727891156464	stationary
+maverick	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	Maverick__4-012300-014700	5.555518219930545		False	12.3	14.7	stationary
+maverick	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	Maverick__4-012300-014700	3.524630540103129		False	12.3	14.7	stationary
+maverick	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	Maverick__4-012300-014700	3.465641817312058		False	12.3	14.7	stationary
+maverick	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	Maverick__4-012300-014700	6.8463026538188485	sensitivity_assumed_channel_map_unsynchronised	True	12.3	14.7	stationary
+maverick	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	Maverick__4-012300-014700	2.9327671611889614	sensitivity_assumed_channel_map_unsynchronised	True	12.3	14.7	stationary
+maverick	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	Maverick__4-012300-014700	7.912451080100827		False	12.3	14.7	stationary
+maverick	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	Maverick__4-012300-014700	28.468404268203187		False	12.3	14.7	stationary
+maverick	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	Maverick__4-012300-014700	11.594932147309862		False	12.3	14.7	stationary
+maverick	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	Maverick__4-012300-014700	3.7575442308371727		False	12.3	14.7	stationary
+nss	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	NSS_Chellamma__task_audio-029500-035500	6.010431009213551		False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	ours_matched	ours_matched	Proposed	NSS_Chellamma__task_audio-148000-154000	4.833437688806713		False	148	154	stationary
+nss	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	NSS_Chellamma__task_audio-029500-035500	4.353215843670372		False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	yang2025	yang2025	Yang	NSS_Chellamma__task_audio-148000-154000	4.985486443714259		False	148	154	stationary
+nss	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	NSS_Chellamma__task_audio-029500-035500	4.351695058026002		False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	yang2025_phase	yang2025_phase	Yang carry	NSS_Chellamma__task_audio-148000-154000	4.942416244530981		False	148	154	stationary
+nss	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	NSS_Chellamma__task_audio-029500-035500	7.493324297006853	mono_no_spatial_claim	False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	lee2026_gp	lee2026_gp	GP white	NSS_Chellamma__task_audio-148000-154000	6.847297814444825	mono_no_spatial_claim	False	148	154	stationary
+nss	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	NSS_Chellamma__task_audio-029500-035500	2.939979490988114	mono_no_spatial_claim	False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	NSS_Chellamma__task_audio-148000-154000	2.3647874559533477	mono_no_spatial_claim	False	148	154	stationary
+nss	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	NSS_Chellamma__task_audio-029500-035500	5.371169915501288		False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	NSS_Chellamma__task_audio-148000-154000	5.559230689875471		False	148	154	stationary
+nss	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	NSS_Chellamma__task_audio-029500-035500	26.351662884303035		False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	NSS_Chellamma__task_audio-148000-154000	39.60904193047898		False	148	154	stationary
+nss	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	NSS_Chellamma__task_audio-029500-035500	6.419478268081432		False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	NSS_Chellamma__task_audio-148000-154000	16.281354947905402		False	148	154	stationary
+nss	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	NSS_Chellamma__task_audio-029500-035500	3.477846946304284		False	29.5	35.5	stationary
+nss	Signal Processing Cup	constant-speed	renault2023_piano	renault2023_piano	Piano	NSS_Chellamma__task_audio-148000-154000	4.97064971180184		False	148	154	stationary
+kuleuven	KU Leuven	constant-speed	ours_matched	ours_matched	Proposed	kuleuven-4000-test-001	8.3744491438226		False	29.8	30.32	stationary
+kuleuven	KU Leuven	constant-speed	ours_matched	ours_matched	Proposed	kuleuven-4000-test-002	8.455464503167896		False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	ours_matched	ours_matched	Proposed	kuleuven-5000-test-003	7.7796811402312365		False	22.18	22.7	stationary
+kuleuven	KU Leuven	constant-speed	ours_matched	ours_matched	Proposed	kuleuven-5000-test-004	7.796355390113503		False	26.55	27.07	stationary
+kuleuven	KU Leuven	constant-speed	ours_matched	ours_matched	Proposed	kuleuven-6000-test-001	7.780433509485884		False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	yang2025	yang2025	Yang	kuleuven-4000-test-001	7.84055312837309		False	29.8	30.32	stationary
+kuleuven	KU Leuven	constant-speed	yang2025	yang2025	Yang	kuleuven-4000-test-002	7.542835096321359		False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	yang2025	yang2025	Yang	kuleuven-5000-test-003	6.011322436285231		False	22.18	22.7	stationary
+kuleuven	KU Leuven	constant-speed	yang2025	yang2025	Yang	kuleuven-5000-test-004	6.31163583021104		False	26.55	27.07	stationary
+kuleuven	KU Leuven	constant-speed	yang2025	yang2025	Yang	kuleuven-6000-test-001	6.76999922942537		False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	yang2025_phase	yang2025_phase	Yang carry	kuleuven-4000-test-001	7.902663363224588		False	29.8	30.32	stationary
+kuleuven	KU Leuven	constant-speed	yang2025_phase	yang2025_phase	Yang carry	kuleuven-4000-test-002	7.764177062035265		False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	yang2025_phase	yang2025_phase	Yang carry	kuleuven-5000-test-003	6.088720291569974		False	22.18	22.7	stationary
+kuleuven	KU Leuven	constant-speed	yang2025_phase	yang2025_phase	Yang carry	kuleuven-5000-test-004	6.332496603642797		False	26.55	27.07	stationary
+kuleuven	KU Leuven	constant-speed	yang2025_phase	yang2025_phase	Yang carry	kuleuven-6000-test-001	6.786046460826994		False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp	lee2026_gp	GP white	kuleuven-4000-test-001	11.886815606240546	sensitivity_categorical_not_geometry_specific	True	29.8	30.32	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp	lee2026_gp	GP white	kuleuven-4000-test-002	11.767303253407139	sensitivity_categorical_not_geometry_specific	True	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp	lee2026_gp	GP white	kuleuven-5000-test-003	11.88306858234834	sensitivity_categorical_not_geometry_specific	True	22.18	22.7	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp	lee2026_gp	GP white	kuleuven-5000-test-004	12.048693251315942	sensitivity_categorical_not_geometry_specific	True	26.55	27.07	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp	lee2026_gp	GP white	kuleuven-6000-test-001	11.950570298126316	sensitivity_categorical_not_geometry_specific	True	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	kuleuven-4000-test-001	7.7898367631668295	sensitivity_categorical_not_geometry_specific	True	29.8	30.32	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	kuleuven-4000-test-002	7.608719024742868	sensitivity_categorical_not_geometry_specific	True	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	kuleuven-5000-test-003	6.040407247887201	sensitivity_categorical_not_geometry_specific	True	22.18	22.7	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	kuleuven-5000-test-004	6.162424690555582	sensitivity_categorical_not_geometry_specific	True	26.55	27.07	stationary
+kuleuven	KU Leuven	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	kuleuven-6000-test-001	6.653836584849506	sensitivity_categorical_not_geometry_specific	True	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	kuleuven-4000-test-001	20.35982500650184	direct_fitted_curve_bank	False	29.8	30.32	stationary
+kuleuven	KU Leuven	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	kuleuven-4000-test-002	20.37289624634964	direct_fitted_curve_bank	False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	kuleuven-5000-test-003	14.088103039338753	direct_fitted_curve_bank	False	22.18	22.7	stationary
+kuleuven	KU Leuven	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	kuleuven-5000-test-004	15.11273934624858	direct_fitted_curve_bank	False	26.55	27.07	stationary
+kuleuven	KU Leuven	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	kuleuven-6000-test-001	12.636800266859005	direct_fitted_curve_bank	False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	renault2023_piano	renault2023_piano	Piano	kuleuven-4000-test-001	7.430967763441177		False	29.8	30.32	stationary
+kuleuven	KU Leuven	constant-speed	renault2023_piano	renault2023_piano	Piano	kuleuven-4000-test-002	7.542368902769908		False	31.24	31.76	stationary
+kuleuven	KU Leuven	constant-speed	renault2023_piano	renault2023_piano	Piano	kuleuven-5000-test-003	6.1645096951714216		False	22.18	22.7	stationary
+kuleuven	KU Leuven	constant-speed	renault2023_piano	renault2023_piano	Piano	kuleuven-5000-test-004	6.162161727428591		False	26.55	27.07	stationary
+kuleuven	KU Leuven	constant-speed	renault2023_piano	renault2023_piano	Piano	kuleuven-6000-test-001	7.504704651650073		False	31.24	31.76	stationary
+dregon	DREGON	constant-speed	ours_matched	ours_matched	Proposed	dregon-combined-test	4.9661246532136385		False	18	26	stationary
+dregon	DREGON	constant-speed	yang2025	yang2025	Yang	dregon-combined-test	3.8393174982403155		False	18	26	stationary
+dregon	DREGON	constant-speed	yang2025_phase	yang2025_phase	Yang carry	dregon-combined-test	3.7908113172217774		False	18	26	stationary
+dregon	DREGON	constant-speed	lee2026_gp	lee2026_gp	GP white	dregon-combined-test	9.223573140699719	metric_published	False	18	26	stationary
+dregon	DREGON	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	dregon-combined-test	3.0304150810227104	metric_published	False	18	26	stationary
+dregon	DREGON	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	dregon-combined-test	6.336508994032764	direct_fitted_curve_bank	False	18	26	stationary
+dregon	DREGON	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	dregon-combined-test	12.860289406165558	conditional_output_head_only	False	18	26	stationary
+dregon	DREGON	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	dregon-combined-test	6.327912599750703		False	18	26	stationary
+dregon	DREGON	constant-speed	renault2023_piano	renault2023_piano	Piano	dregon-combined-test	8.07726685086887		False	18	26	stationary
+salford	Salford	constant-speed	ours_matched	ours_matched	Proposed	ev1-007800-009800	4.102845063071109		False	7.8	9.8	stationary
+salford	Salford	constant-speed	yang2025	yang2025	Yang	ev1-007800-009800	2.568294622078531		False	7.8	9.8	stationary
+salford	Salford	constant-speed	yang2025_phase	yang2025_phase	Yang carry	ev1-007800-009800	2.5070552538050066		False	7.8	9.8	stationary
+salford	Salford	constant-speed	lee2026_gp	lee2026_gp	GP white	ev1-007800-009800	4.56194814604754	metric_nominal	True	7.8	9.8	stationary
+salford	Salford	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	ev1-007800-009800	2.364801897001448	metric_nominal	True	7.8	9.8	stationary
+salford	Salford	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	ev1-007800-009800	4.174655572247433		False	7.8	9.8	stationary
+salford	Salford	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	ev1-007800-009800	13.11742833485152		False	7.8	9.8	stationary
+salford	Salford	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	ev1-007800-009800	4.269626658522626		False	7.8	9.8	stationary
+salford	Salford	constant-speed	renault2023_piano	renault2023_piano	Piano	ev1-007800-009800	4.463699048886338		False	7.8	9.8	stationary
+3dr_iris	Acoustic Sensing	constant-speed	ours_matched	ours_matched	Proposed	n121-053000-055000	3.0945752983358275		False	53	55	stationary
+3dr_iris	Acoustic Sensing	constant-speed	yang2025	yang2025	Yang	n121-053000-055000	5.405655106842333		False	53	55	stationary
+3dr_iris	Acoustic Sensing	constant-speed	yang2025_phase	yang2025_phase	Yang carry	n121-053000-055000	5.256836204228625		False	53	55	stationary
+3dr_iris	Acoustic Sensing	constant-speed	lee2026_gp	lee2026_gp	GP white	n121-053000-055000	5.4984623427107175	mono_no_spatial_claim	False	53	55	stationary
+3dr_iris	Acoustic Sensing	constant-speed	lee2026_gp_colored	lee2026_gp_colored	GP colour	n121-053000-055000	3.326038213646158	mono_no_spatial_claim	False	53	55	stationary
+3dr_iris	Acoustic Sensing	constant-speed	doerfler2026_eone	doerfler2026_eone	EONE	n121-053000-055000	6.46275517542761		False	53	55	stationary
+3dr_iris	Acoustic Sensing	constant-speed	doerfler2026_ptr	doerfler2026_ptr	PTR	n121-053000-055000	23.87226050280948	conditional_output_head_only	False	53	55	stationary
+3dr_iris	Acoustic Sensing	constant-speed	doerfler2026_hpn	doerfler2026_hpn	HPN	n121-053000-055000	28.7937056511954		False	53	55	stationary
+3dr_iris	Acoustic Sensing	constant-speed	renault2023_piano	renault2023_piano	Piano	n121-053000-055000	8.085044907153787		False	53	55	stationary
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@1.170+4	3.114168294324868		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@5.170+4	2.5503397894485587		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@9.170+4	2.28636162426362		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@13.170+4	2.3780128397287648		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@17.170+4	2.379066665402406		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@21.170+4	2.3536867031109874		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@25.170+4	2.4192014664996377		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@29.170+4	5.845271311741988		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@33.170+4	4.383666880865846		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@37.170+4	2.518344823231824		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@41.170+4	2.6779856381472658		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@45.170+4	2.448971310290537		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@49.170+4	2.260132962287795		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@53.170+4	2.810996379933586		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@57.170+4	2.550199268077065		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@61.170+4	2.9248981240568495		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@65.170+4	2.6345710922684473		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@69.170+4	2.4806019870486176		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@73.170+4	3.3786794337645634		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@77.170+4	2.555211127617693		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@81.170+4	2.6899134881826274		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@85.170+4	2.6101415796850613		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@89.170+4	2.7600109104172184		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@93.170+4	2.8898207737911976		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@97.170+4	2.867959396235157		False			md2[6]
+md2	MD2	flight	ours_matched	stochastic	Proposed	md2:FLY124@101.170+4	4.927499482357542		False			md2[6]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@1.170+4	63.53276223110709		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@5.170+4	2.923983668387702		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@9.170+4	2.732989418071602		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@13.170+4	2.856517836258356		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@17.170+4	2.805514216103204		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@21.170+4	2.911480323833826		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@25.170+4	2.9184805699868734		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@29.170+4	51.478988643133235		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@33.170+4	2.5459927702109795		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@37.170+4	3.392049391531962		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@41.170+4	2.9821754058802052		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@45.170+4	2.8164057873997264		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@49.170+4	10.943237669886624		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@53.170+4	4.381090620379324		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@57.170+4	3.688229280277631		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@61.170+4	4.329694611694883		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@65.170+4	3.3809658485287253		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@69.170+4	3.078057986484017		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@73.170+4	4.741362324417811		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@77.170+4	3.942930926233628		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@81.170+4	3.4081095966096826		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@85.170+4	3.6051055948348942		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@89.170+4	3.617088333691262		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@93.170+4	3.353569356072331		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@97.170+4	3.018276195886536		False			md2[9]
+md2	MD2	flight	yang2025	yang2025_regimes	Yang	md2:FLY124@101.170+4	2.9744031415809618		False			md2[9]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@1.170+4	59.482064904448244		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@5.170+4	2.809222678594102		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@9.170+4	2.713483684548872		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@13.170+4	2.8985627244167134		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@17.170+4	2.900761660787568		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@21.170+4	3.0256749588109964		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@25.170+4	2.9756699512799987		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@29.170+4	48.44752631390852		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@33.170+4	2.649963986649519		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@37.170+4	3.260096563011083		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@41.170+4	3.0043880075357667		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@45.170+4	2.7838890125675313		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@49.170+4	9.881231316242719		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@53.170+4	4.334939359059454		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@57.170+4	3.6999504306634043		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@61.170+4	4.28858272933658		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@65.170+4	3.401533468003661		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@69.170+4	3.0889580464943194		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@73.170+4	4.719143882422886		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@77.170+4	3.9996432516954727		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@81.170+4	3.4069701858645627		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@85.170+4	3.5828853061111863		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@89.170+4	3.6499325475043007		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@93.170+4	3.3265453051142746		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@97.170+4	3.0204827141610804		False			md2[8]
+md2	MD2	flight	yang2025_phase	yang2025_phase_regimes	Yang carry	md2:FLY124@101.170+4	3.080586001092418		False			md2[8]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@1.170+4	4.467764468605857		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@5.170+4	4.278534468970401		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@9.170+4	3.783511233559344		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@13.170+4	4.13190357491756		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@17.170+4	3.895333846122099		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@21.170+4	3.6324762632964083		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@25.170+4	4.133554156597803		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@29.170+4	3.317556865235397		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@33.170+4	9.713014002652148		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@37.170+4	7.023758163173229		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@41.170+4	5.940929899903953		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@45.170+4	4.785338783945622		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@49.170+4	4.298663676511475		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@53.170+4	5.060841517152064		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@57.170+4	4.6558827512441505		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@61.170+4	5.420973168554655		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@65.170+4	4.757754793811478		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@69.170+4	5.692029700458823		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@73.170+4	4.313063488796569		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@77.170+4	5.995123627344477		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@81.170+4	5.057990858697104		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@85.170+4	5.235162050509883		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@89.170+4	6.865807087136638		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@93.170+4	6.866375528098915		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@97.170+4	7.72538297683907		False			md2[4]
+md2	MD2	flight	lee2026_gp	lee2026_gp_regimes	GP white	md2:FLY124@101.170+4	10.097109805331623		False			md2[4]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@1.170+4	2.802005845608311		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@5.170+4	3.1417711003616984		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@9.170+4	2.833587054500837		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@13.170+4	2.989085233913557		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@17.170+4	2.9350328298850163		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@21.170+4	2.879479404181411		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@25.170+4	3.090628880936269		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@29.170+4	6.042934940471792		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@33.170+4	5.671504464130347		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@37.170+4	3.1169872920050232		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@41.170+4	2.448765488544719		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@45.170+4	1.9818466620966566		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@49.170+4	1.8463422907476121		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@53.170+4	2.67815663405483		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@57.170+4	2.4282514812667166		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@61.170+4	3.297721397168178		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@65.170+4	2.3107058554774786		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@69.170+4	2.843552870612184		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@73.170+4	4.2485828940653		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@77.170+4	3.1316158349864613		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@81.170+4	3.083133698262907		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@85.170+4	3.4802154352469725		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@89.170+4	3.213985271058918		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@93.170+4	2.8454800491136973		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@97.170+4	3.65043231243046		False			md2[3]
+md2	MD2	flight	lee2026_gp_colored	lee2026_gp_colored_regimes	GP colour	md2:FLY124@101.170+4	5.789201725767896		False			md2[3]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@1.170+4	2.5522043871028255		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@5.170+4	2.6595886755198515		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@9.170+4	2.7000706922912885		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@13.170+4	2.750204748945789		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@17.170+4	2.8046891420689857		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@21.170+4	2.913395270580878		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@25.170+4	2.88790936223852		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@29.170+4	4.528281000178048		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@33.170+4	4.463377334471179		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@37.170+4	1.8651341144629063		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@41.170+4	2.2694884380970093		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@45.170+4	2.427444819383156		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@49.170+4	2.1283911628647747		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@53.170+4	2.1316726421455963		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@57.170+4	2.136170935512494		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@61.170+4	2.3443057714675817		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@65.170+4	2.0330089396708266		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@69.170+4	2.782830881464554		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@73.170+4	2.4655587673593864		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@77.170+4	2.3128510955894157		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@81.170+4	2.9943893712294583		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@85.170+4	2.9736611890095594		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@89.170+4	2.5703409892024		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@93.170+4	3.119818538263825		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@97.170+4	2.952098438049463		False			md2[0]
+md2	MD2	flight	doerfler2026_eone	doerfler2026_eone_regimes	EONE	md2:FLY124@101.170+4	5.207516562543137		False			md2[0]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@1.170+4	6.885094151974607		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@5.170+4	7.439450614998606		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@9.170+4	7.099686681699857		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@13.170+4	7.046651292659455		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@17.170+4	7.2465847956416525		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@21.170+4	6.883201249979964		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@25.170+4	7.357096558236416		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@29.170+4	5.3210745547334435		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@33.170+4	6.248559100324227		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@37.170+4	4.294681476780831		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@41.170+4	4.702121881900059		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@45.170+4	4.4085880614064905		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@49.170+4	4.179478004333005		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@53.170+4	4.710242475968093		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@57.170+4	4.6095481362998365		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@61.170+4	5.031784539555303		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@65.170+4	4.672518341827482		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@69.170+4	4.608967739578317		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@73.170+4	5.0103370722838205		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@77.170+4	4.8377007307931725		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@81.170+4	5.17515964536004		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@85.170+4	5.23097471097151		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@89.170+4	4.974749197206313		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@93.170+4	5.101251840967904		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@97.170+4	5.114008728353148		False			md2[2]
+md2	MD2	flight	doerfler2026_ptr	doerfler2026_ptr_regimes	PTR	md2:FLY124@101.170+4	6.706489231920362		False			md2[2]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@1.170+4	3.6391175681491092		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@5.170+4	4.061521683689876		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@9.170+4	3.757911279466892		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@13.170+4	3.8657831188157736		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@17.170+4	3.907262862578092		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@21.170+4	3.7274056736000833		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@25.170+4	3.9787946020123113		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@29.170+4	3.8064154996132746		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@33.170+4	4.836699187041958		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@37.170+4	2.757595328704957		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@41.170+4	3.2393135789876433		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@45.170+4	2.4713128818096908		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@49.170+4	2.1623875289150574		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@53.170+4	2.8400671979926777		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@57.170+4	2.819590567994712		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@61.170+4	3.4076609089229457		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@65.170+4	2.49602204161234		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@69.170+4	2.7225377421498793		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@73.170+4	3.7652526245687916		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@77.170+4	2.994090558757481		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@81.170+4	3.2634272101128605		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@85.170+4	3.152259126413526		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@89.170+4	3.0657624879354435		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@93.170+4	2.9238299041468183		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@97.170+4	2.8655149897189993		False			md2[1]
+md2	MD2	flight	doerfler2026_hpn	doerfler2026_hpn_regimes	HPN	md2:FLY124@101.170+4	4.942462805337055		False			md2[1]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@1.170+4	4.641492080587786		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@5.170+4	5.733009937434023		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@9.170+4	5.308255060953828		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@13.170+4	5.351491077612792		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@17.170+4	5.366026486407944		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@21.170+4	5.04989863985435		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@25.170+4	5.607880867735229		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@29.170+4	4.501640353904149		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@33.170+4	6.596724934071833		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@37.170+4	3.8881566895842603		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@41.170+4	4.727113137619127		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@45.170+4	3.2739233486573336		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@49.170+4	2.9258476053884714		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@53.170+4	2.9834600165523204		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@57.170+4	2.823232148552721		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@61.170+4	2.9302941402220846		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@65.170+4	2.8490125987772186		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@69.170+4	3.5012382980535626		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@73.170+4	2.789678477078765		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@77.170+4	2.94904627849332		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@81.170+4	4.312734289366405		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@85.170+4	3.973061096464005		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@89.170+4	3.9875977440788044		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@93.170+4	4.330922535291163		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@97.170+4	4.193756326456297		False			md2[5]
+md2	MD2	flight	renault2023_piano	renault2023_piano_regimes	Piano	md2:FLY124@101.170+4	6.95012467640044		False			md2[5]
+m100_nov	November M100	flight	ours_matched	ours_matched	Proposed	FLY018:test_01	1.6353672377604425		False	319.0	327.0	analysis/november_m100_fly018.tsv
+m100_nov	November M100	flight	ours_matched	ours_matched	Proposed	FLY018:test_02	2.387081882640837		False	621.0	629.0	analysis/november_m100_fly018.tsv
+m100_nov	November M100	flight	ours_matched	ours_matched	Proposed	FLY022:test_01	2.44922652561271		False	310.0	318.0	analysis/november_m100_fly022.tsv
+m100_nov	November M100	flight	ours_matched	ours_matched	Proposed	FLY022:test_02	3.9936864362007833		False	592.0	600.0	analysis/november_m100_fly022.tsv
+m100_nov	November M100	flight	yang2025	yang2025	Yang	FLY018:test_01	5.34618663871482		False	319.0	327.0	november_m100_fly018/yang/metrics.json
+m100_nov	November M100	flight	yang2025	yang2025	Yang	FLY018:test_02	3.175456868381419		False	621.0	629.0	november_m100_fly018/yang/metrics.json
+m100_nov	November M100	flight	yang2025	yang2025	Yang	FLY022:test_01	2.9732045835532714		False	310.0	318.0	november_m100_fly022/yang/metrics.json
+m100_nov	November M100	flight	yang2025	yang2025	Yang	FLY022:test_02	5.182381506257581		False	592.0	600.0	november_m100_fly022/yang/metrics.json
+m100_nov	November M100	flight	yang2025_phase	yang2025_phase	Yang carry	FLY018:test_01	5.00157302938266		False	319.0	327.0	november_m100_fly018/yang/metrics.json
+m100_nov	November M100	flight	yang2025_phase	yang2025_phase	Yang carry	FLY018:test_02	3.262177428188228		False	621.0	629.0	november_m100_fly018/yang/metrics.json
+m100_nov	November M100	flight	yang2025_phase	yang2025_phase	Yang carry	FLY022:test_01	2.91924659197963		False	310.0	318.0	november_m100_fly022/yang/metrics.json
+m100_nov	November M100	flight	yang2025_phase	yang2025_phase	Yang carry	FLY022:test_02	5.184868044341286		False	592.0	600.0	november_m100_fly022/yang/metrics.json
+m100_nov	November M100	flight	lee2026_gp	lee2026_gp	GP white	FLY018:test_01	19.4454027194364	sensitivity_categorical_not_geometry_specific	True	319.0	327.0	november_m100_fly018/lee/metrics.json
+m100_nov	November M100	flight	lee2026_gp	lee2026_gp	GP white	FLY018:test_02	19.57311425396481	sensitivity_categorical_not_geometry_specific	True	621.0	629.0	november_m100_fly018/lee/metrics.json
+m100_nov	November M100	flight	lee2026_gp	lee2026_gp	GP white	FLY022:test_01	19.55640800105598	sensitivity_categorical_not_geometry_specific	True	310.0	318.0	november_m100_fly022/lee/metrics.json
+m100_nov	November M100	flight	lee2026_gp	lee2026_gp	GP white	FLY022:test_02	22.536544956472444	sensitivity_categorical_not_geometry_specific	True	592.0	600.0	november_m100_fly022/lee/metrics.json
+m100_nov	November M100	flight	lee2026_gp_colored	lee2026_gp_colored	GP colour	FLY018:test_01	1.8950745307761339	sensitivity_categorical_not_geometry_specific	True	319.0	327.0	november_m100_fly018/lee/metrics.json
+m100_nov	November M100	flight	lee2026_gp_colored	lee2026_gp_colored	GP colour	FLY018:test_02	3.171256888551344	sensitivity_categorical_not_geometry_specific	True	621.0	629.0	november_m100_fly018/lee/metrics.json
+m100_nov	November M100	flight	lee2026_gp_colored	lee2026_gp_colored	GP colour	FLY022:test_01	2.5053216480916563	sensitivity_categorical_not_geometry_specific	True	310.0	318.0	november_m100_fly022/lee/metrics.json
+m100_nov	November M100	flight	lee2026_gp_colored	lee2026_gp_colored	GP colour	FLY022:test_02	3.4758301357171266	sensitivity_categorical_not_geometry_specific	True	592.0	600.0	november_m100_fly022/lee/metrics.json
+m100_nov	November M100	flight	doerfler2026_eone	doerfler2026_eone	EONE	FLY018:test_01	7.600340771604385	direct_fitted_curve_bank	False	319.0	327.0	november_m100_fly018/eone/metrics.json
+m100_nov	November M100	flight	doerfler2026_eone	doerfler2026_eone	EONE	FLY018:test_02	8.960214211953755	direct_fitted_curve_bank	False	621.0	629.0	november_m100_fly018/eone/metrics.json
+m100_nov	November M100	flight	doerfler2026_eone	doerfler2026_eone	EONE	FLY022:test_01	11.123808984611998	direct_fitted_curve_bank	False	310.0	318.0	november_m100_fly022/eone/metrics.json
+m100_nov	November M100	flight	doerfler2026_eone	doerfler2026_eone	EONE	FLY022:test_02	14.02233024740369	direct_fitted_curve_bank	False	592.0	600.0	november_m100_fly022/eone/metrics.json
+m100_nov	November M100	flight	doerfler2026_ptr	doerfler2026_ptr	PTR	FLY018:test_01	5.3143988398146496	conditional_output_head_only	False	319.0	327.0	november_m100_fly018/ptr/metrics.json
+m100_nov	November M100	flight	doerfler2026_ptr	doerfler2026_ptr	PTR	FLY018:test_02	5.628947267246446	conditional_output_head_only	False	621.0	629.0	november_m100_fly018/ptr/metrics.json
+m100_nov	November M100	flight	doerfler2026_ptr	doerfler2026_ptr	PTR	FLY022:test_01	6.079882223936918	conditional_output_head_only	False	310.0	318.0	november_m100_fly022/ptr/metrics.json
+m100_nov	November M100	flight	doerfler2026_ptr	doerfler2026_ptr	PTR	FLY022:test_02	4.914196055441991	conditional_output_head_only	False	592.0	600.0	november_m100_fly022/ptr/metrics.json
+m100_nov	November M100	flight	doerfler2026_hpn	doerfler2026_hpn	HPN	FLY018:test_01	4.515378618891971	conditional_output_head_only	False	319.0	327.0	november_m100_fly018/hpn/metrics.json
+m100_nov	November M100	flight	doerfler2026_hpn	doerfler2026_hpn	HPN	FLY018:test_02	4.783325829504543	conditional_output_head_only	False	621.0	629.0	november_m100_fly018/hpn/metrics.json
+m100_nov	November M100	flight	doerfler2026_hpn	doerfler2026_hpn	HPN	FLY022:test_01	5.336564335077364	conditional_output_head_only	False	310.0	318.0	november_m100_fly022/hpn/metrics.json
+m100_nov	November M100	flight	doerfler2026_hpn	doerfler2026_hpn	HPN	FLY022:test_02	3.9822700312168933	conditional_output_head_only	False	592.0	600.0	november_m100_fly022/hpn/metrics.json
+m100_nov	November M100	flight	renault2023_piano	renault2023_piano	Piano	FLY018:test_01	3.296530384116873		False	319.0	327.0	november_m100_fly018/piano/metrics.json
+m100_nov	November M100	flight	renault2023_piano	renault2023_piano	Piano	FLY018:test_02	3.9852503827096637		False	621.0	629.0	november_m100_fly018/piano/metrics.json
+m100_nov	November M100	flight	renault2023_piano	renault2023_piano	Piano	FLY022:test_01	3.666236289067598		False	310.0	318.0	november_m100_fly022/piano/metrics.json
+m100_nov	November M100	flight	renault2023_piano	renault2023_piano	Piano	FLY022:test_02	2.864715095946098		False	592.0	600.0	november_m100_fly022/piano/metrics.json
+dregon_flight	DREGON	flight	ours_matched	ours_matched	Proposed	free-flight_nosource_room2@1512727397.205045+4.000000	7.16767948625958		False	1512727397.2050455	1512727401.2050455	dregon_flight[0]
+dregon_flight	DREGON	flight	ours_matched	ours_matched	Proposed	hovering_nosource_room2@1511903905.394490+4.000000	6.449019273547958		False	1511903905.3944898	1511903909.3944898	dregon_flight[0]
+dregon_flight	DREGON	flight	ours_matched	ours_matched	Proposed	updown_nosource_room2@1511903578.348311+4.000000	7.425737619971514		False	1511903578.348311	1511903582.348311	dregon_flight[0]
+dregon_flight	DREGON	flight	ours_matched	ours_matched	Proposed	rectangle_nosource_room2@1511905725.952559+4.000000	5.290911146358412		False	1511905725.952559	1511905729.952559	dregon_flight[0]
+dregon_flight	DREGON	flight	ours_matched	ours_matched	Proposed	spinning_nosource_room2@1511905200.978012+4.000000	5.706058585498518		False	1511905200.978012	1511905204.978012	dregon_flight[0]
+d3set	D3SET	flight	ours_matched	ours_matched	Proposed	D3SET:test_01	4.246312530993428		False	48.0	56.0	d3set_25_oct/proposed/metrics.json
+d3set	D3SET	flight	ours_matched	ours_matched	Proposed	D3SET:test_02	3.0862610595346336		False	72.0	80.0	d3set_25_oct/proposed/metrics.json
+d3set	D3SET	flight	yang2025	yang2025	Yang	D3SET:test_01	5.4258378704046795		False	48.0	56.0	d3set_25_oct/yang/metrics.json
+d3set	D3SET	flight	yang2025	yang2025	Yang	D3SET:test_02	3.3607035069872406		False	72.0	80.0	d3set_25_oct/yang/metrics.json
+d3set	D3SET	flight	yang2025_phase	yang2025_phase	Yang carry	D3SET:test_01	5.373717125314373		False	48.0	56.0	d3set_25_oct/yang/metrics.json
+d3set	D3SET	flight	yang2025_phase	yang2025_phase	Yang carry	D3SET:test_02	3.398267823855375		False	72.0	80.0	d3set_25_oct/yang/metrics.json
+d3set	D3SET	flight	lee2026_gp	lee2026_gp	GP white	D3SET:test_01	6.971576289263816	mono_no_spatial_claim	False	48.0	56.0	d3set_25_oct/lee/metrics.json
+d3set	D3SET	flight	lee2026_gp	lee2026_gp	GP white	D3SET:test_02	10.808991614413301	mono_no_spatial_claim	False	72.0	80.0	d3set_25_oct/lee/metrics.json
+d3set	D3SET	flight	lee2026_gp_colored	lee2026_gp_colored	GP colour	D3SET:test_01	3.404754873924567	mono_no_spatial_claim	False	48.0	56.0	d3set_25_oct/lee/metrics.json
+d3set	D3SET	flight	lee2026_gp_colored	lee2026_gp_colored	GP colour	D3SET:test_02	5.0729446293671465	mono_no_spatial_claim	False	72.0	80.0	d3set_25_oct/lee/metrics.json
+d3set	D3SET	flight	doerfler2026_eone	doerfler2026_eone	EONE	D3SET:test_01	4.571784747401124	direct_fitted_curve_bank	False	48.0	56.0	d3set_25_oct/eone/metrics.json
+d3set	D3SET	flight	doerfler2026_eone	doerfler2026_eone	EONE	D3SET:test_02	3.5510606520353596	direct_fitted_curve_bank	False	72.0	80.0	d3set_25_oct/eone/metrics.json
+d3set	D3SET	flight	doerfler2026_ptr	doerfler2026_ptr	PTR	D3SET:test_01	6.110057290101042	conditional_output_head_only	False	48.0	56.0	d3set_25_oct/ptr/metrics.json
+d3set	D3SET	flight	doerfler2026_ptr	doerfler2026_ptr	PTR	D3SET:test_02	7.420038404421598	conditional_output_head_only	False	72.0	80.0	d3set_25_oct/ptr/metrics.json
+d3set	D3SET	flight	doerfler2026_hpn	doerfler2026_hpn	HPN	D3SET:test_01	6.644976184480847	conditional_output_head_only	False	48.0	56.0	d3set_25_oct/hpn/metrics.json
+d3set	D3SET	flight	doerfler2026_hpn	doerfler2026_hpn	HPN	D3SET:test_02	6.981386648140382	conditional_output_head_only	False	72.0	80.0	d3set_25_oct/hpn/metrics.json
+d3set	D3SET	flight	renault2023_piano	renault2023_piano	Piano	D3SET:test_01	7.10506479966813		False	48.0	56.0	d3set_25_oct/piano/metrics.json
+d3set	D3SET	flight	renault2023_piano	renault2023_piano	Piano	D3SET:test_02	7.222526918349907		False	72.0	80.0	d3set_25_oct/piano/metrics.json

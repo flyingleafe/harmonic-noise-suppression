@@ -178,8 +178,8 @@ When `dwym` guesses wrong or you need more control:
   `fm.codec.to_inputs(batch)` / `call_model` / `to_frame(outputs, batch)` is
   the full seam when you need raw tensors; `data_processing.collate
   .frame_collate` / `slice_sample` convert between samples and batches.
-- **Raw streams**: `data_processing.streams` (`DloadFrameDataset`,
-  `iter_published_frames`, `dload:` URIs) when `explore` is too thin.
+- **Raw streams**: `data_processing.streams` (`iter_published_frames`, `dload:` URIs)
+  or `data_processing.frame_datasets.DloadFrameDataset` for a torch iterable.
 
 ## 9 · Report every friction point
 

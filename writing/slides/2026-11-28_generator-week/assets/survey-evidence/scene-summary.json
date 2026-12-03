@@ -1,0 +1,90 @@
+{
+  "annotation_release": "497ea2c5828a6cac19dc23ceabe3e1c4340725265ad99c06bc0218108797cd10",
+  "scope": "Grouped original recordings only. No counts for Al-Emadi, Hear-and-Avoid, remixes, derivatives or alternate releases. Source-only and drone-only references used to check DroneAudioSet are controls already out of, or separately labelled in, the original population.",
+  "pcm_method": "Ranged native PCM reads of one channel per scan role on uni-cpu; full-record STFT computed after polyphase resampling (16 kHz audible, 187.5 kHz ultrasound), 75% overlap, 512 or 1024 point FFT. Full-record images were used to screen all listed groups; focal images zoomed nonrotor-looking events. Positive tonal calls required brief pitch contours independent of the rotor comb; speech-like events required voiced formant structure with varying pitch and intervening unvoiced intervals. Transport contains spectrograms and metrics only, no waveform. Spectrogram review, not an assertion of human listening or recognition of particular bird species/words. No inference of 'drone only' from outdoor quiet, source masking, absence of a detector score, or diffuse floor.",
+  "coverage": {"original_groups_scanned": 170, "reference_groups_scanned": 37, "source_pins_scanned": 8, "targeted_5s_windows": 923, "sound_content_overrides": 144, "relative_motion_overrides": 21, "groups_changed": 164, "sound_content_remaining_unknown": 21, "relative_motion_remaining_unknown": 1, "suspended_untracked": 9},
+  "observations": {
+    "new_motor_data-frames": {"original_groups":3,"scanned_groups":0,"relative_motion":{"already_fixed":2,"resolved_fixed":1,"unresolved":0},"evidence":"Project owner confirmed no relative hub-to-microphone motion across all November M100 recordings on 2026-11-30. This resolves FLY022 without inferring its exact mount coordinates."},
+    "DroneAudioSet": {
+      "original_groups": 560,
+      "target_groups": 72,
+      "scanned_groups": 72,
+      "additional_scanned_reference_groups": 37,
+      "sound_content": {"resolved_drone_only": 72, "unresolved": 0},
+      "relative_motion": {"unresolved": 0},
+      "evidence": "All 72 three-recorder groups have a 31 s original centre-mic silence segment; 29 centre-mic source-only and eight explicit drone-only silence comparators were scanned. 70/72 matched a source-only segment by exact room, nominal speaker level/distance and mic distance, 2/72 at room2/60dB/6m/50cm did not. Centre-mic RMS differences in the 70 matched comparisons were 32.86–63.72 dB; compare the publisher's silent source reference SHA-256 f455c3e101f00268abd2192551cd02381f1d1307295d3481b1c2d27e29972abf (1,325,742 samples at 44.1 kHz, only two nonzero PCM16 samples, maximum magnitude 4 LSB). No documented target in this interval; the category does not assert room floor or all other sounds absent. All three views are rigidly supported by the shared frame (paper Fig. 1, §§3.1 and 3.3)."
+    },
+    "AuDroK-frames": {
+      "original_groups": 602,
+      "target_outdoor_groups": 56,
+      "scanned_groups": 56,
+      "zoomed_windows": 662,
+      "sound_content": {"resolved_outdoor_co_recorded": 52, "corrected_chamber_co_recorded": 10, "unresolved": 4},
+      "relative_motion": {"corrected_chamber_mixed": 1, "corrected_chamber_moving": 2, "unresolved": 0},
+      "evidence": "Dresden Mic1 contains independently modulated tonal calls in 52 original takes, not identified to species. Four takes show rotor/wind plus sparse impulses or ambiguous tones, not enough to assign another acoustic source or prove none. Checked the official SQL dump's exact join to all 546 chamber phases (3276 channel file rows), identifying ten phases with controller beeps, one nominal hover explicitly marked plus flying, and two nominal hovers explicitly marked instable position. The dump has no exact Dresden filenames and was not used to infer their sound content.",
+      "unresolved_keys": ["external/flight/outdoor_fast/37-44-F-30m", "external/flight/outdoor_fast/59-23-F-30m", "external/flight/outdoor_var/16-43-var", "external/flight/outdoor_var/27-43-var"]
+    },
+    "D3SET-frames": {
+      "original_groups": 32,
+      "target_groups": 15,
+      "scanned_groups": 15,
+      "scanned_roles": 19,
+      "zoomed_windows": 125,
+      "sound_content": {"resolved_co_recorded": 8, "unresolved": 7},
+      "relative_motion": {"unresolved": 0},
+      "evidence": "Four distance flights contain author-documented synchronized hand claps that pair across onboard and ground audio at 0–10 ms. Four early onboard-only takes have speech-like formants and voicing/articulation clearly apart from the rotor comb. The remaining seven have recorder/airframe transients and some arming tones; the source does not identify another emitter, and its hand-clap syncing protocol cannot be generalized to onboard-only takes. Digital augmentations were performed at runtime and are not in these original files.",
+      "unresolved_keys": ["onboard/flight/early_flight_unsynced/Other/14_aout", "onboard/flight/early_flight_unsynced/Other/23_sept_01", "onboard/flight/early_flight_unsynced/Other/23_sept_02", "onboard/flight/early_flight_unsynced/Other/24_sept_02", "onboard/flight/early_flight_unsynced/Other/24_sept_03", "onboard/flight/early_flight_unsynced/Other/24_sept_04", "onboard/flight/early_flight_unsynced/Other/8_aout"]
+    },
+    "IDMT-Berne-frames": {
+      "original_groups": 12,
+      "scanned_groups": 12,
+      "zoomed_windows": 136,
+      "sound_content": {"resolved_co_recorded": 2, "unresolved": 10},
+      "relative_motion": {"corrected_mixed": 6, "unresolved": 0},
+      "evidence": "Two runs contain distinct rising/arched bird-like calls. The other runs have wind/floor, gliding rotor harmonics and some unassigned transients; the publisher discusses environmental noise but does not label identifiable events per run. All six publisher 'static' runs contain actual relocations relative to the fixed array alongside holds. Native horizontal GPS with 1 s medians resolves 10.99–25.96 m displacements in the marked travel intervals, not just full-run extrema or one jump. No elevation measured; published Z assumes equal altitudes.",
+      "trajectory_receipt": {"path": "idmt-motion-review.jsonl", "sha256": "d594dcc56fceb434de583230933c6d9764d8e22a3a123093ce9c79f9ca03ba54", "reproducer": "audit_scene_motion.py"}
+    },
+    "QMUL-bird-drone-frames": {
+      "original_groups": 6,
+      "scanned_groups": 6,
+      "sound_content": {"already_co_recorded": 6, "unresolved": 0},
+      "relative_motion": {"suspended_untracked": 6, "unresolved_groups": 0},
+      "evidence": "Wang et al. doi:10.1111/2041-210X.14234 §§4.2 and 5: benchmark bird calls played via a loudspeaker while the drone hovered at 5–30 m. Six original mono spectra show bouts of distinct call contours. The 2 m steel suspension is non-rigid; the authors warn longer ropes can sway, but publish no displacement record for these six. Mono rotor modulation cannot distinguish swing or tilt from thrust and radiation changes."
+    },
+    "QMUL-insitu-aerial-frames": {
+      "original_groups": 3,
+      "scanned_groups": 3,
+      "scanned_roles": 6,
+      "sound_content": {"already_co_recorded": 3, "unresolved": 0},
+      "relative_motion": {"already_mixed": 3, "unresolved_groups": 0, "unresolved_suspended_roles": 3},
+      "evidence": "Zenodo 19925797 original woodland takes, not denoised merges: natural bird calls and rotor sound; two native microphones each. Ground role is fixed to the field, not to the drone; the full files include climb/landing relative to the ground and sustained position holds. The suspended role is not a rigid mount and sway cannot be separated from rotor directivity or relative sample-clock drift. The measured hover-window GCC lags (slurm 37572358, QMUL_INSITU_PAIR_LAG) support cue-level pairing, not absolute motion or sample-sync."
+    },
+    "SDU-DroneBatArray-frames": {
+      "original_groups": 4,
+      "scanned_groups": 4,
+      "sound_content": {"already_co_recorded": 1, "already_drone_only": 3, "unresolved": 0},
+      "relative_motion": {"suspended_untracked": 3, "unresolved": 1},
+      "unresolved_key": "suspended/flight/noise_test_tether_1m/DroneNoise1meter",
+      "evidence": "Jespersen et al. (PMC9719081) §§2.2–2.4 and Fig. 2 identify the 40 kHz onboard sonar and foam controls. Channel zero band-max STFT P99-minus-median is 35.90 dB in the unshielded take and 5.23, 6.23, 5.54 dB in the foam-shielded 10 m, 1 m and 30 m recordings. A 40 kHz pulse train is visible only in the unshielded recording. These are not the derived bat-call excerpts. The three multichannel fixtures use an explicitly flexible nylon tether. The 1 m variant is a different and unidentified mono pickup, so the particular mount is not established. The unshielded recording's 198 pings permitted a cross-channel lag audit; the early-to-late envelope shifts were +9.3, 0.0 and +18.7 µs, within ≈23 µs RMS waveform/envelope disagreement, and not consistent across pairs. Thus do not infer a fixed geometry or a tracked motion from those pings."
+    },
+    "michaels-test-frames": {
+      "original_groups": 2,
+      "scanned_groups": 2,
+      "sound_content": {"already_drone_only": 2, "unresolved": 0},
+      "relative_motion": {"resolved_fixed": 2, "unresolved": 0},
+      "evidence": "The two mono 48 kHz WAVs (106.477 and 99.443 s, DatCon logs on the exact M100 airframe) match the unique MD1 pair in Mukhutdinov's 2022 Stage Two Report §4.1.1, which places the Zoom H1 on the airframe. The text gives no flight IDs or exact mic position; the pair match is inferred from the documented fingerprint. Both native mono spectrograms were reviewed. The unrelated November stereo FLY022 placement is not part of this assignment."
+    }
+  },
+  "private_artifact_prefix": "r2://ml-data/artifacts/survey-scene-20261130/",
+  "scientific_archives": {
+    "das/scan.tgz": {"job": "scene-das-07d656", "sha256": "ee13a862b099e69f78a1c3ac8d5b6a514811fda04f3402b7f46e67c2d116b55a"},
+    "audrok/scan.tgz": {"job": "scene-audrok-c07249", "sha256": "0fba24669be53058cec3d622ab3a135063a34fd911c8ff00d13be64660841eb3"},
+    "d3set/scan.tgz": {"job": "scene-d3set-e311a0", "sha256": "39879e8e21e77d33e009f321d47e84a86482c8c7fd9a9a6c02545052bfca85de"},
+    "idmt/scan.tgz": {"job": "scene-idmt-377863", "sha256": "43f1589990088816a4ad4f641751cb87f89d3046c1d1b5dda9cbf65e7b112933"},
+    "bio/scan.tgz": {"job": "scene-bio-8e06ed", "sha256": "549f1c763b36a8144920ea520e60a779f731a0d0330bd2dca6b3befcfecf60ff"},
+    "detail-audrok/scan.tgz": {"job": "scene-detail-audrok-304890", "sha256": "230bff9e1d0a5cf38323c86789efd5f3ea9aed04f7e77cb1b4421411f2d76273"},
+    "detail-d3set/scan.tgz": {"job": "scene-detail-d3set-b31869", "sha256": "66debf0ff1aa44a69e420bb091e9a943af9d32e4c660059b29a3a198cde011b9"},
+    "detail-idmt/scan.tgz": {"job": "scene-detail-idmt-f88d00", "sha256": "edebf89368a4c0b60da843b61cc68051ffa7a571e0bc6b1553f8a0316a1e87fb"},
+    "sonar-calibrated/scan.tgz": {"job": "scene-sonar-calibrated-b859cc", "sha256": "0423b2e009b221255a4f1aa0f4b1164bcb29defaa739adcd3c498ee448c45c4f"}
+  }
+}

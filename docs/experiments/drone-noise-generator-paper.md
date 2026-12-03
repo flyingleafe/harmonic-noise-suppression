@@ -1,20 +1,27 @@
 # Standalone rotor-noise generator paper
 
-**Status:** neural-baseline extension delivered and verified on 2026-11-19:
-15 current arms / 1560 fidelity pairs; 14 control methods / 672 readouts.
-PTR, its published HPN comparator and DDSP-Piano are evaluated and included
-in the paper and explainer. Recording warp is excluded from current comparison
-panels and listening players. EONE code, fits and historical evidence remain
-unchanged; all 115 frozen files passed verification.
-Neural extension proof: `results/noise_generator_paper/neural_extension/final_verification.json`.
-The 22-page delivery was an IEEE-SPL-styled working draft, not a letter-length
-submission. Original-campaign proof remains
+**Current comparison:** [moving-flight evidence](../../results/noise_generator_paper/active/neural_extension_evidence.json)
+covers 15 arms / 1560 fidelity pairs and 14 control methods / 672 readouts.
+The stationary study uses nine primary methods plus two supplementary arms; see
+[stationary results](#stationary-cross-airframe-generator-comparison).
+The pooled and regime-matched recording-warp runs are archival only.
+They are not baselines, controls, fitted atlas blocks or listening
+examples in the current paper or its companions.
+
+The 19 Nov. neural extension verified all 115 frozen files
+(`results/noise_generator_paper/neural_extension/final_verification.json`).
+The original-campaign proof remains archived in
 `results/noise_generator_paper/final_verification.json`.
 
 **Current manuscript workflow:** edit `writing/papers/2026-08_wrapup/src/generator.tex`.
-The wrap-up workspace's `tectonic -X watch` rebuilds both papers; the
-generator PDF is `build/generator/generator.pdf`. The delivery records below
-retain the original Quarto-era paths and checks.
+The wrap-up workspace's `tectonic -X watch` rebuilds both papers. The current
+[generator PDF](../../writing/papers/2026-08_wrapup/build/generator/generator.pdf)
+and [Tectonic source bundle](../../results/stationary_generator_comparison/reproduction/generator-paper-source.zip)
+replace the original Quarto-era delivery paths below.
+
+The earlier moving-flight sections below document completed historical
+protocols and their results, not the active method list. Their numerical
+records and source receipt references are retained for audit.
 
 The supervisor revision restores the wrap-up main text's model and fitting
 structure in `src/generator-method.tex`, with shortened appendix algorithms
@@ -113,7 +120,7 @@ format settings and scalar `natbiboptions: numbers`; the initial list-valued
 natbib options failed compilation. This is a toolchain probe, not a completed
 manuscript or a scientific evaluation round.
 
-## Literature decision and evaluation protocol
+## Archived initial literature decision and evaluation protocol
 
 This decision was recorded before the first new scientific evaluation.
 The bibliography project is `drone-noise-generator`; the two literature studies
@@ -122,7 +129,7 @@ methods. Full texts and their bibliographic identities were checked, including
 correction of three destructive fuzzy-title PDF misassociations in the service.
 The import bug was reported; genuine pre-existing records were restored.
 
-### Published baselines
+### Original candidate selection (archived)
 
 1. **Heutschi et al. (2020)**, *Synthesis of real world drone signals based on
    lab recordings*, DOI <https://doi.org/10.1051/aacus/2020023>: native-rate
@@ -256,7 +263,7 @@ Evidence: `results/noise_generator_paper/{implementation_smoke.json,`
 `preflight2/preflight.json`. These are instrumentation/data checks, not
 scientific generator-comparison rounds.
 
-## Evaluation round ledger
+## Archived five-round evaluation ledger
 
 **Scientific evaluation rounds completed: 5 / 5 (four succeeded, one failed).** Jobs use
 `uni-cpu`, SHA-256-addressed source snapshots
@@ -275,9 +282,9 @@ comparison outputs and its failure log is retained separately.
 Data-only preflights (`genpaper-data-preflight-9d5d87`, failed before loading
 data; `genpaper-data-probe2-756a43`) are instrumentation, not rounds.
 
-## Original five-round results and conclusion
+## Archived five-round results and conclusion
 
-Canonical numbers: `results/noise_generator_paper/final_evidence.json`
+Evidence for this submission: `results/noise_generator_paper/final_evidence.json`
 (method sources with raw-file hashes, regime statistics, control summary,
 contribution decisions, limitations); fitted comparator state:
 `final_fit_reports.json`. Every mean/SD was independently recomputed from the
@@ -407,7 +414,7 @@ claim is the specific stochastic/calibration formulation and its measured
 tradeoffs, not first physical structure/control, few-shot advantage, blind
 generalisation or superiority over the original joint waveform GP.
 
-## EONE extension requested on 2026-11-17
+## Archived EONE extension requested on 2026-11-17
 
 The user identified reference 18 (Doerfler, Kuntz and Zimmer) as a useful
 rotating-machine baseline and requested implementation, evaluation, paper
@@ -563,7 +570,7 @@ fitting or target level matching is introduced.
   text only by the namespaced companion filename. No parent-repository commit
   or push was made.
 
-## Regime-matched baseline extension requested on 2026-11-17
+## Archived regime-matched extension requested on 2026-11-17
 
 ### Motivation and fixed comparison
 
@@ -741,7 +748,7 @@ comparison, not a separately optimized deterministic competitor.
 
 ### Verified delivery
 
-- Canonical evidence: `results/noise_generator_paper/final_evidence.json`.
+- Evidence for this historical delivery: `results/noise_generator_paper/final_evidence.json`.
   Both native and matched panels, all fit/source hashes, partial support and
   control provenance are retained. Analysis:
   `regime_round7_analysis.json`; native-retention check:
@@ -1071,4 +1078,118 @@ the 20-pass restart limit. These are six draws, not a perceptual rating.
 and [Quarto source](../../writing/reports/2026-11-25_november-cruise-generator/index.qmd).
 Per-recording payloads and raw digital-level WAVs: `results/november_cruise_generator/`.
 University Slurm jobs: FLY013 `37451859`, FLY018 `37451860`, FLY022 `37451861`.
+
+## Stationary cross-airframe generator comparison
+
+**Question.** With measured or acoustically estimated shaft trajectories
+supplied, how well does each calibration reconstruct withheld sound at the
+same microphone arrangement? This is not prediction on an unseen airframe,
+an airborne regime-transition test, or a listening experiment.
+
+**Units of comparison.** Ten airframes; the separate isolated AGH motor-4
+configuration is shown, but never counted as an eleventh airframe. All
+eligible generators receive the same split and source channels. The 28
+native-clock validation excerpts have unequal durations and numbers of
+microphones. Source reference hashes, rates, role, frame count, seed and
+staged manifest are checked before scoring. KU is evaluated against its
+previously staged speech-screened target; no KU reference audio is published.
+NSS represents one identifiable aggregate mode on a quad. 3DR IRIS is
+evaluated only to 3.6 kHz. DREGON's historical rig has access to 20 isolated
+motor recordings: the primary comparison therefore refits our model to the
+same single combined-motor training interval (7–17 s) supplied to baselines
+and evaluates 18–26 s. The historical bank output is a separate diagnostic.
+
+**Measurement.** `scripts/stcmp_score.py score` uses the existing paper's
+4,096-sample periodic-Hann Welch PSD, hop 1,024, no detrending or test-time
+gain correction. Primary distance is the mean over microphones of the
+frequency-bin RMS of the log-PSD difference in dB, from 125 Hz to the
+smaller of the rig's supported upper limit and 7.2 kHz. The paper's
+integrated one-third-octave absolute level difference uses only complete
+bands. A second LSD uses 125–3,600 Hz for every rig. The stochastic seed is
+zero; microphones, bins and repeated sections are not independent drones.
+Aggregation averages excerpts inside original/setting, then recordings,
+then settings within the rig. Method-specific incomplete coverage and
+paired-reference denominators must accompany any cross-rig summary.
+
+**Separation of evidence.** The parameter atlas reads stored fit parameters
+and training support metadata, not held-out audio distances. A fitted
+Gaussian describes dispersion in specified, identifiable coordinates of
+these calibrations; it is not a distribution of physical airframe types.
+Array geometry, channel gain, emitted sound, conditioning quality and readout
+band differ between rigs. Hidden-unit indexing does not make independently
+trained networks' flattened weights comparable.
+
+**Current results.** The [stationary analysis](../../results/stationary_generator_comparison/analysis/analysis.json)
+reconciles 88 external method/configuration outcomes: 86 trained entries,
+representing **75 distinct fitted states** because the two GP residual modes
+share their eleven checkpoints. There are 271 scored method/clip cells,
+including the matched proposed fit, its coherent ablation and the separately
+calibrated DREGON diagnostic. The ten unsupported cells are five KU Leuven
+clips for each of PTR and HPN. KU's disjoint 8,320-sample calibration
+excerpts do not supply the 16,640 contiguous samples needed by the
+original engine harmonic loss. No looping, padded surrogate targets or
+shortened validation clips were substituted. DDSP-Piano completed
+6,000 native updates per configuration.
+Its supported capture length varies, so fixed update count does not
+equalize the duration of waveform supervision.
+
+All nine primary methods have full non-sensitivity coverage on four
+airframes (AGH, DREGON, NSS, 3DR IRIS). On that common set, the
+coloured-residual coefficient GP gives 3.10 dB mean LSD, our model 4.32,
+Yang with phase carry 4.68, and DDSP-Piano 5.74. The ranking is not a
+perceptual test. Over all ten airframes, the GP's coloured versus white
+residual gives 3.85 vs 9.15 dB using the **same fitted coefficients**;
+six of those ten GP cases use nominal, assumed-order or categorical
+microphone geometry and are clearly marked as sensitivities. Our mean
+is 4.91 dB, and our coherent ablation gives 5.16 dB. Our fit has the
+lowest primary LSD on AVQ, DJI F450, DJI F330 and 3DR IRIS; no method wins
+on every rig. [Per-airframe results](../../results/stationary_generator_comparison/analysis/by_drone.tsv)
+· [coverage and exclusions](../../results/stationary_generator_comparison/analysis/coverage.tsv).
+
+**Parameter space.** The [atlas](../../results/stationary_generator_comparison/atlas/comparison_parameter_atlas.pdf)
+and its seven print/slide plates use complete, interpretable coordinate
+blocks. The native v4 spline block has ten equally weighted airframes and
+five gain-independent coordinates; its 2D projection retains 95.15% of
+the variance, with relative RMS distance error 0.0653. Fitted Gaussian
+means and shrinkage covariances, native rows, full distance matrices,
+2D coordinates and exclusions are in the [atlas data](../../results/stationary_generator_comparison/atlas/comparison_atlas.json).
+Comparable BPF blocks for v4, coefficient GP and EONE use the same five
+airframes but disagree in their pairwise ordering. HPN supports a separate
+four-airframe head descriptor. PTR and Piano do not expose a common
+identified parameter block; their spectral results remain in the benchmark.
+No flattened neural weights or validation PSDs stand in for parameters.
+
+The exact join and independent native-state checks are reproducible with
+`scripts/stcmp_score.py {score,audit}` and `scripts/stcmp_reduce.py reduce`. Data on GPFS only are not required
+to inspect the derived tables or plots. The [review ledger](../../results/stationary_generator_comparison/review-ledger.md)
+records which deliverables were checked, what was corrected, and the scope
+of the private staging and cleanup receipts.
+
+**Time–frequency inspection.** The [interactive viewer](../../writing/reports/2026-11-28_stationary-generator-comparison/index.html#spectrograms)
+includes the full 28 recorded excerpts and every scored draw (271).
+`scripts/stcmp.sh spectrograms` builds image data on `uni-cpu`
+from the exact scored PCM and prediction hashes. The display uses 128 ms
+periodic Hann windows, 8 ms hops, no padding, and a linear mean of
+microphone powers before conversion to dBFS/Hz. Frequencies are linear
+from 31.25 to 500 Hz and logarithmic above, up to the supported upper
+limit for each rig. Every panel for a clip shares a single 70 dB colour
+range derived from the recording. These are visualizations, not a
+replacement for the time-averaged Welch spectra used to compute scores.
+The offline page embeds the images; short private listening previews
+remain separate.
+
+**Code.** `scripts/stcmp.sh <job>` is the only dispatcher (stationary fit,
+classical/engine/Piano fits and their workers, verification, scoring,
+spectrograms, survey and flight jobs, analysis bundle); it packs the source
+overlay and runs on an unpacked repository snapshot on GPFS. Native fits:
+`scripts/stcmp_{classic,engine,piano}.py fit` (+ `verify`, classic
+`atlas-probe`). Scoring and audits: `scripts/stcmp_score.py
+{score,audit,spectrograms,engine-family-audit,engine-storage-audit}`.
+Reduction: `scripts/stcmp_reduce.py {reduce,figure,package}`; atlas:
+`scripts/stcmp_atlas.py {v4,baselines}`. Survey: `scripts/stcmp_survey.py`
+(metadata) and `scripts/stcmp_survey_pcm.py` (PCM readers, `uni-cpu`).
+Flights: `scripts/stcmp_flight.py`. Receipts written before 2026-12-03 name
+the former per-step scripts (`stcmp_*_dispatch.sh`, `stcmp_audit.py`,
+`stcmp_atlas_v4.py`, deck `flight_*.py`, …); the code that produced them is
+archived in each `source-*/overlay.tgz`. The Isambard relay path was retired.
 

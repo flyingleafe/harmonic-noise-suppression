@@ -1,0 +1,607 @@
+{
+  "annotation_release": "497ea2c5828a6cac19dc23ceabe3e1c4340725265ad99c06bc0218108797cd10",
+  "n_original_groups": 1518,
+  "scope": "858 original unknowns, 381 recorder disagreements, plus inherited spatial/temporal mixed aggregation corrections",
+  "n_pcm_review_recorders": 205,
+  "pcm_review_runs": [
+    {
+      "source": "results/survey-wind/pcm-das/pcm.jsonl",
+      "recorders": 108,
+      "role_windows": 216
+    },
+    {
+      "source": "results/survey-wind/pcm-large/pcm.jsonl",
+      "recorders": 54,
+      "role_windows": 126
+    },
+    {
+      "source": "results/survey-wind/pcm-other/pcm.jsonl",
+      "recorders": 27,
+      "role_windows": 54
+    },
+    {
+      "source": "results/survey-wind/pcm-null/pcm.jsonl",
+      "recorders": 18,
+      "role_windows": 18
+    },
+    {
+      "source": "results/survey-wind/pcm-null-control/pcm.jsonl",
+      "recorders": 2,
+      "role_windows": 2
+    }
+  ],
+  "scope_of_pcm_review": "Spectrogram and band-power inspection, not human listening. All still-unclear grouped originals received a recorded-band residual screen; a low-residual result requires all relevant PCM, but one failing frame can rule it out without resolving wind. Clips shorter than one second stay unclear.",
+  "full_residual_scan_sources": [
+    "results/survey-wind/remaining/part-0.jsonl",
+    "results/survey-wind/remaining/part-1.jsonl",
+    "results/survey-wind/remaining/part-10.jsonl",
+    "results/survey-wind/remaining/part-11.jsonl",
+    "results/survey-wind/remaining/part-2.jsonl",
+    "results/survey-wind/remaining/part-3.jsonl",
+    "results/survey-wind/remaining/part-4.jsonl",
+    "results/survey-wind/remaining/part-5.jsonl",
+    "results/survey-wind/remaining/part-6.jsonl",
+    "results/survey-wind/remaining/part-7.jsonl",
+    "results/survey-wind/remaining/part-8.jsonl",
+    "results/survey-wind/remaining/part-9.jsonl"
+  ],
+  "full_residual_scan_channel_seconds": 9966.56,
+  "visually_reviewed": {
+    "results/survey-wind/pcm-das/DroneAudioSet-070.png": "F450 high throttle upper array; stable harmonics near 220 and 440 Hz with modest LF.",
+    "results/survey-wind/pcm-das/DroneAudioSet-071.png": "Same condition's lower array, ch 7; broadband surges at ~7 s and ~9.5 s not just a rotor line; the upper array does not establish all mics are clear.",
+    "results/survey-wind/pcm-das/DroneAudioSet-066.png": "F330 low throttle lower array: LF-heavy but substantially more stationary; this file does not pass the per-channel persistent modulation screen.",
+    "results/survey-wind/pcm-large/AuDroK-frames-018.png": "40-FF: Mi4 rises from roughly -90 to -25 dBFS (max LF octave) at 7 s while Mi6 mostly retains rotor lines; no validated Mi4 pressure/velocity mapping.",
+    "results/survey-wind/pcm-large/UaVirBASE-frames-179.png": "Strong broad LF with distinct time levels by mast channel; the best channel shows clipping in the release, so this take is not promoted. Geometry does not support cross-channel pressure attribution.",
+    "results/survey-wind/pcm-large/Salford-DroneNoise-frames-177.png": "Yn ev1: broad, time-varying LF exceeds the higher reference, not only the fly-past rotor ridge. Widely spaced microphones cannot certify cause.",
+    "results/survey-wind/pcm-other/QMUL-insitu-aerial-frames-160.png": "Independent aerial and ground clips plotted on their own clocks; archival aerial windows include LF bursts that the plotted quiet window does not.",
+    "results/survey-wind/pcm-other/new_motor_data-frames-187.png": "FLY022 stereo: both microphones' 140/280/420-Hz lines dominate these windows; do not decide from LF-to-high ratio alone.",
+    "results/survey-wind/pcm-large/D3SET-frames-031.png": "Ground- and onboard-role signals include separate LF and rotor structure; same-window spatial witnesses come from exact archived blocks, not this plot's unaligned comparison.",
+    "results/survey-wind/pcm-null-control/null-AIRA-UAS-frames-008.png": "Recording6's all-eight scan covers 33.408 s (21 ms lost to the shorter channels); strong 95/190 Hz lines remain before masking, but the line-excluded test passes.",
+    "results/survey-wind/pcm-null-control/null-DREGON-frames-000.png": "Documented Motor2 downwash on ch 0 separates from the mainly tonal ch 3; the exposed channel fails the residual threshold by >7 dB over the selected 10.2 s.",
+    "results/survey-wind/pcm-null/null-AIRA-UAS-frames-000.png": "Bench Recording4 does not pass the negative screen: worst residual p95 −2.1 dB and 2.37 s above −8 dB.",
+    "results/survey-wind/pcm-null/null-SDU-DroneBatArray-frames-016.png": "1 m mono take does not pass the negative screen, with broadband LF underneath prominent periodic lines; capsule cause still unknown."
+  },
+  "controls": {
+    "DREGON-frames": {
+      "audio": {
+        "measured": 241,
+        "strong_buffeting_like": 0,
+        "acoustic_reference_positive": 0
+      }
+    },
+    "DroneAudioSet": {
+      "M_down": {
+        "measured": 209,
+        "strong_buffeting_like": 0,
+        "acoustic_reference_positive": 0
+      },
+      "M_center": {
+        "measured": 209,
+        "strong_buffeting_like": 0,
+        "acoustic_reference_positive": 0
+      },
+      "M_up": {
+        "measured": 209,
+        "strong_buffeting_like": 0,
+        "acoustic_reference_positive": 2
+      }
+    },
+    "UaVirBASE-frames": {
+      "audio": {
+        "measured": 4,
+        "strong_buffeting_like": 0,
+        "acoustic_reference_positive": 0
+      }
+    }
+  },
+  "by_source": {
+    "AIRA-UAS-frames": {
+      "baseline": {
+        "unknown": 12,
+        "not_significant": 2
+      },
+      "final": {
+        "unknown": 8,
+        "low_residual_lf": 4,
+        "not_significant": 2
+      },
+      "basis": {
+        "acoustic: low_residual_lf": 4
+      },
+      "target_transition": {
+        "unknown -> unknown": 8,
+        "unknown -> low_residual_lf": 4
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 8
+      },
+      "block_archive_groups": 14,
+      "pcm_review_groups": 14,
+      "measured_index_groups": 14,
+      "recorded_band_scan": {}
+    },
+    "ANU-drone-motor-current-frames": {
+      "baseline": {
+        "significant": 9,
+        "unknown": 2
+      },
+      "final": {
+        "significant": 9,
+        "unknown": 2
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 2
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 2
+      },
+      "block_archive_groups": 11,
+      "pcm_review_groups": 2,
+      "measured_index_groups": 11,
+      "recorded_band_scan": {
+        "non_negligible_lf": 2
+      }
+    },
+    "AVQ": {
+      "baseline": {
+        "unknown": 2,
+        "not_significant": 2,
+        "mixed": 5
+      },
+      "final": {
+        "unknown": 2,
+        "not_significant": 2,
+        "mixed": 5
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 2
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 2
+      },
+      "block_archive_groups": 9,
+      "pcm_review_groups": 4,
+      "measured_index_groups": 9,
+      "recorded_band_scan": {
+        "non_negligible_lf": 2
+      }
+    },
+    "AuDroK-frames": {
+      "baseline": {
+        "mixed": 58,
+        "unknown": 448,
+        "significant": 96
+      },
+      "final": {
+        "mixed": 37,
+        "unknown": 411,
+        "significant": 96,
+        "wind_on_some_mics": 20,
+        "buffeting_like": 38
+      },
+      "basis": {
+        "cross-view: wind_on_some_mics": 20,
+        "acoustic: buffeting_like": 38,
+        "cross-view: unknown": 1
+      },
+      "target_transition": {
+        "unknown -> unknown": 410,
+        "unknown -> buffeting_like": 38
+      },
+      "unknown_reason": {
+        "less than one second of valid PCM": 7,
+        "no decisive transient LF/decorrelation; mixed probe types and common-mode coupling": 345,
+        "LF attenuation limits a negative call": 1,
+        "recorder views do not establish a positive/negative split": 1,
+        "unverified LF: intermittent, weak, or not separable from tonal/acoustic rumble": 1,
+        "individual microphones unavailable in published array sums; Mic1 inconclusive": 56
+      },
+      "block_archive_groups": 84,
+      "pcm_review_groups": 19,
+      "measured_index_groups": 595,
+      "recorded_band_scan": {
+        "too_short": 7,
+        "non_negligible_lf": 404
+      }
+    },
+    "Chirocopter-frames": {
+      "baseline": {
+        "not_significant": 13,
+        "unknown": 1
+      },
+      "final": {
+        "not_significant": 13,
+        "unknown": 1
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 1
+      },
+      "unknown_reason": {
+        "LF attenuation limits a negative call": 1
+      },
+      "block_archive_groups": 0,
+      "pcm_review_groups": 1,
+      "measured_index_groups": 14,
+      "recorded_band_scan": {
+        "non_negligible_lf": 1
+      }
+    },
+    "D3SET-frames": {
+      "baseline": {
+        "discordant": 1,
+        "unknown": 25,
+        "mixed": 6
+      },
+      "final": {
+        "unknown": 23,
+        "varies_by_mic": 8,
+        "wind_on_some_mics": 1
+      },
+      "basis": {
+        "cross-view: unknown": 1,
+        "cross-view: varies_by_mic": 8,
+        "cross-view: wind_on_some_mics": 1
+      },
+      "target_transition": {
+        "discordant -> unknown": 1,
+        "unknown -> unknown": 22,
+        "unknown -> varies_by_mic": 3
+      },
+      "unknown_reason": {
+        "recorder views do not establish a positive/negative split": 12,
+        "LF dominance lacks decisive temporal/spatial evidence": 11
+      },
+      "block_archive_groups": 32,
+      "pcm_review_groups": 15,
+      "measured_index_groups": 32,
+      "recorded_band_scan": {
+        "non_negligible_lf": 23
+      }
+    },
+    "DREGON-frames": {
+      "baseline": {
+        "significant": 31
+      },
+      "final": {
+        "significant": 31
+      },
+      "basis": {},
+      "target_transition": {},
+      "unknown_reason": {},
+      "block_archive_groups": 29,
+      "pcm_review_groups": 1,
+      "measured_index_groups": 31,
+      "recorded_band_scan": {}
+    },
+    "DroneAudioSet": {
+      "baseline": {
+        "discordant": 380,
+        "unknown": 180
+      },
+      "final": {
+        "buffeting_like": 298,
+        "unknown": 238,
+        "varies_by_mic": 22,
+        "wind_on_some_mics": 2
+      },
+      "basis": {
+        "acoustic: buffeting_like": 298,
+        "cross-view: unknown": 173,
+        "cross-view: varies_by_mic": 22,
+        "cross-view: wind_on_some_mics": 2
+      },
+      "target_transition": {
+        "discordant -> buffeting_like": 183,
+        "unknown -> buffeting_like": 115,
+        "discordant -> unknown": 173,
+        "unknown -> unknown": 65,
+        "discordant -> varies_by_mic": 22,
+        "discordant -> wind_on_some_mics": 2
+      },
+      "unknown_reason": {
+        "recorder views do not establish a positive/negative split; LF attenuated in at least one view": 172,
+        "recorder views do not establish a positive/negative split": 66
+      },
+      "block_archive_groups": 0,
+      "pcm_review_groups": 36,
+      "measured_index_groups": 560,
+      "recorded_band_scan": {
+        "non_negligible_lf": 238
+      }
+    },
+    "IDMT-Berne-frames": {
+      "baseline": {
+        "not_significant": 1,
+        "unknown": 3,
+        "mixed": 8
+      },
+      "final": {
+        "not_significant": 1,
+        "unknown": 3,
+        "mixed": 5,
+        "varies_by_mic": 3
+      },
+      "basis": {
+        "cross-view: varies_by_mic": 3
+      },
+      "target_transition": {
+        "unknown -> unknown": 3
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 3
+      },
+      "block_archive_groups": 0,
+      "pcm_review_groups": 4,
+      "measured_index_groups": 12,
+      "recorded_band_scan": {
+        "non_negligible_lf": 3
+      }
+    },
+    "KULeuven-UAV-egonoise-frames": {
+      "baseline": {
+        "mixed": 3
+      },
+      "final": {
+        "wind_on_some_mics": 2,
+        "mixed": 1
+      },
+      "basis": {
+        "cross-view: wind_on_some_mics": 2
+      },
+      "target_transition": {},
+      "unknown_reason": {},
+      "block_archive_groups": 3,
+      "pcm_review_groups": 2,
+      "measured_index_groups": 3,
+      "recorded_band_scan": {}
+    },
+    "michaels-frames": {
+      "baseline": {
+        "unknown": 1,
+        "mixed": 1
+      },
+      "final": {
+        "unknown": 1,
+        "mixed": 1
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 1
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 1
+      },
+      "block_archive_groups": 0,
+      "pcm_review_groups": 2,
+      "measured_index_groups": 2,
+      "recorded_band_scan": {
+        "non_negligible_lf": 1
+      }
+    },
+    "michaels-test-frames": {
+      "baseline": {
+        "unknown": 2
+      },
+      "final": {
+        "unknown": 2
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 2
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 2
+      },
+      "block_archive_groups": 0,
+      "pcm_review_groups": 2,
+      "measured_index_groups": 2,
+      "recorded_band_scan": {
+        "non_negligible_lf": 2
+      }
+    },
+    "new_motor_data-frames": {
+      "baseline": {
+        "not_significant": 1,
+        "unknown": 2
+      },
+      "final": {
+        "not_significant": 1,
+        "unknown": 2
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 2
+      },
+      "unknown_reason": {
+        "unverified LF: intermittent, weak, or not separable from tonal/acoustic rumble": 2
+      },
+      "block_archive_groups": 0,
+      "pcm_review_groups": 2,
+      "measured_index_groups": 3,
+      "recorded_band_scan": {
+        "non_negligible_lf": 2
+      }
+    },
+    "QMUL-bird-drone-frames": {
+      "baseline": {
+        "not_significant": 4,
+        "unknown": 2
+      },
+      "final": {
+        "not_significant": 4,
+        "unknown": 2
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 2
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 1,
+        "LF attenuation limits a negative call": 1
+      },
+      "block_archive_groups": 6,
+      "pcm_review_groups": 2,
+      "measured_index_groups": 6,
+      "recorded_band_scan": {
+        "non_negligible_lf": 2
+      }
+    },
+    "QMUL-insitu-aerial-frames": {
+      "baseline": {
+        "unknown": 3
+      },
+      "final": {
+        "buffeting_like": 1,
+        "unknown": 2
+      },
+      "basis": {
+        "acoustic: buffeting_like": 1
+      },
+      "target_transition": {
+        "unknown -> buffeting_like": 1,
+        "unknown -> unknown": 2
+      },
+      "unknown_reason": {
+        "recorder views do not establish a positive/negative split": 2
+      },
+      "block_archive_groups": 3,
+      "pcm_review_groups": 2,
+      "measured_index_groups": 3,
+      "recorded_band_scan": {
+        "non_negligible_lf": 2
+      }
+    },
+    "SDU-DroneBatArray-frames": {
+      "baseline": {
+        "not_significant": 3,
+        "unknown": 1
+      },
+      "final": {
+        "not_significant": 3,
+        "unknown": 1
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 1
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 1
+      },
+      "block_archive_groups": 4,
+      "pcm_review_groups": 4,
+      "measured_index_groups": 4,
+      "recorded_band_scan": {}
+    },
+    "SPCUP19-frames": {
+      "baseline": {
+        "significant": 10,
+        "unknown": 27,
+        "not_significant": 11,
+        "mixed": 12
+      },
+      "final": {
+        "significant": 10,
+        "unknown": 27,
+        "not_significant": 11,
+        "mixed": 5,
+        "wind_on_some_mics": 6,
+        "varies_by_mic": 1
+      },
+      "basis": {
+        "cross-view: wind_on_some_mics": 6,
+        "cross-view: varies_by_mic": 1
+      },
+      "target_transition": {
+        "unknown -> unknown": 27
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 27
+      },
+      "block_archive_groups": 60,
+      "pcm_review_groups": 14,
+      "measured_index_groups": 60,
+      "recorded_band_scan": {
+        "non_negligible_lf": 27
+      }
+    },
+    "Salford-DroneNoise-frames": {
+      "baseline": {
+        "unknown": 18,
+        "not_significant": 2
+      },
+      "final": {
+        "unknown": 13,
+        "buffeting_like": 5,
+        "not_significant": 2
+      },
+      "basis": {
+        "acoustic: buffeting_like": 5
+      },
+      "target_transition": {
+        "unknown -> unknown": 13,
+        "unknown -> buffeting_like": 5
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 13
+      },
+      "block_archive_groups": 20,
+      "pcm_review_groups": 2,
+      "measured_index_groups": 20,
+      "recorded_band_scan": {
+        "non_negligible_lf": 13
+      }
+    },
+    "UaVirBASE-frames": {
+      "baseline": {
+        "unknown": 128
+      },
+      "final": {
+        "unknown": 127,
+        "buffeting_like": 1
+      },
+      "basis": {
+        "acoustic: buffeting_like": 1
+      },
+      "target_transition": {
+        "unknown -> unknown": 127,
+        "unknown -> buffeting_like": 1
+      },
+      "unknown_reason": {
+        "no decisive broadband LF; widely spaced mast cannot certify capsule pressure": 62,
+        "unverified LF: intermittent, weak, or not separable from tonal/acoustic rumble": 65
+      },
+      "block_archive_groups": 128,
+      "pcm_review_groups": 4,
+      "measured_index_groups": 128,
+      "recorded_band_scan": {
+        "non_negligible_lf": 127
+      }
+    },
+    "zenodo_drone_noises": {
+      "baseline": {
+        "not_significant": 1,
+        "unknown": 1
+      },
+      "final": {
+        "not_significant": 1,
+        "unknown": 1
+      },
+      "basis": {},
+      "target_transition": {
+        "unknown -> unknown": 1
+      },
+      "unknown_reason": {
+        "LF dominance lacks decisive temporal/spatial evidence": 1
+      },
+      "block_archive_groups": 0,
+      "pcm_review_groups": 1,
+      "measured_index_groups": 2,
+      "recorded_band_scan": {
+        "non_negligible_lf": 1
+      }
+    }
+  }
+}

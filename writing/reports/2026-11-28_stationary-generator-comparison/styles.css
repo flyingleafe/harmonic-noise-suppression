@@ -1,0 +1,173 @@
+:root {
+  --study-ink: #172b3f;
+  --study-muted: #455c72;
+  --study-faint: #d9e4ed;
+  --study-panel: #f5f8fb;
+  --study-green: #155d47;
+  --study-amber: #794900;
+}
+
+body { color: var(--study-ink); }
+#title-block-header .subtitle { color: #346278; font-weight: 500; }
+main > section > h2 { margin-top: 2.65rem; }
+main, main > section { min-width: 0; max-width: 100%; }
+.study-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .65rem .8rem;
+  padding: .85rem;
+  margin: .95rem 0;
+  background: var(--study-panel);
+  border: 1px solid var(--study-faint);
+  border-radius: .55rem;
+}
+.study-controls label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .22rem; min-width: 0; }
+.study-controls label span { color: var(--study-ink); font-size: .85rem; font-weight: 650; }
+.study-controls select { width: 100%; min-width: 0; padding: .4rem .5rem; border: 1px solid #94aabd; border-radius: .3rem; color: var(--study-ink); background: white; }
+.study-controls select:disabled { color: #627081; background: #ebf0f4; }
+main :focus-visible { outline: 2px solid #176494; outline-offset: 3px; }
+main code { overflow-wrap: anywhere; white-space: normal; }
+.stationary-box, .stationary-notice {
+  min-width: 0;
+  margin: .65rem 0 1rem;
+  padding: .9rem 1rem;
+  border: 1px solid var(--study-faint);
+  border-radius: .6rem;
+  background: white;
+}
+.stationary-box .stationary-box { padding: .5rem 0 0; border: 0; margin-bottom: 0; }
+.stationary-card-title { margin-top: 0; font-size: 1.11rem; }
+.stationary-box :last-child { margin-bottom: 0; }
+.stationary-notice { color: #604400; background: #fffaeb; border-color: #f0dbae; }
+.stationary-muted { color: var(--study-muted); font-size: .88rem; margin: .6rem 0; }
+.stationary-stats { color: #285579; font-weight: 700; font-size: .94rem; }
+.stationary-details { padding: .5rem .65rem; margin: .55rem 0; background: var(--study-panel); border-radius: .45rem; }
+.stationary-details summary { color: #204f78; font-weight: 650; cursor: pointer; }
+.stationary-details[open] > summary { margin-bottom: .55rem; }
+.stationary-details code { overflow-wrap: anywhere; }
+.stationary-table {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: .35rem 0 .75rem;
+  font-size: .86rem;
+}
+.stationary-table table { min-width: 100%; margin: 0; border-collapse: collapse; line-height: 1.35; }
+.stationary-table caption { caption-side: top; color: var(--study-muted); font-size: .82rem; }
+.stationary-table :is(td, th) { padding: .46rem .55rem; border-bottom: 1px solid var(--study-faint); text-align: left; vertical-align: top; }
+.stationary-table thead th { color: #26455e; background: #ecf3f8; white-space: nowrap; }
+.stationary-table tbody tr:nth-child(even) { background: #f9fbfc; }
+.stationary-table tbody th { color: #263f57; font-weight: 600; }
+.stationary-table :is(td, th) code { overflow-wrap: anywhere; }
+.stationary-table .stationary-matrix thead th:first-child,
+.stationary-table .stationary-matrix tbody th {
+  position: sticky;
+  left: 0;
+  background: #eef4f8;
+  white-space: nowrap;
+}
+.stationary-table .stationary-matrix td { text-align: center; }
+.stationary-table [class^="coverage-"] {
+  display: inline-block;
+  min-width: 2.25rem;
+  border-radius: .3rem;
+  font-size: .78rem;
+  padding: .12rem .28rem;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+}
+.coverage-complete { color: var(--study-green); background: #e3f5ed; }
+.coverage-partial { color: var(--study-amber); background: #fff0d0; }
+.coverage-unavailable, .coverage-scope { color: #4c5b69; background: #eef0f2; }
+.stationary-numeric { font-variant-numeric: tabular-nums; }
+.stationary-numeric td:nth-child(-n+6) { white-space: nowrap; }
+.stationary-chart-window { overflow-x: auto; max-width: 100%; padding: 2px 3px; }
+.stationary-chart { display: block; width: 100%; min-width: 580px; color: #273e52; }
+.stationary-chart text { fill: #2d4357; font-size: 14px; font-family: inherit; }
+.stationary-chart .chart-note { fill: #40556a; font-size: 12px; }
+.stationary-chart .chart-grid { stroke: #d9e5ed; stroke-width: .85; }
+.stationary-chart .chart-zero { stroke: #65788b; stroke-width: 1.25; }
+.stationary-chart .chart-frame { fill: none; stroke: #a7bbc9; stroke-width: .8; }
+.stationary-chart:focus-visible { outline-offset: -2px; }
+.stationary-chart .atlas-label { stroke: white; stroke-width: 2.3px; paint-order: stroke fill; font-size: 13px; font-weight: 640; }
+.atlas-marker:focus-visible { outline: 2px solid #176494; outline-offset: 3px; }
+.stationary-legend { list-style: none; display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; padding-left: 0; margin-bottom: .25rem; font-size: .84rem; }
+.stationary-legend li { display: flex; align-items: center; gap: .4rem; }
+.chart-readout { display: block; min-height: 1.7rem; color: #214e72; font-size: .88rem; padding: .3rem .4rem; background: var(--study-panel); border-radius: .35rem; }
+#spectral-plot { container-type: inline-size; }
+.spectrogram-legend { max-width: 29rem; font-size: .84rem; }
+.spectrogram-gradient {
+  height: .75rem;
+  margin-top: .3rem;
+  border: 1px solid #8595a3;
+  border-radius: .2rem;
+}
+.spectrogram-legend > span { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.spectrogram-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.spectrogram-panel {
+  min-width: 0;
+  margin: 0;
+  padding: .55rem;
+  border: 1px solid var(--study-faint);
+  border-radius: .45rem;
+  background: var(--study-panel);
+}
+.spectrogram-panel figcaption { margin: 0; color: var(--study-ink); font-weight: 650; font-size: .95rem; }
+.spectrogram-panel .stationary-notice { margin-top: .5rem; font-size: .88rem; }
+.spectrogram-panel .spectrogram-axes {
+  position: relative;
+  height: clamp(16rem, 25vw, 22rem);
+  margin: .6rem .2rem 2.6rem 3.35rem;
+  font-size: .73rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.spectrogram-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: 1px solid #8595a3;
+  background: repeating-linear-gradient(135deg, #e1e7ed 0 3px, #f4f6f8 3px 6px);
+}
+.spectrogram-frame img { position: absolute; top: 0; display: block; height: 100%; max-width: none; }
+.spectrogram-band-divider {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed #f6fbff;
+  opacity: .65;
+  pointer-events: none;
+}
+.spectrogram-time-tick, .spectrogram-time-label {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.spectrogram-time-tick { top: calc(100% + .35rem); }
+.spectrogram-time-tick::before, .spectrogram-freq-tick::after { position: absolute; content: ""; }
+.spectrogram-time-tick::before { bottom: calc(100% + .04rem); left: 50%; height: .32rem; border-left: 1px solid #8595a3; }
+.spectrogram-time-tick[data-edge="start"] { transform: none; }
+.spectrogram-time-tick[data-edge="start"]::before { left: 0; }
+.spectrogram-time-tick[data-edge="end"] { transform: translateX(-100%); }
+.spectrogram-time-tick[data-edge="end"]::before { left: 100%; }
+.spectrogram-time-label { top: calc(100% + 1.4rem); left: 50%; }
+.spectrogram-freq-tick { position: absolute; right: calc(100% + .4rem); transform: translateY(50%); }
+.spectrogram-freq-tick::after { top: 50%; left: calc(100% + .07rem); width: .33rem; border-top: 1px solid #8595a3; }
+.spectrogram-freq-label {
+  position: absolute;
+  top: 50%;
+  left: -3.35rem;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  transform: translateY(-50%) rotate(180deg);
+}
+@container (max-width: 38rem) {
+  .spectrogram-panels { grid-template-columns: minmax(0, 1fr); }
+}
+
+.audition-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); gap: .65rem; margin-bottom: 1rem; }
+.audition-card { padding: .7rem; border: 1px solid var(--study-faint); border-radius: .5rem; background: var(--study-panel); }
+.audition-card audio { display: block; width: 100%; height: 2.1rem; }
+
+@media (max-width: 600px) {
+  .stationary-box, .stationary-notice { padding: .65rem; }
+  .stationary-table :is(td, th) { padding: .4rem .44rem; }
+}

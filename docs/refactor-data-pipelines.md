@@ -24,7 +24,7 @@ other:
    `derivations.py` already re-declares the same recipes as dload pipelines and
    imports the CLI cores through a `sys.path` shim.
 
-Consumption is already uniform (`streams.DloadFrameDataset`, `dload:` URIs,
+Consumption is already uniform (`frame_datasets.DloadFrameDataset`, `dload:` URIs,
 `frames:` specs, online-mix `kind: frames`); creation is not.
 
 ## Target architecture
@@ -43,7 +43,7 @@ raw dload dataset            (only for project-local raws: DREGON,
    ▼  frozen JSON specs, recipe_version, parent pins in the fingerprint)
 derived dload datasets       (*-frames, DREGON-LM-*, DN-LM-*, SE-valid-*,
                               AVQ-egonoise*, …)
-   │  streams.py (DloadFrameDataset / dload: URIs / frames: specs)
+   │  frame_datasets.DloadFrameDataset / dload: URIs / frames: specs
    ▼
 training & eval
 ```

@@ -794,10 +794,10 @@ def _november(rid: str, info: dict | None = None) -> dict:
             _motion(
                 rec,
                 _NOV,
-                "unknown",
-                "no setup photo for this session; recorder placement not documented",
-                {"audio": "ZOOM H1n stereo recorder, placement undocumented"},
-                "unknown",
+                "fixed",
+                "project owner confirmed no motion between rotor hubs and microphone for all November M100 takes (2026-11-30)",
+                {"audio": "ZOOM H1n fixed relative to rotor hubs; exact position undocumented"},
+                "owner_confirmed",
             )
         rec["quality"] = []
     rec["tach_candidate"] = True

@@ -1,0 +1,41 @@
+## Fitted parameter maps {#maps}
+
+<img src="assets/joint-maps-1.svg" width="1176" alt="Independent metric MDS maps for the proposed generator and the coloured GP, showing constant-speed and flight fits.">
+
+<div style="font-size:20px"><span style="color:#087267">● Constant-speed fits</span> &nbsp; <span style="color:#2565a9">◆ Flight fits</span> &nbsp; <span style="color:#905422">● Both settings</span> &nbsp; · &nbsp; Compare distances only within a panel.</div>
+
+<div style="font-size:18px"><a href="assets/joint-map-data.json">Coordinates, full distances, exclusions and sources</a></div>
+
+::: {.notes}
+Classical multidimensional scaling on standardized Euclidean parameter distances. The panels show retained variance and RMS projection error relative to full distances. MD2 uses the cruise calibration in these two maps. For each eligible model, the M100 stereo point averages the two flight fits before mapping. The DREGON marker in the proposed panel is the original bench calibration reused for flight, not the later constant-speed refit. AVQ and Acoustic Sensing are separate IRIS recording setups. These distances are not spectral errors.
+:::
+
+## Pulse models: fitted equalizers {#maps-yang}
+
+<img src="assets/joint-maps-2.svg" width="1176" alt="Two independent MDS maps of fitted Yang equalizers, with integer timing on the left and fractional phase carry on the right.">
+
+<div style="font-size:20px"><span style="color:#087267">● Constant-speed fits</span> &nbsp; <span style="color:#2565a9">◆ Flight fits</span> &nbsp; · &nbsp; Each plot has its own axes.</div>
+
+::: {.notes}
+Yang and Yang carry use the same six frequencies at their own fitted reference speed; the microphone median is taken after removing overall gain. These are the MD2 cruise expert fits. The phase implementations have separate fits and do not share an embedding.
+:::
+
+## Learned models: fitted noise and harmonic gains {#maps-learned}
+
+<img src="assets/joint-maps-3.svg" width="1176" alt="EONE trained noise-band gains and HPN supported harmonic gains use separate maps. HPN has fewer eligible fits.">
+
+<div style="font-size:20px"><span style="color:#087267">● Constant-speed fits</span> &nbsp; <span style="color:#2565a9">◆ Flight fits</span> &nbsp; · &nbsp; PTR and Piano: no comparable fitted coordinates.</div>
+
+::: {.notes}
+EONE uses gain averaged over the native training interpolation weights before squaring and pooling source powers. HPN requires the selected harmonics to be active in the fitted probes and independently supported in the training audio. None of the flight fits meet both checks: MD2 lacks the archived probes, and one M100 take also fails the active-power check. The four eligible HPN fits have two features; exact projection does not imply a better acoustic fit.
+:::
+
+## White GP: fitted residual gain by speed {#maps-speed}
+
+<img src="assets/joint-maps-4.svg" width="1176" alt="One-dimensional MDS of fitted white-GP residual gain slopes.">
+
+<div style="font-size:20px"><span style="color:#087267">● Constant-speed fits</span> &nbsp; <span style="color:#2565a9">◆ Flight fits</span> &nbsp; · &nbsp; Only fits with enough speed variation are shown.</div>
+
+::: {.notes}
+The white GP has one fitted gain slope, in dB per speed doubling, and therefore one axis. For MD2, the pooled calibration covers a wider speed range than the cruise fit used in the GP filter map. Within a single fit, changing residual type does not change the harmonic coefficients.
+:::

@@ -189,12 +189,11 @@ pinned version or inspecting data by hand.
 
 ### How training code consumes dload datasets
 
-`src/data_processing/streams.py` is the project's only seam between dload's
-`(key, {field: bytes})` sample world and the `td.Frame` data model (full API
-in its module docstring):
+`src/data_processing/streams.py` provides the dload ↔ Frame codec and
+repository access without importing torch. On the training side:
 
-- **`DloadFrameDataset`** — a torch `IterableDataset` usable directly as a
-  Hydra `_target_` in `conf/data/*.yaml`. Streams a dataset by name; the
+- **`frame_datasets.DloadFrameDataset`** — a torch `IterableDataset` usable
+  directly as a Hydra `_target_` in `conf/data/*.yaml`. Streams a dataset by name; the
   version resolves via the `dload.lock` pin (override with `version:`).
   Decoding dispatches on the manifest `meta.layout`: `tdframe-v1` datasets
   decode via the generic Frame codec (`sample_to_frame`), everything else via

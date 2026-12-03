@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1176 452" width="1176" height="452">
+<rect width="1176" height="452" fill="white"/>
+<g font-family="DejaVu Sans, Arial, sans-serif" fill="#162940">
+<g transform="translate(0,0)"><rect x="0" y="0" width="1176" height="452" fill="#f7f9fb"/>
+<text x="19" y="29" font-size="23" font-weight="700" fill="#162940" text-anchor="start">GP white · residual gain slope</text>
+<text x="19" y="53" font-size="16" font-weight="400" fill="#455974" text-anchor="start">7 setups · 1 fitted axis</text>
+<rect x="22" y="253.5" width="1132" height="1" fill="#d4dce5"/>
+<path d="M569.7 253.5 L583.7 236.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M1091.0 253.5 L1105.0 236.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M123.9 253.5 L123.9 280.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M567.3 253.5 L553.3 267.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M565.7 253.5 L551.7 236.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M133.6 253.5 L147.6 236.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M85.0 253.5 L85.0 223.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<circle cx="569.7" cy="253.5" r="6" fill="#087267"/>
+<text x="583.7" y="241.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">AVQ · IRIS</text>
+<circle cx="1091.0" cy="253.5" r="6" fill="#087267"/>
+<text x="1105.0" y="241.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">F450</text>
+<circle cx="123.9" cy="253.5" r="6" fill="#087267"/>
+<text x="96.4" y="285.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">F330</text>
+<circle cx="567.3" cy="253.5" r="6" fill="#087267"/>
+<text x="505.3" y="272.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">AGH</text>
+<circle cx="565.7" cy="253.5" r="6" fill="#087267"/>
+<text x="439.7" y="241.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">KU Leuven</text>
+<path d="M133.6 246.5 L140.6 253.5 L133.6 260.5 L126.6 253.5 Z" fill="#2565a9"/>
+<text x="147.6" y="241.5" font-size="18" font-weight="600" fill="#2565a9" text-anchor="start">MD2</text>
+<path d="M85.0 246.5 L92.0 253.5 L85.0 260.5 L78.0 253.5 Z" fill="#2565a9"/>
+<text x="50.5" y="228.5" font-size="18" font-weight="600" fill="#2565a9" text-anchor="start">D3SET</text></g>
+</g></svg>

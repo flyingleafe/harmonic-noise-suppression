@@ -229,6 +229,8 @@ export, not an independent clock. All three CSVs contain the four
 `Motor:Speed:{RFront,LFront,LBack,RBack}` fields in RPM. Do not align by file
 duration or file modification time.
 
+The rotor hubs stayed fixed relative to the microphone in all three November takes (project owner confirmation, 2026-11-30). This also applies to FLY022, for which the exact microphone coordinates are undocumented. FLY018 and FLY022 remain free-flight recordings.
+
 `Clock:offsetTime` uses 85 million ticks per second. GPS UTC transitions in
 FLY018 and FLY022 instead give 84.0025 and 84.0028 million ticks per elapsed
 second. FLY013 has no valid GPS UTC; its WAV recorder date is in 2017.
@@ -508,13 +510,13 @@ entries, including 1,728 with `provenance_kind="recording"` before microphone
 grouping. `ca-throttle-stage-f68c6e` verified that the new classifications
 changed no waveform locator, estimated rotor speed, wind result or measurement.
 
-**Opt-in continuous rotor tracks.** `drone-rotor-track-candidates@bd1605309f7c`
+**Opt-in continuous rotor tracks.** `drone-rotor-track-candidates@5c90fd52418a`
 contains 1,728 `tdframe-v1` trajectory-only Frames for the same 608 original
-recording groups (16 packs, 33,624,083 bytes; all keys and packs cold-verified).
+recording groups (17 packs, 35,800,100 bytes; all keys and packs cold-verified).
 These are experimental acoustic estimates, **not** independent tachometer
 measurements. No audio, no replacement of supplied telemetry or `rps_acoustic`,
 and no change to the default annotation pin. Fetch the exact version with
-`dload pull drone-rotor-track-candidates --version bd1605309f7c`. The sample
+`dload pull drone-rotor-track-candidates --version 5c90fd52418a`. The sample
 key is `<source dataset>/<exact source key>`. Rates (rev/s), anonymous track
 IDs, estimated tolerances and a provenance mask share a clock; in
 `rps_multiscale_provenance`, 0 = unknown, 1 = locally measured, 2 = supported by
@@ -524,7 +526,7 @@ intervals. A populated rate with unknown harmonic order can still be wrong.
 See the [multiscale evaluation](experiments/static-rig-profiles.md#whole-record-multiscale-trajectories).
 
 To join a trajectory to its exact original Frame, the research artifact
-`multiscale_reviewed_order_44ec3b18` also provides `review/source_shards.json`.
+`multiscale_reviewed_order_c7f73e94` also provides `review/source_shards.json`.
 Pull that index, then the single corresponding `tracks/part-NNN.jsonl.gz`
 and `receipts/part-NNN.json` via `scripts/r2sync.py pull`. No parent shard
 is needed unless requesting audio:
@@ -532,7 +534,7 @@ is needed unless requesting audio:
 ```python
 from data_processing.recording_annotations.trajectories import load_tracked_frame
 
-f = load_tracked_frame("results/multiscale_reviewed_order_44ec3b18",
+f = load_tracked_frame("results/multiscale_reviewed_order_c7f73e94",
                        "AVQ", "S1_seq1", audio=False)
 rates, provenance = f["rps_multiscale"], f["rps_multiscale_provenance"]
 ```
@@ -713,10 +715,17 @@ include derivatives and controls, not just independent training examples.
 
 The [listening page](explainers/harmonic-noise-datasets.qmd) reads these pins
 by range. `dload pull` is not needed to listen.
+
 Production range check (no cached audio or preview store): KU Leuven ch17
 at 5000 rpm, 21.3–25.0 s, read 692,123 bytes in three HTTP 206 responses;
 Salford hover M8, 3.3–6.2 s, read 617,544 bytes in three. Neither required a
 whole shard or added a shard to the laptop’s dload cache.
+
+The supervisor [recording survey](../writing/slides/2026-11-28_generator-week/_survey.qmd) counts only original drone sound: 1,518 recording groups from 20 datasets. One primary microphone stream supplies the time for each group. It excludes release copies, remixes and Hear and Avoid (crewed aircraft). The slide links a per-recording JSON index with the exact parent versions and keys. For reviewed labels, `review` records the previous value, evidence and source; the base Frame and telemetry stay unchanged. A steady acoustic pattern is not a measurement of each rotor's speed.
+
+AuDroK's [separate metadata offer](https://mobilithek.info/mdp-api/files/aux/607921792037576704/SQL_tables_AuDroK_20230620.xml) supplies `Uniformity_Rotation` for the 3,276 chamber-channel filenames. Across the 546 phases, the publisher labels 390 constant, 78 increasing and 78 decreasing. These are operating classifications, not numerical RPM or synchronized tachometer tracks. No Dresden flight is assigned a speed class using a chamber filename.
+
+The survey uses three independent counts: rotors installed on the aircraft, rotors operating during the take, and simultaneous acoustic speeds supported in one window. Documented ordinary flight and stock-propeller counts are marked as inferences; they are not per-shaft measurements. On the wind split, a microphone contrast needs simultaneous positive and quiet evidence. A broad low-frequency rumble is reported separately from wind of established origin. A suspended microphone without a tracked path is not labelled rigid or moving by assumption.
 
 **Recording assembly audit (26 November).** Readback from the pinned packs
 identified 6,123 per-channel streams across the 11 windowed releases. At all

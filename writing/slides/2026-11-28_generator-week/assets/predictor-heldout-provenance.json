@@ -1,0 +1,36 @@
+{
+  "dataset": "rp-real-test-v1@63df3585",
+  "source": "r2://ml-data/artifacts/deck_20261128_heldout_rotors/",
+  "checkpoints": {
+    "HRSPNet": "rp_pyrseplstm_k64_priorv4_ft_lr5e4:best_real_macro_median",
+    "Conv+BiGRU": "rp_scv2_priorv4_ft_lr5e4:best_real_macro_raw",
+    "BPF-CRNN": "rp_marcoux_grondin_priorv4_ft_lr5e4:best_real_source_median"
+  },
+  "dump_sha256": {
+    "HRSPNet": "5163380b0713ef786894a3557a6caf0a3f686864e1cbb86a6e2fbbd88216cd17",
+    "Conv+BiGRU": "d784a31126ede6197c3fd412d839b22ed8a3d8b411c2a0058e0604b7ee08540c",
+    "BPF-CRNN": "b6b480a2d34f98b6d68b17a8769c5869c5151b53917cc799b138a91531b8c0b5"
+  },
+  "panel_mae_rev_s": {
+    "HRSPNet": 2.463240496254784,
+    "Conv+BiGRU": 4.267677664987302,
+    "BPF-CRNN": 11.381338145619168
+  },
+  "selection": "Largest gap to the better baseline across the 129 test clip\u2013microphone pairs; one whole-clip minimum-MAE assignment per model.",
+  "panel_index": 105,
+  "clip": {
+    "dataset": "md2",
+    "recording_id": "FLY103",
+    "source_type": "nosource",
+    "t_start_s": 8.015443807,
+    "duration_s": 8.0,
+    "channels": 1,
+    "channel": 0
+  },
+  "clip_mae_rev_s": {
+    "HRSPNet": 2.4573164043198545,
+    "Conv+BiGRU": 14.50684108392176,
+    "BPF-CRNN": 34.62552705324028
+  },
+  "lead_over_better_baseline_rev_s": 12.049524679601905
+}

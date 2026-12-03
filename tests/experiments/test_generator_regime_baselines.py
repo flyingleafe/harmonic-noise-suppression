@@ -1,4 +1,4 @@
-"""Standby/cruise-matched external baselines: supports, splicing, frozen states, blend."""
+"""Standby/cruise-matched external baselines: supports, frozen states, blend, control."""
 
 from __future__ import annotations
 
@@ -11,12 +11,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from experiments.generator_paper import cases
+from experiments.generator_paper import cases, control, run
 from experiments.generator_paper import eone_baseline as E
 from experiments.generator_paper import regime_baselines as rb
 from experiments.generator_paper.cases import FlightClip
 from experiments.generator_paper.eone_baseline import EoneSettings
 from experiments.stochastic_fit import clips as C
+from utils.gridrun import Unit
 
 SR = 16000
 STANDBY = [("FLY125", 2.0, 4.0), ("FLY125", 6.0, 4.0), ("FLY125", 10.0, 4.0)]
@@ -181,20 +182,6 @@ def test_explicit_support_windows_are_bit_identical_to_grid_windows(monkeypatch)
         cases.load_support_clips("md2", "calibration", [("FLY124", 2.0, 4.0)])
 
 
-# ── splicing ───────────────────────────────────────────────────────────────
-
-
-def test_contiguous_merge_is_the_exact_span_with_every_constituent_recorded():
-    parts = _synthetic_supports()["standby"]
-    merged = rb.merge_contiguous(parts)
-    assert merged.key == "md2:FLY125@2.000+12"
-    np.testing.assert_array_equal(merged.native_audio, _AUDIO[:, 2 * SR : 14 * SR])
-    assert [m["key"] for m in merged.provenance["merged_from"]] == [p.key for p in parts]
-    assert merged.provenance["n_samples"] == 12 * SR and merged.regime == "standby"
-    with pytest.raises(ValueError, match="sample-adjacent"):
-        rb.merge_contiguous([parts[0], parts[2]])
-
-
 # ── blend ──────────────────────────────────────────────────────────────────
 
 
@@ -292,7 +279,7 @@ def test_paired_eone_smoke_fits_freezes_and_blends_both_experts(tmp_path, monkey
 
 
 def test_frozen_experts_reload_render_and_refuse_tampering(tmp_path, monkeypatch):
-    methods = ("heutschi2020_regimes", "yang2025_regimes")
+    methods = ("yang2025_regimes",)
     out, inputs, info = _prepare(tmp_path, monkeypatch, methods)
     manifest_path = Path(info["path"])
     assert manifest_path == (out / rb.MANIFEST).resolve() and info["methods"] == list(methods)
@@ -301,47 +288,85 @@ def test_frozen_experts_reload_render_and_refuse_tampering(tmp_path, monkeypatch
         for expert in family["experts"].values():
             assert not Path(expert["state"]["path"]).is_absolute()
 
-    render, report = rb.regime_render("heutschi2020_regimes", manifest_path)
+    yang_render, report = rb.regime_render("yang2025_regimes", manifest_path)
     assert report["fitting_treatment"] == "standby_cruise_matched"
-    assert report["base_method"] == "heutschi2020" and report["n_mics"] == 1
+    assert report["base_method"] == "yang2025" and report["n_mics"] == 1
     assert [(w["key"], w["fit_regime"]) for w in report["calibration_windows"]] == (
         [(f"md2:FLY125@{s:.3f}+4", "standby") for _, s, _ in STANDBY]
         + [(f"md2:FLY125@{s:.3f}+8", "cruise") for _, s, _ in CRUISE]
     )
-    standby = report["regimes"]["standby"]
-    assert standby["fit"]["reference_clip"] == "md2:FLY125@2.000+12"
-    assert [m["key"] for m in standby["fit_inputs"][0]["provenance"]["merged_from"]] == [
+    assert [w["key"] for w in report["regimes"]["standby"]["fit_inputs"]] == [
         w["key"] for w in report["calibration_windows"][:3]
     ]
     supports = _synthetic_supports()
-    original_experts = {
-        "standby": partial(
-            rb.render_heutschi, rb.fit_heutschi([rb.merge_contiguous(supports["standby"])], seed=0)
-        ),
-        "cruise": partial(rb.render_heutschi, rb.fit_heutschi(supports["cruise"], seed=0)),
-    }
-    for speed in (31.0, 100.0):
+    fits = {r: rb.fit_yang(clips, seed=0) for r, clips in supports.items()}
+    original_experts = {r: partial(rb.render_yang, fit) for r, fit in fits.items()}
+    for speed in (31.0, 55.0, 100.0):
         rps = np.full((2, 4 * SR), speed)
-        actual = render(rps, sr=SR, rng=np.random.default_rng(1))
+        actual = yang_render(rps, sr=SR, rng=np.random.default_rng(1))
         expected = rb.blend_experts(original_experts, rps, sr=SR, rng=np.random.default_rng(1))
         assert actual.dtype == np.float32 and actual.shape == (1, 4 * SR)
         np.testing.assert_array_equal(actual, expected)
 
-    yang_render, yang_report = rb.regime_render("yang2025_regimes", manifest_path)
-    assert {
-        r: yang_report["regimes"][r]["fit"]["calibration_clip_keys"] for r in ("standby", "cruise")
-    } == {
-        "standby": [w["key"] for w in yang_report["calibration_windows"][:3]],
-        "cruise": [w["key"] for w in yang_report["calibration_windows"][3:]],
-    }
-    original_yang = {
-        r: partial(rb.render_yang, rb.fit_yang(clips, seed=0)) for r, clips in supports.items()
-    }
-    rps = np.full((2, 4 * SR), 55.0)
-    np.testing.assert_array_equal(
-        yang_render(rps, sr=SR, rng=np.random.default_rng(2)),
-        rb.blend_experts(original_yang, rps, sr=SR, rng=np.random.default_rng(2)),
+    for regime, clips in supports.items():
+        assert report["regimes"][regime]["fit"]["calibration_clip_keys"] == [c.key for c in clips]
+
+    # Frozen legacy manifests remain readable, but unregistered arms are not verified,
+    # re-exported in provenance or exposed to either rendering entry point.
+    retired = "heutschi2020_regimes"
+    manifest["methods"].append(retired)
+    manifest["families"]["heutschi2020"] = {"experts": {"standby": {}}}
+    manifest_path.write_text(json.dumps(manifest))
+    original = manifest_path.read_bytes()
+    reused = rb.prepare_regime_fits(out, inputs, methods, seed=0)
+    assert reused["methods"] == list(methods) and reused["families"] == ["yang2025"]
+    assert run.regime_manifest_info(manifest_path, methods)["methods"] == list(methods)
+    assert manifest_path.read_bytes() == original
+    with pytest.raises(ValueError, match="not a matched-regime method"):
+        rb.regime_render(retired, manifest_path)
+
+    reports_path = tmp_path / "pooled.json"
+    fit = fits["cruise"].report
+    reports_path.write_text(
+        json.dumps(
+            {
+                "methods": {
+                    "yang2025": {"source_job": "pooled", "raw_sha256": "original", "fit": fit},
+                    "yang2025_phase": {
+                        "source_job": "pooled",
+                        "raw_sha256": "phase",
+                        "fit": {**fit, "phase_carry": True},
+                    },
+                    "heutschi2020": {},
+                }
+            }
+        )
     )
+    monkeypatch.setattr(control, "load_flight_clips", lambda *a, **kw: supports["cruise"])
+    probed = ("yang2025", "yang2025_phase", *methods)
+    probe_out = tmp_path / "control"
+    result = control.run_probe(
+        reports_path, inputs, probe_out, seed=0, draws=1, methods=probed, regime_fits=manifest_path
+    )
+    assert result["methods_probed"] == list(probed)
+    assert result["provenance"]["regime_fits_methods"] == list(methods)
+    assert (
+        result["provenance"]["fit_reports_sha256"]
+        == hashlib.sha256(reports_path.read_bytes()).hexdigest()
+    )
+    for method in probed:
+        assert result["methods"][method]["summary"]["pooled"]["n_commands"] == 12
+    assert result["methods"][methods[0]]["fit_source"]["manifest_sha256"] == reused["sha256"]
+    with np.load(probe_out / "control_measurements.npz") as archive:
+        assert archive["methods"].tolist() == list(probed)
+        assert np.isfinite(archive["mean_psd"]).all()
+    for retired_method in ("heutschi2020", retired):
+        with pytest.raises(ValueError, match="methods must be selected"):
+            control.run_probe(
+                reports_path, inputs, probe_out, seed=0, draws=1, methods=(retired_method,)
+            )
+        with pytest.raises(ValueError, match="unknown generator method"):
+            run.worker(Unit(uid=retired_method, params={"method": retired_method, "rig": "md2"}))
 
     with pytest.raises(ValueError, match="never extended"):
         rb.prepare_regime_fits(out, inputs, ("yang2025_phase_regimes",), seed=0, eone_device=None)

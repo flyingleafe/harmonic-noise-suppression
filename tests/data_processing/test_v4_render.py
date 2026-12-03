@@ -37,7 +37,7 @@ import numpy as np
 import pytest
 from scipy.signal import firwin, hilbert, oaconvolve
 
-from data_processing.noise_model import FIT_SCHEMA_V4
+from data_processing.noise_model import FIT_SCHEMA_V4, FIT_SCHEMA_V4_GEARED
 from data_processing.noise_model.render import render_noise, render_v4_wind
 from data_processing.noise_model.spectrum import floor_ctrl_hz
 from data_processing.noise_model.v4 import (
@@ -130,6 +130,57 @@ def _payload(floor_rule: str | None = None) -> dict[str, Any]:
             "wind": None,
         },
     }
+
+
+def test_stationary_line_keeps_measured_phase_difference_across_draws():
+    # k=22 lies above a duplicated aero/motor order (21). A spectral-row
+    # indexing slip applies the phase offset to the wrong line.
+    fit = _payload()
+    params = fit["params"]
+    profile = np.full((2, K), -180.0)
+    profile[0, 21] = -8.0
+    params["profile_aero_db"] = profile.tolist()
+    params["profile_motor_db"] = np.full((2, 2), -180.0).tolist()
+    params["floor"]["mean_db"] = -180.0
+    params["mic_response"]["line_phase"] = [{"rotor": 0, "order": 22, "relative_rad": [0.4, 1.6]}]
+    t = np.arange(SR // 2) / SR
+    tone = np.hanning(len(t)) * np.exp(-2j * np.pi * 22 * RPS[0] * t)
+    rates = np.broadcast_to(np.asarray(RPS)[:, None], (2, len(t)))
+    for seed in (0, 1):
+        x = render_noise(fit, rates, sr=SR, n_mics=2, seed=seed)
+        a, b = x @ tone
+        assert np.angle(b * a.conjugate()) == pytest.approx(1.2, abs=0.01)
+
+
+def test_noninteger_drive_ratio_matches_both_render_and_expected_spectrum():
+    fit = _payload()
+    fit["schema"] = FIT_SCHEMA_V4_GEARED
+    p = fit["params"]
+    p.update(
+        motor_ratio=7.11,
+        motor_orders=[1],
+        profile_motor_db=[[-6.0], [-180.0]],
+        alpha_motor=0.0,
+        profile_aero_db=np.full((2, K), -180.0).tolist(),
+        motor_mic_gain_db=[[[3.0], [-3.0]], [[0.0], [0.0]]],
+    )
+    pe = p["mic_response"]["pair_eq"]
+    pe["db"] = np.zeros_like(pe["db"]).tolist()
+    p["floor"]["mean_db"] = -180.0
+    speed = np.array([36.0, 40.0])
+    x = render_noise(fit, np.broadcast_to(speed[:, None], (2, SR)), sr=SR, n_mics=2, seed=0)
+    observed = np.abs(np.fft.rfft(np.hanning(SR) * x[0])) ** 2
+    expected = expected_periodogram(fit, speed, n_fft=4096, sr=SR)
+    target = speed[0] * p["motor_ratio"]
+    assert abs(float(observed.argmax()) - target) < 1.5
+    assert abs(float(expected[0].argmax()) * SR / 4096 - target) < SR / 4096
+    assert 10 * np.log10(np.sum(x[0] ** 2) / np.sum(x[1] ** 2)) == pytest.approx(6, abs=0.12)
+    assert 10 * np.log10(expected[0].sum() / expected[1].sum()) == pytest.approx(6, abs=0.02)
+    # The observed drive is speed-conditional, not a recording-frequency oscillator.
+    faster = render_noise(
+        fit, np.broadcast_to(1.2 * speed[:, None], (2, SR)), sr=SR, n_mics=2, seed=0
+    )
+    assert abs(np.abs(np.fft.rfft(np.hanning(SR) * faster[0])).argmax() - 1.2 * target) < 1.5
 
 
 def _mean_periodogram(x: np.ndarray, n_fft: int = 2048, hop: int = 512) -> np.ndarray:

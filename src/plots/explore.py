@@ -11,7 +11,7 @@ Four calls cover the usual "what is in this dataset?" loop:
 Every function accepts the same dataset forms:
 
 - a dload dataset **name** (``"DREGON-frames"`` — streamed through
-  ``data_processing.streams.DloadFrameDataset``, so both ``tdframe-v1`` and
+  ``data_processing.frame_datasets.DloadFrameDataset``, so both ``tdframe-v1`` and
   DREGON-LM sample-dir layouts decode; needs R2 credentials in ``.env``);
 - any **map-style dataset** (``__len__`` + ``__getitem__`` of ``td.Frame``);
 - any **iterable of frames** (list, generator, ``DloadFrameDataset``).
@@ -113,7 +113,7 @@ def _iter_frames(obj: Any, *, shuffle_seed: int | None = None) -> Iterator[td.Fr
     order.
     """
     if isinstance(obj, str):
-        from data_processing.streams import DloadFrameDataset
+        from data_processing.frame_datasets import DloadFrameDataset
 
         shuffle: bool | int = False if shuffle_seed is None else int(shuffle_seed)
         yield from DloadFrameDataset(obj, shuffle=shuffle)

@@ -1,0 +1,2493 @@
+{
+  "band_hz": [
+    125,
+    3600
+  ],
+  "sample_rate_hz": 16000,
+  "window": "Hann",
+  "nfft": 4096,
+  "hop_samples": 1024,
+  "detrend": false,
+  "eps_relative_to_mean_in_band_reference_psd": 1e-10,
+  "micro": "Mean of clip scores; average draws and microphones within clip.",
+  "macro": "Mean of per-dataset clip means; a shared source dataset counts once across setups and regimes.",
+  "methods": {
+    "ours_matched": "Proposed",
+    "yang2025": "Yang",
+    "yang2025_phase": "Yang carry",
+    "lee2026_gp": "GP white",
+    "lee2026_gp_colored": "GP colour",
+    "doerfler2026_eone": "EONE",
+    "doerfler2026_ptr": "PTR",
+    "doerfler2026_hpn": "HPN",
+    "renault2023_piano": "Piano"
+  },
+  "setups": {
+    "avq": [
+      "AVQ \u00b7 IRIS",
+      "AVQ"
+    ],
+    "f450": [
+      "DroneAudioSet \u00b7 F450",
+      "DroneAudioSet"
+    ],
+    "f330": [
+      "DroneAudioSet \u00b7 F330",
+      "DroneAudioSet"
+    ],
+    "agh": [
+      "SP Cup \u00b7 AGH",
+      "Signal Processing Cup"
+    ],
+    "agh_motor4": [
+      "SP Cup \u00b7 AGH motor 4",
+      "Signal Processing Cup"
+    ],
+    "maverick": [
+      "SP Cup \u00b7 Maverick",
+      "Signal Processing Cup"
+    ],
+    "nss": [
+      "SP Cup \u00b7 NSS",
+      "Signal Processing Cup"
+    ],
+    "kuleuven": [
+      "KU Leuven",
+      "KU Leuven"
+    ],
+    "dregon": [
+      "DREGON \u00b7 stand",
+      "DREGON"
+    ],
+    "salford": [
+      "Salford \u00b7 steady hover",
+      "Salford"
+    ],
+    "3dr_iris": [
+      "Acoustic Sensing \u00b7 IRIS",
+      "Acoustic Sensing"
+    ],
+    "md2": [
+      "MD2 \u00b7 held-out flight",
+      "MD2"
+    ],
+    "m100_nov": [
+      "M100 \u00b7 2 stereo flights",
+      "November M100"
+    ],
+    "dregon_flight": [
+      "DREGON \u00b7 flight",
+      "DREGON"
+    ],
+    "d3set": [
+      "D3SET \u00b7 flight",
+      "D3SET"
+    ]
+  },
+  "source_inputs": {
+    "stationary": {
+      "path": "results/stationary_generator_comparison/analysis/by_clip.tsv",
+      "sha256": "f95c05bd62877123bc6556e20e414ae7b96fbf202b89261fa7e1645f8a1d7fd6"
+    },
+    "stationary_coverage": {
+      "path": "results/stationary_generator_comparison/analysis/coverage.tsv",
+      "sha256": "98480c41d4806286ebfc7bbd4b764fb4c4d101eac13ae35b3cb35ea1970884d4"
+    },
+    "md2[0]": {
+      "path": "results/supervisor_md2_common/doerfler2026_eone_regimes.tsv",
+      "sha256": "27f0030fb0c7f0f4df61bb1650536c9cd67d3a8ba86110da3d4adac40dc3650a"
+    },
+    "md2[1]": {
+      "path": "results/supervisor_md2_common/doerfler2026_hpn_regimes.tsv",
+      "sha256": "bc05ebfad1529b1a33ef3c9eecd03c50cd14a6e852f187d0f8bce0db541f8300"
+    },
+    "md2[2]": {
+      "path": "results/supervisor_md2_common/doerfler2026_ptr_regimes.tsv",
+      "sha256": "a49d41e041a7eb87803f7636cf5cb0ee66391e9423b76eff51193dc02bd4e8ac"
+    },
+    "md2[3]": {
+      "path": "results/supervisor_md2_common/lee2026_gp_colored_regimes.tsv",
+      "sha256": "4c5e36510cb65fd6947f41b1ab19d35c2395c948a4c9a12fa40401cb7db311b6"
+    },
+    "md2[4]": {
+      "path": "results/supervisor_md2_common/lee2026_gp_regimes.tsv",
+      "sha256": "90c132897c0171df2230fe167943231ae3577d86ab46f36d225ebaa261868089"
+    },
+    "md2[5]": {
+      "path": "results/supervisor_md2_common/renault2023_piano_regimes.tsv",
+      "sha256": "966e51d317fab0c28bcc7078e77b638273f9b32074b8156f26bb278b38f7cf26"
+    },
+    "md2[6]": {
+      "path": "results/supervisor_md2_common/stochastic.tsv",
+      "sha256": "f98fb5df45bb98cd5b199dddb2ea4d5a9738bc9d9aed74e5f541caf0c380809f"
+    },
+    "md2[7]": {
+      "path": "results/supervisor_md2_common/stochastic_coherent.tsv",
+      "sha256": "16e34f34bd8bbd2e751a25e8814ee0cc3665abb084da589a8b70ad2b8dc6e03a"
+    },
+    "md2[8]": {
+      "path": "results/supervisor_md2_common/yang2025_phase_regimes.tsv",
+      "sha256": "db5a1074d4d8c97daaf21caeca8e3daf2e107de23e3c886555e891056633aa40"
+    },
+    "md2[9]": {
+      "path": "results/supervisor_md2_common/yang2025_regimes.tsv",
+      "sha256": "7f5109532e0b39d1c966f11ec9f853e0ed666f156b9b013491bb1a205fc2ea5a"
+    },
+    "dregon_flight[0]": {
+      "path": "results/generator_week_dregon_lsd/dregon-common-lsd.tsv",
+      "sha256": "5807c815d79addca87dad7154a1d47c0642634957c9c9cfedcbc112e8fc3335c",
+      "result_uri": "r2://ml-data/artifacts/generator_week_dregon_lsd/dregon-common-lsd.tsv",
+      "replay_source": {
+        "path": "writing/slides/2026-11-28_generator-week/replay_joint_dregon.py",
+        "sha256": "fd706532a52042aba38fa91e93a66386f61a6cf241dd2076312b0422d88d6b0a"
+      }
+    },
+    "d3set_25_oct/eone/doerfler2026_eone/fit.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/eone/doerfler2026_eone/fit.json",
+      "sha256": "32d691bc0582b24c61e898cd78c8565edab4f7450a20787cbe96a07e333b1f84"
+    },
+    "d3set_25_oct/hpn/doerfler2026_hpn/fit.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/hpn/doerfler2026_hpn/fit.json",
+      "sha256": "481de3e34a8c2c9ef8fa2552facb6b0279be63c9cc4143da811f38e5eb64d2b8"
+    },
+    "d3set_25_oct/lee/lee2026_gp/fit.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/lee/lee2026_gp/fit.json",
+      "sha256": "48fd653b2700aa6eab117d79cbee0892a00e6363cc5d8707ef7d9737a2c0d495"
+    },
+    "d3set_25_oct/lee/lee2026_gp_colored/fit.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/lee/lee2026_gp_colored/fit.json",
+      "sha256": "89032fb48b1070ad211f683676ead8f7619dc1b502b03426c1bd0033f62371c9"
+    },
+    "d3set_25_oct/ptr/doerfler2026_ptr/fit.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/ptr/doerfler2026_ptr/fit.json",
+      "sha256": "70de5440195fabbc23d4d2a05075427b6824f9c01f51c2e42ed10e2c50aa8047"
+    },
+    "d3set_25_oct/eone/metrics.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/eone/metrics.json",
+      "sha256": "596f17e48a3a673745bb0bd3f42bd4ac111fd676e0b55133c4df686bf37190ed"
+    },
+    "d3set_25_oct/hpn/metrics.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/hpn/metrics.json",
+      "sha256": "4583a76a751c552927df212d915bac545d98f063d28f36d08669916c61dc24f2"
+    },
+    "d3set_25_oct/lee/metrics.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/lee/metrics.json",
+      "sha256": "53d80aaecfd0dfceabf431a3690a5a2165c543a231e359cfa13103ed21e22c78"
+    },
+    "d3set_25_oct/piano/metrics.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/piano/metrics.json",
+      "sha256": "8c7489eecedd68ddeb54aefcd96741930c5c42372f6a51bae85aa2fb12262304"
+    },
+    "d3set_25_oct/proposed/metrics.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/proposed/metrics.json",
+      "sha256": "8e8f0477a524d35d745d275a3c28ed759f2ec3cb2e06efb29c06432c098d46f6"
+    },
+    "d3set_25_oct/ptr/metrics.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/ptr/metrics.json",
+      "sha256": "9cf55494c38294eceb8ff0b83582ab92e6bfa6b6a87e902a373b0b1d88e8e0a8"
+    },
+    "d3set_25_oct/yang/metrics.json": {
+      "path": "results/freeflight_generator_comparison/d3set_25_oct/yang/metrics.json",
+      "sha256": "005c5b7344ce557e88b40fe6fcc61d075ce4346555ef78c3029c3286ce6b785c"
+    },
+    "analysis/d3set_25_oct.tsv": {
+      "path": "results/freeflight_generator_comparison/analysis/d3set_25_oct.tsv",
+      "sha256": "aa40f29b67fd61ed4bd366186ffa640f8e75e703c1359b235c9ab40ff5c71848"
+    },
+    "november_m100_fly018/eone/doerfler2026_eone/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/eone/doerfler2026_eone/fit.json",
+      "sha256": "3c5122ca08378fadf6f71e3a97d1c6b99ca0baca4fcda916a0db82ccf3752501"
+    },
+    "november_m100_fly018/hpn/doerfler2026_hpn/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/hpn/doerfler2026_hpn/fit.json",
+      "sha256": "6428bfd329e1d696cb2989321b9f1e1007d0550f3e115d46654db6e2949f2156"
+    },
+    "november_m100_fly018/lee/lee2026_gp/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/lee/lee2026_gp/fit.json",
+      "sha256": "aadfd741f14ee3f7599d1a6926a01bd0375af6e192e23ac9ae60cff35af644a9"
+    },
+    "november_m100_fly018/lee/lee2026_gp_colored/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/lee/lee2026_gp_colored/fit.json",
+      "sha256": "bb6610f2cac66421d07c51dee512da8cfaeaced22f949b4e991a6e0ced63a9ae"
+    },
+    "november_m100_fly018/ptr/doerfler2026_ptr/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/ptr/doerfler2026_ptr/fit.json",
+      "sha256": "7f9513b3b0b4063fa23001f6fdb8b69aa8c7c79bfa589b4b060ef39d1bcdb8d6"
+    },
+    "november_m100_fly018/eone/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/eone/metrics.json",
+      "sha256": "b6657ac849cfc000912ba4dddd50a3ff1b43da2f21f9e318a6d157cd222725c2"
+    },
+    "november_m100_fly018/hpn/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/hpn/metrics.json",
+      "sha256": "b385c9cf64719a4f6b1837ea0ac8f2e5197c4a43d4ae869de2a69fd5e2abe4e0"
+    },
+    "november_m100_fly018/lee/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/lee/metrics.json",
+      "sha256": "052cbbd7b01b43794b3e209500fbc71b624e235cb7bd0a063c8de93cf14dd3cf"
+    },
+    "november_m100_fly018/piano/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/piano/metrics.json",
+      "sha256": "61f57d98260a97299a68762677600a405965f3bed7870b5031a60ea34efbed9e"
+    },
+    "november_m100_fly018/ptr/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/ptr/metrics.json",
+      "sha256": "5a77b3cd826e173e23957025ad73369b6305ee5ea37abeb5f88787406eebfad9"
+    },
+    "november_m100_fly018/yang/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly018/yang/metrics.json",
+      "sha256": "b7f5370ddd5b6e84fca988aafcb43669a5f5bd7873d97f41f2f5389f004fa7e2"
+    },
+    "analysis/november_m100_fly018.tsv": {
+      "path": "results/freeflight_generator_comparison/analysis/november_m100_fly018.tsv",
+      "sha256": "ca55dac07bece774100a36e25d7b29ab90c08e3b0e87f24db7c6ed8ae4d96bd5"
+    },
+    "november_m100_fly022/eone/doerfler2026_eone/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/eone/doerfler2026_eone/fit.json",
+      "sha256": "b2dff5f0a86df88c27b9e85d5ee1d4f5402d024a6c932541aa499fba2cb94d6e"
+    },
+    "november_m100_fly022/hpn/doerfler2026_hpn/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/hpn/doerfler2026_hpn/fit.json",
+      "sha256": "05ba6ab9d25fa742d1aa5a95b21950201a82042913e6481827b89e732d79eaa4"
+    },
+    "november_m100_fly022/lee/lee2026_gp/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/lee/lee2026_gp/fit.json",
+      "sha256": "aca7eeb113325d4571eaf5f193e7244ff64f67f96c493244d3daac842fc50a6e"
+    },
+    "november_m100_fly022/lee/lee2026_gp_colored/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/lee/lee2026_gp_colored/fit.json",
+      "sha256": "e6b182c310734a404b265f9339d531797761843f03b8edeea55575bde74f8022"
+    },
+    "november_m100_fly022/ptr/doerfler2026_ptr/fit.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/ptr/doerfler2026_ptr/fit.json",
+      "sha256": "cd72cbeed2e1691ecb57444f86f6369ec1ead4914eb86c95406139ffe0c58182"
+    },
+    "november_m100_fly022/eone/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/eone/metrics.json",
+      "sha256": "11b4da081701a5560d1c2da0fadf2df6c5a2c99e08ba0f41ef92ad4f884e192b"
+    },
+    "november_m100_fly022/hpn/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/hpn/metrics.json",
+      "sha256": "985434647401ec1641ac4eb79c8f3b1645dbd6a1920807575906429923af529e"
+    },
+    "november_m100_fly022/lee/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/lee/metrics.json",
+      "sha256": "9e963fbb831c233c870a69bfd0cb36ff193ef0755b9b3c3114d51ef8ef851ea5"
+    },
+    "november_m100_fly022/piano/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/piano/metrics.json",
+      "sha256": "f5d890f97ca35d695367ff250354b6a9a82dd8936d463a4e5b854ba2f213b887"
+    },
+    "november_m100_fly022/ptr/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/ptr/metrics.json",
+      "sha256": "d531c854be33f227de5dbdb42e3ea3cea990b4c93a0d7946860e0ce9c67bafb2"
+    },
+    "november_m100_fly022/yang/metrics.json": {
+      "path": "results/freeflight_generator_comparison/november_m100_fly022/yang/metrics.json",
+      "sha256": "a653d6d1b468306c95a334210dcc818cad2d563bf831f95b304430eb90852ad4"
+    },
+    "analysis/november_m100_fly022.tsv": {
+      "path": "results/freeflight_generator_comparison/analysis/november_m100_fly022.tsv",
+      "sha256": "76c9c313d63bb1105728b5e393a488aa232dd3ea90cf0c411836bfde16c90e73"
+    },
+    "md2_historical_native_band": {
+      "path": "results/noise_generator_paper/active/neural_extension_evidence.json",
+      "sha256": "bc6f225824119849bad51375ae3b0707b3208672226fa621b2fb3132c2ee15eb"
+    }
+  },
+  "available": {
+    "ours_matched": [
+      {
+        "micro": 5.621152545506092,
+        "macro": 4.949077615686497,
+        "n_clips": 28,
+        "n_datasets": 7,
+        "n_setups": 11
+      },
+      {
+        "micro": 3.3927852739772577,
+        "macro": 3.900470532159112,
+        "n_clips": 37,
+        "n_datasets": 4,
+        "n_setups": 4
+      },
+      {
+        "micro": 4.352697329405063,
+        "macro": 4.503900802370937,
+        "n_clips": 65,
+        "n_datasets": 10,
+        "n_setups": 15
+      }
+    ],
+    "yang2025": [
+      {
+        "micro": 5.169430980880829,
+        "macro": 4.739870265652237,
+        "n_clips": 28,
+        "n_datasets": 7,
+        "n_setups": 11
+      },
+      {
+        "micro": 7.11947602258694,
+        "macro": 5.448544769672745,
+        "n_clips": 32,
+        "n_datasets": 3,
+        "n_setups": 3
+      },
+      {
+        "micro": 6.209455003124089,
+        "macro": 4.9524726168583895,
+        "n_clips": 60,
+        "n_datasets": 10,
+        "n_setups": 14
+      }
+    ],
+    "yang2025_phase": [
+      {
+        "micro": 5.095343066172215,
+        "macro": 4.673402190955274,
+        "n_clips": 28,
+        "n_datasets": 7,
+        "n_setups": 11
+      },
+      {
+        "micro": 6.861641844793337,
+        "macro": 5.318713031279855,
+        "n_clips": 32,
+        "n_datasets": 3,
+        "n_setups": 3
+      },
+      {
+        "micro": 6.037369081436813,
+        "macro": 4.866995443052648,
+        "n_clips": 60,
+        "n_datasets": 10,
+        "n_setups": 14
+      }
+    ],
+    "lee2026_gp": [
+      {
+        "micro": 14.581389557696186,
+        "macro": 9.876253754359098,
+        "n_clips": 28,
+        "n_datasets": 7,
+        "n_setups": 11
+      },
+      {
+        "micro": 7.501183581002297,
+        "macro": 11.532279154568101,
+        "n_clips": 32,
+        "n_datasets": 3,
+        "n_setups": 3
+      },
+      {
+        "micro": 10.805279703459446,
+        "macro": 10.373061374421798,
+        "n_clips": 60,
+        "n_datasets": 10,
+        "n_setups": 14
+      }
+    ],
+    "lee2026_gp_colored": [
+      {
+        "micro": 5.730229309372474,
+        "macro": 4.617155594172039,
+        "n_clips": 28,
+        "n_datasets": 7,
+        "n_setups": 11
+      },
+      {
+        "micro": 3.259568426666351,
+        "macro": 3.4205095039752975,
+        "n_clips": 32,
+        "n_datasets": 3,
+        "n_setups": 3
+      },
+      {
+        "micro": 4.4125435052625415,
+        "macro": 4.258161767113017,
+        "n_clips": 60,
+        "n_datasets": 10,
+        "n_setups": 14
+      }
+    ],
+    "doerfler2026_eone": [
+      {
+        "micro": 14.260504739257481,
+        "macro": 9.90026070577919,
+        "n_clips": 28,
+        "n_datasets": 7,
+        "n_setups": 11
+      },
+      {
+        "micro": 3.837623215147601,
+        "macro": 5.764934690559193,
+        "n_clips": 32,
+        "n_datasets": 3,
+        "n_setups": 3
+      },
+      {
+        "micro": 8.701634593065545,
+        "macro": 8.65966290121319,
+        "n_clips": 60,
+        "n_datasets": 10,
+        "n_setups": 14
+      }
+    ],
+    "doerfler2026_ptr": [
+      {
+        "micro": 14.508294616755887,
+        "macro": 14.451612204049036,
+        "n_clips": 23,
+        "n_datasets": 6,
+        "n_setups": 10
+      },
+      {
+        "micro": 5.636360028022392,
+        "macro": 5.940775684056516,
+        "n_clips": 32,
+        "n_datasets": 3,
+        "n_setups": 3
+      },
+      {
+        "micro": 9.346441765129127,
+        "macro": 11.614666697384862,
+        "n_clips": 55,
+        "n_datasets": 9,
+        "n_setups": 13
+      }
+    ],
+    "doerfler2026_hpn": [
+      {
+        "micro": 8.702856310207233,
+        "macro": 10.063550873395528,
+        "n_clips": 23,
+        "n_datasets": 6,
+        "n_setups": 10
+      },
+      {
+        "micro": 3.741059393948758,
+        "macro": 4.943932283059157,
+        "n_clips": 32,
+        "n_datasets": 3,
+        "n_setups": 3
+      },
+      {
+        "micro": 5.815992649838665,
+        "macro": 8.357011343283403,
+        "n_clips": 55,
+        "n_datasets": 9,
+        "n_setups": 13
+      }
+    ],
+    "renault2023_piano": [
+      {
+        "micro": 6.607800119504568,
+        "macro": 6.6952714022937805,
+        "n_clips": 28,
+        "n_datasets": 7,
+        "n_setups": 11
+      },
+      {
+        "micro": 4.365185709858015,
+        "macro": 4.969065002138388,
+        "n_clips": 32,
+        "n_datasets": 3,
+        "n_setups": 3
+      },
+      {
+        "micro": 5.411739101026407,
+        "macro": 6.177409482247162,
+        "n_clips": 60,
+        "n_datasets": 10,
+        "n_setups": 14
+      }
+    ]
+  },
+  "matched": {
+    "ours_matched": {
+      "micro": 3.6326608606891853,
+      "macro": 4.05177843795036,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    },
+    "yang2025": {
+      "micro": 6.686942063933405,
+      "macro": 5.182032453251381,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    },
+    "yang2025_phase": {
+      "micro": 6.443976605201815,
+      "macro": 5.050425538183968,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    },
+    "lee2026_gp": {
+      "micro": 11.176972393536005,
+      "macro": 11.63605627517313,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    },
+    "lee2026_gp_colored": {
+      "micro": 3.942788257103902,
+      "macro": 3.9746351407665026,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    },
+    "doerfler2026_eone": {
+      "micro": 8.031801932043619,
+      "macro": 8.807784771028707,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    },
+    "doerfler2026_ptr": {
+      "micro": 8.805440261153251,
+      "macro": 13.108626923256365,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    },
+    "doerfler2026_hpn": {
+      "micro": 5.797511492651706,
+      "macro": 11.057249816419086,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    },
+    "renault2023_piano": {
+      "micro": 4.901527183219108,
+      "macro": 6.614910030271248,
+      "n_clips": 39,
+      "n_datasets": 5,
+      "n_setups": 7
+    }
+  },
+  "same_clip_ids": {
+    "agh": [
+      "agh-60-test-002",
+      "agh-80-test-002"
+    ],
+    "agh_motor4": [
+      "agh_motor4-125-test",
+      "agh_motor4-160-test",
+      "agh_motor4-190-test",
+      "agh_motor4-225-test",
+      "agh_motor4-275-test"
+    ],
+    "nss": [
+      "NSS_Chellamma__task_audio-029500-035500",
+      "NSS_Chellamma__task_audio-148000-154000"
+    ],
+    "dregon": [
+      "dregon-combined-test"
+    ],
+    "3dr_iris": [
+      "n121-053000-055000"
+    ],
+    "md2": [
+      "md2:FLY124@1.170+4",
+      "md2:FLY124@101.170+4",
+      "md2:FLY124@13.170+4",
+      "md2:FLY124@17.170+4",
+      "md2:FLY124@21.170+4",
+      "md2:FLY124@25.170+4",
+      "md2:FLY124@29.170+4",
+      "md2:FLY124@33.170+4",
+      "md2:FLY124@37.170+4",
+      "md2:FLY124@41.170+4",
+      "md2:FLY124@45.170+4",
+      "md2:FLY124@49.170+4",
+      "md2:FLY124@5.170+4",
+      "md2:FLY124@53.170+4",
+      "md2:FLY124@57.170+4",
+      "md2:FLY124@61.170+4",
+      "md2:FLY124@65.170+4",
+      "md2:FLY124@69.170+4",
+      "md2:FLY124@73.170+4",
+      "md2:FLY124@77.170+4",
+      "md2:FLY124@81.170+4",
+      "md2:FLY124@85.170+4",
+      "md2:FLY124@89.170+4",
+      "md2:FLY124@9.170+4",
+      "md2:FLY124@93.170+4",
+      "md2:FLY124@97.170+4"
+    ],
+    "d3set": [
+      "D3SET:test_01",
+      "D3SET:test_02"
+    ]
+  },
+  "stationary_coverage": [
+    {
+      "rig": "avq",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "avq",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "avq",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "avq",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "metric_published_channel_order_assumed",
+      "sensitivity_only": "True",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "avq",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "metric_published_channel_order_assumed",
+      "sensitivity_only": "True",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "avq",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "direct_fitted_curve_bank",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "avq",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "conditional_output_head_only",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "avq",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "avq",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "sensitivity_categorical_not_geometry_specific",
+      "sensitivity_only": "True",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "sensitivity_categorical_not_geometry_specific",
+      "sensitivity_only": "True",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "direct_fitted_curve_bank",
+      "sensitivity_only": "False",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "conditional_output_head_only",
+      "sensitivity_only": "False",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f450",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "4",
+      "n_expected": "4",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "sensitivity_categorical_not_geometry_specific",
+      "sensitivity_only": "True",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "sensitivity_categorical_not_geometry_specific",
+      "sensitivity_only": "True",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "f330",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "3",
+      "n_expected": "3",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "metric_derived",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "metric_derived",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "kuleuven",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "kuleuven",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "kuleuven",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "kuleuven",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "sensitivity_categorical_not_geometry_specific",
+      "sensitivity_only": "True",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "kuleuven",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "sensitivity_categorical_not_geometry_specific",
+      "sensitivity_only": "True",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "kuleuven",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "direct_fitted_curve_bank",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "kuleuven",
+      "method": "doerfler2026_ptr",
+      "status": "unavailable",
+      "geometry_tier": "conditional_output_head_only",
+      "sensitivity_only": "False",
+      "n_scored": "0",
+      "n_expected": "5",
+      "missing_ids": "kuleuven-4000-test-001;kuleuven-4000-test-002;kuleuven-5000-test-003;kuleuven-5000-test-004;kuleuven-6000-test-001",
+      "reasons": "No contiguous staged fit support reaches the native 16640-sample minimum; longest 8320 samples. No padded or synthetic targets."
+    },
+    {
+      "rig": "kuleuven",
+      "method": "doerfler2026_hpn",
+      "status": "unavailable",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "0",
+      "n_expected": "5",
+      "missing_ids": "kuleuven-4000-test-001;kuleuven-4000-test-002;kuleuven-5000-test-003;kuleuven-5000-test-004;kuleuven-6000-test-001",
+      "reasons": "No contiguous staged fit support reaches the native 16640-sample minimum; longest 8320 samples. No padded or synthetic targets."
+    },
+    {
+      "rig": "kuleuven",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "metric_published",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "metric_published",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "direct_fitted_curve_bank",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "conditional_output_head_only",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "dregon",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "sensitivity_assumed_channel_map_unsynchronised",
+      "sensitivity_only": "True",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "sensitivity_assumed_channel_map_unsynchronised",
+      "sensitivity_only": "True",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "maverick",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "mono_no_spatial_claim",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "mono_no_spatial_claim",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "nss",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "2",
+      "n_expected": "2",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "metric_nominal",
+      "sensitivity_only": "True",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "metric_nominal",
+      "sensitivity_only": "True",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "salford",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "mono_no_spatial_claim",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "mono_no_spatial_claim",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "conditional_output_head_only",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "3dr_iris",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "1",
+      "n_expected": "1",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "ours_matched",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "yang2025",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "yang2025_phase",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "lee2026_gp",
+      "status": "complete",
+      "geometry_tier": "mono_no_spatial_claim",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "lee2026_gp_colored",
+      "status": "complete",
+      "geometry_tier": "mono_no_spatial_claim",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "doerfler2026_eone",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "doerfler2026_ptr",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "doerfler2026_hpn",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    },
+    {
+      "rig": "agh_motor4",
+      "method": "renault2023_piano",
+      "status": "complete",
+      "geometry_tier": "",
+      "sensitivity_only": "False",
+      "n_scored": "5",
+      "n_expected": "5",
+      "missing_ids": "",
+      "reasons": ""
+    }
+  ],
+  "flight_inapplicable": {},
+  "md2_common_replay": {
+    "doerfler2026_eone_regimes": {
+      "display_label": "EONE",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 2.5522043871028255,
+        "md2:FLY124@5.170+4": 2.6595886755198515,
+        "md2:FLY124@9.170+4": 2.7000706922912885,
+        "md2:FLY124@13.170+4": 2.750204748945789,
+        "md2:FLY124@17.170+4": 2.8046891420689857,
+        "md2:FLY124@21.170+4": 2.913395270580878,
+        "md2:FLY124@25.170+4": 2.88790936223852,
+        "md2:FLY124@29.170+4": 4.528281000178048,
+        "md2:FLY124@33.170+4": 4.463377334471179,
+        "md2:FLY124@37.170+4": 1.8651341144629063,
+        "md2:FLY124@41.170+4": 2.2694884380970093,
+        "md2:FLY124@45.170+4": 2.427444819383156,
+        "md2:FLY124@49.170+4": 2.1283911628647747,
+        "md2:FLY124@53.170+4": 2.1316726421455963,
+        "md2:FLY124@57.170+4": 2.136170935512494,
+        "md2:FLY124@61.170+4": 2.3443057714675817,
+        "md2:FLY124@65.170+4": 2.0330089396708266,
+        "md2:FLY124@69.170+4": 2.782830881464554,
+        "md2:FLY124@73.170+4": 2.4655587673593864,
+        "md2:FLY124@77.170+4": 2.3128510955894157,
+        "md2:FLY124@81.170+4": 2.9943893712294583,
+        "md2:FLY124@85.170+4": 2.9736611890095594,
+        "md2:FLY124@89.170+4": 2.5703409892024,
+        "md2:FLY124@93.170+4": 3.119818538263825,
+        "md2:FLY124@97.170+4": 2.952098438049463,
+        "md2:FLY124@101.170+4": 5.207516562543137
+      },
+      "in_score_table": true
+    },
+    "doerfler2026_hpn_regimes": {
+      "display_label": "HPN",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 3.6391175681491092,
+        "md2:FLY124@5.170+4": 4.061521683689876,
+        "md2:FLY124@9.170+4": 3.757911279466892,
+        "md2:FLY124@13.170+4": 3.8657831188157736,
+        "md2:FLY124@17.170+4": 3.907262862578092,
+        "md2:FLY124@21.170+4": 3.7274056736000833,
+        "md2:FLY124@25.170+4": 3.9787946020123113,
+        "md2:FLY124@29.170+4": 3.8064154996132746,
+        "md2:FLY124@33.170+4": 4.836699187041958,
+        "md2:FLY124@37.170+4": 2.757595328704957,
+        "md2:FLY124@41.170+4": 3.2393135789876433,
+        "md2:FLY124@45.170+4": 2.4713128818096908,
+        "md2:FLY124@49.170+4": 2.1623875289150574,
+        "md2:FLY124@53.170+4": 2.8400671979926777,
+        "md2:FLY124@57.170+4": 2.819590567994712,
+        "md2:FLY124@61.170+4": 3.4076609089229457,
+        "md2:FLY124@65.170+4": 2.49602204161234,
+        "md2:FLY124@69.170+4": 2.7225377421498793,
+        "md2:FLY124@73.170+4": 3.7652526245687916,
+        "md2:FLY124@77.170+4": 2.994090558757481,
+        "md2:FLY124@81.170+4": 3.2634272101128605,
+        "md2:FLY124@85.170+4": 3.152259126413526,
+        "md2:FLY124@89.170+4": 3.0657624879354435,
+        "md2:FLY124@93.170+4": 2.9238299041468183,
+        "md2:FLY124@97.170+4": 2.8655149897189993,
+        "md2:FLY124@101.170+4": 4.942462805337055
+      },
+      "in_score_table": true
+    },
+    "doerfler2026_ptr_regimes": {
+      "display_label": "PTR",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 6.885094151974607,
+        "md2:FLY124@5.170+4": 7.439450614998606,
+        "md2:FLY124@9.170+4": 7.099686681699857,
+        "md2:FLY124@13.170+4": 7.046651292659455,
+        "md2:FLY124@17.170+4": 7.2465847956416525,
+        "md2:FLY124@21.170+4": 6.883201249979964,
+        "md2:FLY124@25.170+4": 7.357096558236416,
+        "md2:FLY124@29.170+4": 5.3210745547334435,
+        "md2:FLY124@33.170+4": 6.248559100324227,
+        "md2:FLY124@37.170+4": 4.294681476780831,
+        "md2:FLY124@41.170+4": 4.702121881900059,
+        "md2:FLY124@45.170+4": 4.4085880614064905,
+        "md2:FLY124@49.170+4": 4.179478004333005,
+        "md2:FLY124@53.170+4": 4.710242475968093,
+        "md2:FLY124@57.170+4": 4.6095481362998365,
+        "md2:FLY124@61.170+4": 5.031784539555303,
+        "md2:FLY124@65.170+4": 4.672518341827482,
+        "md2:FLY124@69.170+4": 4.608967739578317,
+        "md2:FLY124@73.170+4": 5.0103370722838205,
+        "md2:FLY124@77.170+4": 4.8377007307931725,
+        "md2:FLY124@81.170+4": 5.17515964536004,
+        "md2:FLY124@85.170+4": 5.23097471097151,
+        "md2:FLY124@89.170+4": 4.974749197206313,
+        "md2:FLY124@93.170+4": 5.101251840967904,
+        "md2:FLY124@97.170+4": 5.114008728353148,
+        "md2:FLY124@101.170+4": 6.706489231920362
+      },
+      "in_score_table": true
+    },
+    "lee2026_gp_colored_regimes": {
+      "display_label": "GP colour",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 2.802005845608311,
+        "md2:FLY124@5.170+4": 3.1417711003616984,
+        "md2:FLY124@9.170+4": 2.833587054500837,
+        "md2:FLY124@13.170+4": 2.989085233913557,
+        "md2:FLY124@17.170+4": 2.9350328298850163,
+        "md2:FLY124@21.170+4": 2.879479404181411,
+        "md2:FLY124@25.170+4": 3.090628880936269,
+        "md2:FLY124@29.170+4": 6.042934940471792,
+        "md2:FLY124@33.170+4": 5.671504464130347,
+        "md2:FLY124@37.170+4": 3.1169872920050232,
+        "md2:FLY124@41.170+4": 2.448765488544719,
+        "md2:FLY124@45.170+4": 1.9818466620966566,
+        "md2:FLY124@49.170+4": 1.8463422907476121,
+        "md2:FLY124@53.170+4": 2.67815663405483,
+        "md2:FLY124@57.170+4": 2.4282514812667166,
+        "md2:FLY124@61.170+4": 3.297721397168178,
+        "md2:FLY124@65.170+4": 2.3107058554774786,
+        "md2:FLY124@69.170+4": 2.843552870612184,
+        "md2:FLY124@73.170+4": 4.2485828940653,
+        "md2:FLY124@77.170+4": 3.1316158349864613,
+        "md2:FLY124@81.170+4": 3.083133698262907,
+        "md2:FLY124@85.170+4": 3.4802154352469725,
+        "md2:FLY124@89.170+4": 3.213985271058918,
+        "md2:FLY124@93.170+4": 2.8454800491136973,
+        "md2:FLY124@97.170+4": 3.65043231243046,
+        "md2:FLY124@101.170+4": 5.789201725767896
+      },
+      "in_score_table": true
+    },
+    "lee2026_gp_regimes": {
+      "display_label": "GP white",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 4.467764468605857,
+        "md2:FLY124@5.170+4": 4.278534468970401,
+        "md2:FLY124@9.170+4": 3.783511233559344,
+        "md2:FLY124@13.170+4": 4.13190357491756,
+        "md2:FLY124@17.170+4": 3.895333846122099,
+        "md2:FLY124@21.170+4": 3.6324762632964083,
+        "md2:FLY124@25.170+4": 4.133554156597803,
+        "md2:FLY124@29.170+4": 3.317556865235397,
+        "md2:FLY124@33.170+4": 9.713014002652148,
+        "md2:FLY124@37.170+4": 7.023758163173229,
+        "md2:FLY124@41.170+4": 5.940929899903953,
+        "md2:FLY124@45.170+4": 4.785338783945622,
+        "md2:FLY124@49.170+4": 4.298663676511475,
+        "md2:FLY124@53.170+4": 5.060841517152064,
+        "md2:FLY124@57.170+4": 4.6558827512441505,
+        "md2:FLY124@61.170+4": 5.420973168554655,
+        "md2:FLY124@65.170+4": 4.757754793811478,
+        "md2:FLY124@69.170+4": 5.692029700458823,
+        "md2:FLY124@73.170+4": 4.313063488796569,
+        "md2:FLY124@77.170+4": 5.995123627344477,
+        "md2:FLY124@81.170+4": 5.057990858697104,
+        "md2:FLY124@85.170+4": 5.235162050509883,
+        "md2:FLY124@89.170+4": 6.865807087136638,
+        "md2:FLY124@93.170+4": 6.866375528098915,
+        "md2:FLY124@97.170+4": 7.72538297683907,
+        "md2:FLY124@101.170+4": 10.097109805331623
+      },
+      "in_score_table": true
+    },
+    "renault2023_piano_regimes": {
+      "display_label": "Piano",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 4.641492080587786,
+        "md2:FLY124@5.170+4": 5.733009937434023,
+        "md2:FLY124@9.170+4": 5.308255060953828,
+        "md2:FLY124@13.170+4": 5.351491077612792,
+        "md2:FLY124@17.170+4": 5.366026486407944,
+        "md2:FLY124@21.170+4": 5.04989863985435,
+        "md2:FLY124@25.170+4": 5.607880867735229,
+        "md2:FLY124@29.170+4": 4.501640353904149,
+        "md2:FLY124@33.170+4": 6.596724934071833,
+        "md2:FLY124@37.170+4": 3.8881566895842603,
+        "md2:FLY124@41.170+4": 4.727113137619127,
+        "md2:FLY124@45.170+4": 3.2739233486573336,
+        "md2:FLY124@49.170+4": 2.9258476053884714,
+        "md2:FLY124@53.170+4": 2.9834600165523204,
+        "md2:FLY124@57.170+4": 2.823232148552721,
+        "md2:FLY124@61.170+4": 2.9302941402220846,
+        "md2:FLY124@65.170+4": 2.8490125987772186,
+        "md2:FLY124@69.170+4": 3.5012382980535626,
+        "md2:FLY124@73.170+4": 2.789678477078765,
+        "md2:FLY124@77.170+4": 2.94904627849332,
+        "md2:FLY124@81.170+4": 4.312734289366405,
+        "md2:FLY124@85.170+4": 3.973061096464005,
+        "md2:FLY124@89.170+4": 3.9875977440788044,
+        "md2:FLY124@93.170+4": 4.330922535291163,
+        "md2:FLY124@97.170+4": 4.193756326456297,
+        "md2:FLY124@101.170+4": 6.95012467640044
+      },
+      "in_score_table": true
+    },
+    "stochastic": {
+      "display_label": "Proposed",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 3.114168294324868,
+        "md2:FLY124@5.170+4": 2.5503397894485587,
+        "md2:FLY124@9.170+4": 2.28636162426362,
+        "md2:FLY124@13.170+4": 2.3780128397287648,
+        "md2:FLY124@17.170+4": 2.379066665402406,
+        "md2:FLY124@21.170+4": 2.3536867031109874,
+        "md2:FLY124@25.170+4": 2.4192014664996377,
+        "md2:FLY124@29.170+4": 5.845271311741988,
+        "md2:FLY124@33.170+4": 4.383666880865846,
+        "md2:FLY124@37.170+4": 2.518344823231824,
+        "md2:FLY124@41.170+4": 2.6779856381472658,
+        "md2:FLY124@45.170+4": 2.448971310290537,
+        "md2:FLY124@49.170+4": 2.260132962287795,
+        "md2:FLY124@53.170+4": 2.810996379933586,
+        "md2:FLY124@57.170+4": 2.550199268077065,
+        "md2:FLY124@61.170+4": 2.9248981240568495,
+        "md2:FLY124@65.170+4": 2.6345710922684473,
+        "md2:FLY124@69.170+4": 2.4806019870486176,
+        "md2:FLY124@73.170+4": 3.3786794337645634,
+        "md2:FLY124@77.170+4": 2.555211127617693,
+        "md2:FLY124@81.170+4": 2.6899134881826274,
+        "md2:FLY124@85.170+4": 2.6101415796850613,
+        "md2:FLY124@89.170+4": 2.7600109104172184,
+        "md2:FLY124@93.170+4": 2.8898207737911976,
+        "md2:FLY124@97.170+4": 2.867959396235157,
+        "md2:FLY124@101.170+4": 4.927499482357542
+      },
+      "in_score_table": true
+    },
+    "stochastic_coherent": {
+      "display_label": "Proposed, no added tone variation",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 3.193623229493034,
+        "md2:FLY124@5.170+4": 8.631055486516889,
+        "md2:FLY124@9.170+4": 8.277563993594379,
+        "md2:FLY124@13.170+4": 7.591457088745997,
+        "md2:FLY124@17.170+4": 8.367674086609432,
+        "md2:FLY124@21.170+4": 7.893551178775116,
+        "md2:FLY124@25.170+4": 8.090016172535549,
+        "md2:FLY124@29.170+4": 5.937368160801501,
+        "md2:FLY124@33.170+4": 4.547854826407101,
+        "md2:FLY124@37.170+4": 2.3150048459530064,
+        "md2:FLY124@41.170+4": 2.6649342997748535,
+        "md2:FLY124@45.170+4": 2.6167828337730437,
+        "md2:FLY124@49.170+4": 2.3708445695883973,
+        "md2:FLY124@53.170+4": 2.624900064330269,
+        "md2:FLY124@57.170+4": 2.4869859100823724,
+        "md2:FLY124@61.170+4": 2.6023226212920294,
+        "md2:FLY124@65.170+4": 2.3638996150496654,
+        "md2:FLY124@69.170+4": 2.178996547175003,
+        "md2:FLY124@73.170+4": 2.91117356056714,
+        "md2:FLY124@77.170+4": 2.178309446785899,
+        "md2:FLY124@81.170+4": 2.550216108792836,
+        "md2:FLY124@85.170+4": 2.3230746001625864,
+        "md2:FLY124@89.170+4": 2.7605622466629027,
+        "md2:FLY124@93.170+4": 2.917691313662734,
+        "md2:FLY124@97.170+4": 2.818775117709804,
+        "md2:FLY124@101.170+4": 5.23118666176235
+      },
+      "in_score_table": false
+    },
+    "yang2025_phase_regimes": {
+      "display_label": "Yang carry",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 59.482064904448244,
+        "md2:FLY124@5.170+4": 2.809222678594102,
+        "md2:FLY124@9.170+4": 2.713483684548872,
+        "md2:FLY124@13.170+4": 2.8985627244167134,
+        "md2:FLY124@17.170+4": 2.900761660787568,
+        "md2:FLY124@21.170+4": 3.0256749588109964,
+        "md2:FLY124@25.170+4": 2.9756699512799987,
+        "md2:FLY124@29.170+4": 48.44752631390852,
+        "md2:FLY124@33.170+4": 2.649963986649519,
+        "md2:FLY124@37.170+4": 3.260096563011083,
+        "md2:FLY124@41.170+4": 3.0043880075357667,
+        "md2:FLY124@45.170+4": 2.7838890125675313,
+        "md2:FLY124@49.170+4": 9.881231316242719,
+        "md2:FLY124@53.170+4": 4.334939359059454,
+        "md2:FLY124@57.170+4": 3.6999504306634043,
+        "md2:FLY124@61.170+4": 4.28858272933658,
+        "md2:FLY124@65.170+4": 3.401533468003661,
+        "md2:FLY124@69.170+4": 3.0889580464943194,
+        "md2:FLY124@73.170+4": 4.719143882422886,
+        "md2:FLY124@77.170+4": 3.9996432516954727,
+        "md2:FLY124@81.170+4": 3.4069701858645627,
+        "md2:FLY124@85.170+4": 3.5828853061111863,
+        "md2:FLY124@89.170+4": 3.6499325475043007,
+        "md2:FLY124@93.170+4": 3.3265453051142746,
+        "md2:FLY124@97.170+4": 3.0204827141610804,
+        "md2:FLY124@101.170+4": 3.080586001092418
+      },
+      "in_score_table": true
+    },
+    "yang2025_regimes": {
+      "display_label": "Yang",
+      "scores_db": {
+        "md2:FLY124@1.170+4": 63.53276223110709,
+        "md2:FLY124@5.170+4": 2.923983668387702,
+        "md2:FLY124@9.170+4": 2.732989418071602,
+        "md2:FLY124@13.170+4": 2.856517836258356,
+        "md2:FLY124@17.170+4": 2.805514216103204,
+        "md2:FLY124@21.170+4": 2.911480323833826,
+        "md2:FLY124@25.170+4": 2.9184805699868734,
+        "md2:FLY124@29.170+4": 51.478988643133235,
+        "md2:FLY124@33.170+4": 2.5459927702109795,
+        "md2:FLY124@37.170+4": 3.392049391531962,
+        "md2:FLY124@41.170+4": 2.9821754058802052,
+        "md2:FLY124@45.170+4": 2.8164057873997264,
+        "md2:FLY124@49.170+4": 10.943237669886624,
+        "md2:FLY124@53.170+4": 4.381090620379324,
+        "md2:FLY124@57.170+4": 3.688229280277631,
+        "md2:FLY124@61.170+4": 4.329694611694883,
+        "md2:FLY124@65.170+4": 3.3809658485287253,
+        "md2:FLY124@69.170+4": 3.078057986484017,
+        "md2:FLY124@73.170+4": 4.741362324417811,
+        "md2:FLY124@77.170+4": 3.942930926233628,
+        "md2:FLY124@81.170+4": 3.4081095966096826,
+        "md2:FLY124@85.170+4": 3.6051055948348942,
+        "md2:FLY124@89.170+4": 3.617088333691262,
+        "md2:FLY124@93.170+4": 3.353569356072331,
+        "md2:FLY124@97.170+4": 3.018276195886536,
+        "md2:FLY124@101.170+4": 2.9744031415809618
+      },
+      "in_score_table": true
+    }
+  },
+  "md2_historical_125_7200_hz_not_aggregated": {
+    "stochastic": {
+      "display_label": "Proposed",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 2.4750674951535006,
+          "sd": 0.6944768952541631,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.499678108841181,
+          "sd": 0.7094657224015659,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 2.2079872687657676,
+          "sd": 0.06420793974319895,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 2.777245379984379,
+          "sd": 1.1081198171211513,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "stochastic_coherent": {
+      "display_label": "Proposed, no added tone variation",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 3.2863277540757108,
+          "sd": 1.6456766474350208,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.423932870849967,
+          "sd": 0.7872600486807443,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 5.9109402894973755,
+          "sd": 0.2570769321815417,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 2.7989884838461876,
+          "sd": 1.1398873060063202,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "yang2025": {
+      "display_label": "Yang",
+      "replayed": false,
+      "groups": {
+        "all": {
+          "mean": 2.934827448083804,
+          "sd": 0.5870928530665989,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.9918718934059143,
+          "sd": 0.6384058269538423,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 3.1069208284219108,
+          "sd": 0.1308586495331027,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 2.448509596288204,
+          "sd": 0.6434589919122818,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "yang2025_phase": {
+      "display_label": "Yang carry",
+      "replayed": false,
+      "groups": {
+        "all": {
+          "mean": 2.917345263637029,
+          "sd": 0.5759680491066184,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.989470276981592,
+          "sd": 0.6136893084603449,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 3.0582159558931985,
+          "sd": 0.2053806084967435,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 2.417539171874523,
+          "sd": 0.640788901383885,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "lee2026_gp": {
+      "display_label": "GP white",
+      "replayed": false,
+      "groups": {
+        "all": {
+          "mean": 4.4319897798391485,
+          "sd": 1.4584683332237622,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 5.029855981469154,
+          "sd": 1.442699384517644,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 2.909890959660212,
+          "sd": 0.08639687026383985,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 4.323673203587532,
+          "sd": 0.8666909126506631,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "lee2026_gp_colored": {
+      "display_label": "GP colour",
+      "replayed": false,
+      "groups": {
+        "all": {
+          "mean": 3.318697961477133,
+          "sd": 1.3363569717534431,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.8533024303615093,
+          "sd": 1.1330707197565426,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 5.082059144973755,
+          "sd": 0.22001233907929912,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 2.5352383106946945,
+          "sd": 0.43554671699694625,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "doerfler2026_eone": {
+      "display_label": "EONE",
+      "replayed": false,
+      "groups": {
+        "all": {
+          "mean": 3.0370379938529086,
+          "sd": 1.6632417334851906,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.183842096477747,
+          "sd": 0.9066690670654527,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 5.491676847139995,
+          "sd": 0.20065622142803385,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 2.767863303422928,
+          "sd": 1.687093828801975,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "yang2025_regimes": {
+      "display_label": "Yang",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 6.808059066534042,
+          "sd": 13.769284885965632,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.8102291002869606,
+          "sd": 0.36270733633588226,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 2.2492003440856934,
+          "sd": 0.05216699023675651,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 29.637667015194893,
+          "sd": 27.5236730599324,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "yang2025_phase_regimes": {
+      "display_label": "Yang carry",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 6.601823041072259,
+          "sd": 13.106241426936895,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.8178915046155453,
+          "sd": 0.35048574609738226,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 2.2697924077510834,
+          "sd": 0.05499505812496467,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 28.235595136880875,
+          "sd": 26.32306884078649,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "lee2026_gp_regimes": {
+      "display_label": "GP white",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 4.587242956344898,
+          "sd": 1.4856526854292478,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 5.130654912441969,
+          "sd": 1.5465342868974197,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 3.264898339907328,
+          "sd": 0.17658904235804074,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 4.3971120566129684,
+          "sd": 1.123349007374249,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "lee2026_gp_colored_regimes": {
+      "display_label": "GP colour",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 2.8446053805259557,
+          "sd": 1.206871071295677,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.8823448549956083,
+          "sd": 1.0892441576532133,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 2.385798821846644,
+          "sd": 0.10172219737439675,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 3.381857320666313,
+          "sd": 2.3183720862527637,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "doerfler2026_eone_regimes": {
+      "display_label": "EONE",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 2.445827684723414,
+          "sd": 0.8531454932097802,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.383506640791893,
+          "sd": 0.7862799129260604,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 2.3775272965431213,
+          "sd": 0.05242509504733189,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 2.7975624427199364,
+          "sd": 1.6657476520802679,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "doerfler2026_ptr_regimes": {
+      "display_label": "PTR",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 5.434752157101264,
+          "sd": 1.422825852160926,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 4.689888037741184,
+          "sd": 0.654871471475762,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 7.507875760396321,
+          "sd": 0.2153320684900791,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 5.304523229598999,
+          "sd": 1.7525313060555174,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "doerfler2026_hpn_regimes": {
+      "display_label": "HPN",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 2.9927855351796517,
+          "sd": 0.7731733357015187,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 2.786447647958994,
+          "sd": 0.7835001954804509,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 3.6522689958413443,
+          "sd": 0.15199861223893468,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 2.828911893069744,
+          "sd": 0.8608493615299545,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    },
+    "renault2023_piano_regimes": {
+      "display_label": "Piano",
+      "replayed": true,
+      "groups": {
+        "all": {
+          "mean": 3.618675078337009,
+          "sd": 1.0593200915625056,
+          "n": 26,
+          "pairs": 104
+        },
+        "cruise": {
+          "mean": 3.3740749172866344,
+          "sd": 1.1758137046266925,
+          "n": 16,
+          "pairs": 64
+        },
+        "standby": {
+          "mean": 4.486425856749217,
+          "sd": 0.21949323002924565,
+          "n": 6,
+          "pairs": 24
+        },
+        "transition": {
+          "mean": 3.2954495549201965,
+          "sd": 0.6276694306722195,
+          "n": 4,
+          "pairs": 16
+        }
+      }
+    }
+  }
+}

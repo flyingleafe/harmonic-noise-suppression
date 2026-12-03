@@ -1,0 +1,205 @@
+## Drone recordings {#survey}
+
+```{=html}
+<style>
+#survey .sv {font-size:17px; line-height:1.25; color:#162940; font-variant-numeric:tabular-nums;}
+#survey .sv-controls {display:flex; align-items:center; gap:16px; margin-bottom:14px;}
+#survey .sv select, #survey .sv-reset {font:inherit; color:inherit; background:white; border:1px solid #a6bac1; border-radius:5px; padding:5px 9px;}
+#survey .sv-reset {cursor:pointer;}
+#survey .sv-main {display:grid; grid-template-columns:2.05fr 1fr; gap:22px;}
+#survey .sv h3 {margin:0 0 6px; font-size:17px; letter-spacing:0;}
+#survey .sv-grid {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; margin-bottom:13px;}
+#survey .sv-tile {isolation:isolate; position:relative; height:85px; min-width:0; border:0; border-radius:5px; background:#ddd; padding:4px; cursor:pointer; font-family:inherit; font-size:16px; font-weight:600; line-height:1.12; color:#10273a;}
+#survey .sv-colours {position:absolute; inset:0; overflow:hidden; display:flex; border-radius:inherit; z-index:-1;}
+#survey .sv-colours i {height:100%; flex-shrink:0;}
+#survey .sv-name {background:rgba(255,255,255,.90); border-radius:3px; padding:1px 3px; box-decoration-break:clone;}
+#survey .sv-tile[data-active="true"], #survey .sv-tile:focus-visible {outline:3px solid #0d273d; outline-offset:-3px; z-index:1;}
+#survey .sv-readout {border-left:2px solid #cedbdd; padding-left:17px;}
+#survey .sv-readout h3 {font-size:22px; margin:0 0 3px;}
+#survey .sv-total {font-weight:700; color:#076c64;}
+#survey .sv-readout p, #survey .sv-foot {font-size:15px; color:#40546e; margin:7px 0;}
+#survey .sv table {width:100%; font-size:16px; border-collapse:collapse; margin:12px 0 6px;}
+#survey .sv th, #survey .sv td {font-weight:normal; padding:4px 1px; text-align:right; border:0; border-bottom:1px solid #e0e7e9;}
+#survey .sv th {font-size:14px; color:#526777;}
+#survey .sv td:first-child, #survey .sv th:first-child {text-align:left;}
+#survey .sv-swatch {display:inline-block; width:.85em; height:.85em; margin-right:6px; border:1px solid #88999d; border-radius:2px; vertical-align:-1px;}
+#survey .sv-foot {margin:3px 0;}
+</style>
+```
+
+{{< include assets/survey-data.inc >}}
+
+```{=html}
+<div class="sv" id="survey-map">
+  <div class="sv-controls"><label>Colour by <select aria-label="Categorical split"></select></label><button type="button" class="sv-reset">All recordings</button></div>
+  <div class="sv-main"><div class="sv-plane"></div><div class="sv-readout" role="region" aria-label="Dataset breakdown" aria-live="polite"></div></div>
+  <p class="sv-foot">Each tile is a drone dataset. Colour width shows the share of recordings. Hover or tap a tile. <a href="assets/survey-classifications.json">Recording labels and evidence</a></p>
+</div>
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById("survey-profiles").textContent);
+  const node = (tag,text,cls) => {
+    const el=document.createElement(tag);
+    if(text!==undefined) el.textContent=text;
+    if(cls) el.className=cls;
+    return el;
+  };
+  const sources = {
+    "AIRA-UAS-frames": ["AIRA-UAS", "14 drone captures with an eight-mic onboard array; seven controls are separate. No released speed track."],
+    "ANU-drone-motor-current-frames": ["ANU motor current", "Eleven motor-current runs with 30 mounted microphones and two unused inputs. Current is a setpoint, not shaft speed."],
+    "AVQ": ["AVQ", "Onboard eight-mic ring, two recording scenarios. Six fixed-throttle recordings use three settings (50%, 100%, 150%); some include speech."],
+    "AuDroK-frames": ["AuDroK", "Existing recordings grouped this week: 546 chamber phases plus 56 Dresden flights. Time uses one primary stream per phase or flight."],
+    "Chirocopter-frames": ["Chirocopter", "14 flights with onboard ultrasound for bat research. Eight baffle noise tests and 14 log-only entries are separate. Motor command codes are not RPM."],
+    "D3SET-frames": ["D3SET", "32 field observations counted once on the onboard timeline. Blade-pass rates were adjusted to audio peaks. One paired ground recorder could not be aligned; its take still has onboard speed labels."],
+    "DREGON-frames": ["DREGON", "21 tethered motor runs and 10 powered flights on an eight-mic array. Flight speeds can be measured or commanded; bench labels are nominal."],
+    "DroneAudioSet": ["DroneAudioSet", "Existing audio: 560 segments across 80 configurations and two throttle labels. Three recorders count once; time uses the centre mic. The number of motor starts is unknown."],
+    "IDMT-Berne-frames": ["IDMT Berne", "12 continuous runs from eight flights and 163 source segments. Eight external mics with position and direction, but no rotor speed."],
+    "KULeuven-UAV-egonoise-frames": ["KU Leuven", "Three fixed settings with a 16-mic onboard array and an external speech reference. Speed is a run mean."],
+    "michaels-frames": ["Michael’s M100 · array", "Two flights with an eight-mic onboard boom array and measured motor feedback. The audio was cropped when aligning it to the motor clock."],
+    "michaels-test-frames": ["Michael’s M100 · mono", "Two held-out mono flights with motor-speed feedback. Exact microphone coordinates are unavailable."],
+    "new_motor_data-frames": ["November M100", "Added this week: two propeller flights and one bare-motor bench recording. Stereo audio and four measured speeds from the motor packets."],
+    "QMUL-bird-drone-frames": ["QMUL bird and drone", "Six powered drone observations with a suspended mic; the drone-off and playback files are separate."],
+    "QMUL-insitu-aerial-frames": ["QMUL aerial field audio", "Three hover observations with suspended and ground microphones. Producer cues identify pairs but not phase; time uses the suspended mic only."],
+    "SDU-DroneBatArray-frames": ["SDU DroneBatArray", "Four drone recordings: suspended four-mic array or separate mono mic. Includes a sonar co-recording; derived files and a control are separate."],
+    "SPCUP19-frames": ["SPCup19", "60 grouped drone observations from several teams, including AGH, Maverick and NSS. The ChuMS array files are time-aligned and counted by observation."],
+    "Salford-DroneNoise-frames": ["Salford", "18 nine-mic events and two mono hovers recorded from the ground, without rotor-speed telemetry. The nine calibrations are not counted."],
+    "UaVirBASE-frames": ["UaVirBASE", "Acquired and pinned this week: 128 drone takes and four ambient controls. Eight synchronized mast channels; weather and pose are not rotor telemetry."],
+    "zenodo_drone_noises": ["Acoustic Sensing", "Two original stand recordings. Five other survey clips are AVQ copies and do not add observation time."],
+  };
+  // The tile list is constructed once. Only the coloured partition changes.
+  const ids = Object.keys(data.originals);
+  const fields = {
+    environment:"Recording conditions",
+    rig_mount:"Airframe support", speed_regime:"Rotor speed", relative_motion:"Rotor motion relative to microphones",
+    n_active:"Number of active rotors", n_rotors:"Number of rotors on the aircraft",
+    estimated_rotors:"Number of speeds estimated together", rotor_activity:"Which rotors run",
+    propulsion:"Propellers or bare motors", speed_supplied:"Rotor speed supplied by the source",
+    supplied_kind:"Type of supplied speed", sound_content:"Other sounds",
+    blade_count:"Blades per rotor", wind:"Wind noise", acoustic_rate:"Speed estimate from sound",
+  };
+  const order = {
+    environment:["outdoors","indoors","anechoic"],
+    rig_mount:["fixed_stand","tethered","grounded","handheld","free_flight"],
+    speed_regime:["constant","near_steady","variable","mixed","off"], relative_motion:["fixed","moving","mixed"],
+    n_active:["0","1","2","3","4"], estimated_rotors:["0","1","2","3","4"],
+    sound_content:["drone_only","co_recorded","digital_mix","both","no_drone"],
+  };
+  const names = {
+    fixed_stand:"Fixed stand", free_flight:"Free flight", grounded:"On the ground", handheld:"Hand-held",
+    constant:"Constant", near_steady:"Near-steady, with drift", variable:"Variable", mixed:"Mixed", fixed:"Fixed relative to mics", moving:"Moving relative to mics",
+    all:"All rotors", single:"One rotor", motor_only:"Bare motors",
+    drone_only:"Drone sound only", co_recorded:"Other sound recorded with drone", digital_mix:"Other sound added later",
+    both:"Recorded together and mixed later", no_drone:"No drone sound", semi_anechoic:"Semi-anechoic room",
+    anechoic:"Anechoic room", not_significant:"Not significant", bpf:"Blade-pass frequency",
+    "measured+command":"Measured and commanded", command:"Commanded", run_average:"Mean for the run",
+    resolved:"Resolved", partial:"Partly resolved", unresolved:"Assessed, none accepted",
+    too_short:"Too short to assess", unassessed:"Not assessed", not_applicable:"Not applicable",
+    unknown:"Unclear", discordant:"Recorders disagree", not_supplied:"No speed supplied",
+    varies_by_mic:"Depends on microphone", wind_on_some_mics:"Wind on some microphones", buffeting_like:"Buffeting-like rumble; cause uncertain",
+    suspended_untracked:"Suspended; motion not tracked",
+    low_residual_lf:"Low rumble outside rotor tones",
+  };
+  const neutral = {unknown:"#d1d7db", unassessed:"#d1d7db", not_applicable:"#e9edef", discordant:"#97929f",suspended_untracked:"#abb5bd"};
+  const palette = ["#55aea6","#edb066","#88a2d1","#c28ab7","#88bf72","#df8079","#e6cf66","#83b8d2","#a99ac7"];
+  const fieldLabels = {wind:{mixed:"Intermittent in time"}, speed_regime:{mixed:"Steady and changing intervals"},
+                       environment:{indoors:"Indoors (regular room)",anechoic:"Anechoic / semi-anechoic"}, blade_count:{"0":"No propeller"}};
+  const label = value => fieldLabels[menu.value]?.[value] ?? names[value] ?? value[0].toUpperCase()+value.slice(1).replaceAll("_"," ");
+  const root = document.getElementById("survey-map");
+  const plane = root.querySelector(".sv-plane"), side = root.querySelector(".sv-readout");
+  const menu = root.querySelector("select"), tiles = new Map();
+  for(const [key,name] of Object.entries(fields)) menu.add(new Option(name,key));
+  let selected = null, byDataset, overall, categories, colours;
+  const blank = () => [0,0,0,0]; // counts, counts with duration, seconds, aligned seconds
+  function add(bins, value, amount) {
+    if (!bins.has(value)) bins.set(value,blank());
+    const bin=bins.get(value);
+    for (let i=0;i<4;i++) bin[i]+=amount[i];
+  }
+  const time = s => s >= 3600 ? `${(s/3600).toFixed(2)} h` : s >= 60 ? `${(s/60).toFixed(1)} min` : `${Number(s.toFixed(2))} s`;
+  const duration = ([n,known,s]) => !n ? "0 s" : !known ? "Unknown" : time(s)+(known<n ? " (partial)" : "");
+  const grid=node("div",undefined,"sv-grid");
+  plane.append(grid);
+  for (const id of ids) {
+    const tile=node("button",undefined,"sv-tile");
+    tile.type="button"; tile.dataset.dataset=id;
+    const strips=node("span",undefined,"sv-colours"); strips.setAttribute("aria-hidden","true");
+    tile.append(strips,node("span",sources[id][0],"sv-name"));
+    const choose=()=>inspect(id);
+    tile.addEventListener("pointerenter", e=>{if(e.pointerType!=="touch") choose();});
+    tile.addEventListener("pointerleave", e=>{if(e.pointerType!=="touch" && selected===id) inspect(null);});
+    tile.addEventListener("focus",choose);
+    tile.addEventListener("blur",()=>{if(selected===id) inspect(null);});
+    tile.addEventListener("click",choose);
+    grid.append(tile); tiles.set(id,tile);
+  }
+  function inspect(id) {
+    if(selected) tiles.get(selected).dataset.active="false";
+    selected=id;
+    if(id) tiles.get(id).dataset.active="true";
+    const bins=id ? byDataset.get(id) : overall;
+    const total=blank(); for (const a of bins.values()) for(let i=0;i<4;i++) total[i]+=a[i];
+    const description=id ? sources[id][1] : "One audio stream per take, chamber phase or released segment. Copies and remixes are not added.";
+    const table=node("table"); table.setAttribute("aria-label",fields[menu.value]);
+    table.createTHead().insertRow().append(node("th","Category"),node("th","Clips"),node("th","Duration"));
+    const body=table.createTBody();
+    for(const value of categories) {
+      const a=bins.get(value) ?? blank();
+      const entry=body.insertRow(), swatch=node("span",undefined,"sv-swatch");
+      swatch.style.background=colours.get(value);
+      entry.insertCell().append(swatch,label(value));
+      entry.insertCell().textContent=a[0].toLocaleString("en");
+      entry.insertCell().textContent=duration(a);
+    }
+    side.replaceChildren(node("h3",id ? sources[id][0] : "All recordings"),
+      node("strong",`${total[0].toLocaleString("en")} clips · ${duration(total)}`,"sv-total"),table,node("p",description));
+    const basis = new Map();
+    for (const ds of (id ? [id] : ids)) {
+      for (const [kind,n] of Object.entries(data.provenance[ds][menu.value] ?? {}))
+        basis.set(kind,(basis.get(kind) ?? 0)+n);
+    }
+    if(basis.size) {
+      const names={acoustic:"from sound",source:"from source records",telemetry:"from telemetry","cross-view":"from microphone comparisons",stock_configuration:"inferred from the stock propeller",flight_protocol:"inferred from the flight procedure"};
+      side.append(node("p","Reviewed: "+[...basis].map(([k,n])=>`${n} ${names[k]}`).join("; ")+"."));
+    }
+    if(id==="michaels-frames") side.append(node("p",`${time(total[3])} after alignment.`));
+    if(menu.value==="speed_regime") side.append(node("p","A fixed throttle setting counts as steady. Sound-based labels describe the main rotor tones, not exact speeds for each motor."));
+    if(menu.value==="wind") side.append(node("p","Wind noise means buffeting at the microphone, not wind reported at the site."));
+    if(menu.value==="estimated_rotors") side.append(node("p","Maximum number of rotor speeds estimated in one window. Duration is the full recording, not time with an estimate."));
+  }
+  function partition() {
+    const field=menu.value;
+    byDataset=new Map(); overall=new Map(); const present=new Set();
+    for(const id of ids) {
+      const rows=data.originals[id], col=data.fields.indexOf(field);
+      const bins=new Map(); byDataset.set(id,bins);
+      for(const row of rows) {
+        const value=field==="environment" && row[col]==="semi_anechoic" ? "anechoic" : row[col];
+        const counts=row.slice(-4);
+        add(bins,value,counts); present.add(value);
+        add(overall,value,counts);
+      }
+    }
+    categories=[...new Set([...(order[field] ?? []), ...[...present].sort((a,b)=>a.localeCompare(b,"en",{numeric:true}))])];
+    categories=[...categories.filter(v=>!(v in neutral)),...categories.filter(v=>v in neutral)];
+    colours=new Map(categories.map((v,i)=>[v,neutral[v] ?? palette[i%palette.length]]));
+    for(const [id,tile] of tiles) {
+      const bins=byDataset.get(id), n=[...bins.values()].reduce((sum,a)=>sum+a[0],0);
+      const strips=categories.filter(v=>bins.has(v)).map(v=>{
+        const strip=node("i"); strip.dataset.category=v;
+        strip.style.width=`${100*bins.get(v)[0]/n}%`; strip.style.background=colours.get(v);
+        return strip;
+      });
+      tile.querySelector(".sv-colours").replaceChildren(...strips);
+    }
+    inspect(selected);
+  }
+  menu.addEventListener("change",partition);
+  root.querySelector(".sv-reset").addEventListener("click",()=>inspect(null));
+  partition();
+})();
+</script>
+```
+
+::: {.notes}
+Only original drone recordings are included. One observation is a take, a chamber phase or a released source segment. One audio stream supplies the duration. Fixed dataset tiles show disjoint categories. “Unclear” is not a negative result. The side panel counts reviewed classifications separately from the pinned source labels.
+:::

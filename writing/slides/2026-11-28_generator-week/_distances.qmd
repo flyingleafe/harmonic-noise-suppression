@@ -1,0 +1,24 @@
+## Spectral distance on held-out clips {#distances}
+
+<div class="distance-views">
+<div style="display:flex;align-items:center;gap:.55em;margin-bottom:5px;font-size:19px">
+<label for="distance-view">Show</label>
+<select id="distance-view" onchange="this.closest('.distance-views').querySelectorAll('[data-distance-view]').forEach(panel => panel.hidden = panel.dataset.distanceView !== this.value)">
+<option value="datasets">Datasets + overall means</option>
+<option value="averages">Averages by recording type</option>
+<option value="setups">Recording setups</option>
+</select>
+<span>125 Hz–3.6 kHz · dB · lower is better</span>
+</div>
+<img data-distance-view="datasets" src="assets/joint-distance-datasets.svg" width="1182" alt="Held-out spectral distance by dataset. DREGON pools stand and flight; flight-only datasets are below the divider. Final rows show clip-weighted and dataset-weighted means.">
+<img data-distance-view="averages" src="assets/joint-distance-means.svg" width="1156" alt="Clip-weighted and dataset-weighted distances for constant-speed recordings, flight recordings, all available clips, and matched clips." hidden>
+<img data-distance-view="setups" src="assets/joint-distance-matrix.svg" width="1182" alt="Held-out spectral distance by recording setup. Constant-speed recordings are above the divider and flight recordings below it." hidden>
+</div>
+
+<div style="font-size:18px"><b>Micro:</b> equal clips. <b>Macro:</b> equal datasets. <b>—</b> no score; <b>*</b> partial; <b>†</b> sensitive to microphone geometry. <a href="assets/joint-distance-clips.tsv">Clip scores</a> · <a href="assets/joint-distance-data.json">Sources</a></div>
+
+::: {.notes}
+A cell is the mean over available clips. No gain is fitted to evaluation audio. The score is the RMS log power ratio across Welch bins for each microphone, then averaged over microphones and repeated draws. Audio at 16 kHz; 4,096-sample Hann windows; hop 1,024; no detrending. Both spectra receive an additive floor of 10⁻¹⁰ times mean in-band reference power. Constant-speed recordings include Salford steady hover. MD2 uses FLY125 fits and 26 windows from FLY124, a separate flight. November M100 and D3SET use held-out intervals from the fitted flight. The DREGON flight evaluation uses the stand-fitted rotor model with a wind component fitted on other flight intervals. Wider-band and third-octave scores are not pooled here.
+
+Macro counts each source dataset once. DREGON pools the stand and flight clips; Recording setups shows them separately. DroneAudioSet pools two setups. Signal Processing Cup includes the AGH quad, five AGH motor-4 excerpts, Maverick and NSS. All available has different coverage by method. Same clips compares the nine methods on their exact shared excerpts and excludes geometry-sensitive GP fits. Removing added tone variation and reusing the older DREGON fit are controls, not separate model families. Windows from one flight are not independent flights.
+:::

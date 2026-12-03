@@ -82,3 +82,7 @@ fail on a missing key. :data:`.render.READABLE_SCHEMAS` lists it:
 :func:`.render.render_noise` draws it; the identifiability gate reads it
 through its own v4 path.
 """
+
+FIT_SCHEMA_V4_GEARED = "noise-v4-fit/4"
+"""Ratio-locked drive family: older readers must reject, not render the drive on the propeller shaft."""
+V4_RENDER_SCHEMAS = (FIT_SCHEMA_V4, FIT_SCHEMA_V4_GEARED)

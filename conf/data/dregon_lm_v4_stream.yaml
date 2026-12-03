@@ -1,7 +1,7 @@
 # DREGON-LM-V4 streamed straight from the dload store (no datasets/ checkout
 # needed): dload datasets DREGON-LM-V4-train / DREGON-LM-V4-valid, one sample
 # per key (fields named by file stem: mixture = wav bytes, rps = npy),
-# decoded by data_processing.streams.DloadFrameDataset into Frames
+# decoded by data_processing.frame_datasets.DloadFrameDataset into Frames
 # structurally identical to conf/data/dregon_lm_v4.yaml's
 # DregonLMFrameDataset output. Versions resolve via the repo-root dload.lock
 # pin (else refs/latest); pass version: <sha-prefix> to override.
@@ -11,7 +11,7 @@
 # samples_per_validation (top-level Hydra field) — same contract as the
 # online-mix configs. Valid is a finite, ordered pass per validation.
 train:
-  _target_: data_processing.streams.DloadFrameDataset
+  _target_: data_processing.frame_datasets.DloadFrameDataset
   params:
     dataset: DREGON-LM-V4-train
     n_fft: 2048
@@ -25,7 +25,7 @@ train:
     repeat: true
   iterable: true
 valid:
-  _target_: data_processing.streams.DloadFrameDataset
+  _target_: data_processing.frame_datasets.DloadFrameDataset
   params:
     dataset: DREGON-LM-V4-valid
     n_fft: 2048

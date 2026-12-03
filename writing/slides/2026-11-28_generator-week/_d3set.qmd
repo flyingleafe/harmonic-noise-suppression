@@ -1,0 +1,29 @@
+## D3SET: two views of one flight {#d3set}
+
+```{=html}
+<div style="display:grid;grid-template-columns:350px minmax(0,1fr);gap:28px;align-items:start">
+  <div>
+    <img src="assets/.cache/d3set-drone.jpg" alt="Paper Fig. 4 left: modified Holybro X500 V2 with an onboard microphone beside its landing gear." style="display:block;width:318px;margin:0">
+    <p style="font-size:.69em;margin:4px 0 11px"><strong>One onboard microphone</strong></p>
+    <div style="display:flex;gap:14px;align-items:center">
+      <img src="assets/.cache/d3set-array.jpg" alt="Paper Fig. 4 right: 16 ground microphones on two stacked rings." style="display:block;width:149px;margin:0">
+      <p style="font-size:.69em;margin:0"><strong>16 microphones<br>on the ground</strong></p>
+    </div>
+    <p class="small" style="margin:8px 0 0"><a href="https://arxiv.org/abs/2602.09991v1">Marcoux &amp; Grondin (2026), Fig. 4</a></p>
+  </div>
+  <div>
+    <img src="assets/.cache/d3set-flight.png" alt="D3SET onboard spectrogram and four blade-passing frequency estimates plotted below on the same 0–8 second clip clock." style="display:block;width:100%;max-width:none;margin:0">
+    <div style="display:flex;gap:14px;align-items:center;margin:-2px 0 8px 10.6%">
+      <audio controls preload="metadata" data-comparison-src="assets/.cache/d3set-flight.wav" src="assets/.cache/d3set-flight.wav?level=loud" aria-label="Play the plotted eight seconds of onboard drone sound" style="width:245px;height:38px;flex:none"></audio>
+      <label class="small cg-level">Playback <select data-playback-level><option value="0">Louder (per clip)</option><option value="1">Comparison levels</option></select></label>
+    </div>
+    <p class="small" style="margin:0 0 0 10.6%">Blade-passing frequencies are estimated from motor commands and adjusted to match the sound, not measured in flight.</p>
+  </div>
+</div>
+```
+
+::: {.notes}
+The setup comes from Fig. 4 on PDF page 4 of [François Marcoux and François Grondin, *Acoustic Drone Package Delivery Detection*, arXiv:2602.09991v1](https://arxiv.org/pdf/2602.09991v1). The two panels reproduce the original labelled photographs for private viewing; the dataset license does not cover the paper. The authors used claps to synchronize the two audio recorders. Only the onboard recording is plotted or played here.
+
+Source: [IntRoLab D3SET, `Flights/Training/25 oct`](https://github.com/introlab/d3set/tree/b7f80cfbb1393ed490a8677cb1550ed95b076718/Flights/Training/25%20oct), GPL-3.0. This recording is 8 kHz mono. Plot and playback use samples 384,000 to 447,999 (48–56 s). The plot uses the original gain. Playback is louder by default; choose “Comparison levels” for the original signal. The four blade-pass estimates are in hertz. Their timestamps are milliseconds from the first WAV sample, so the plotted time is `TIMESTAMP / 1000 − 48`. The authors calibrated motor commands with an optical tachometer on the bench and adjusted the estimates against the flight audio.
+:::

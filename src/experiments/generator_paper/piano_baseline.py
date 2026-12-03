@@ -1,8 +1,9 @@
 """Published DDSP-Piano (Renault, Mignot & Roebel, JAES 2023) on rotor RPS.
 
-The native dafx22 graph sees four sustained voices and one recording-environment
-ID per microphone. Its only training target is that microphone's mixed audio.
-TensorFlow/DDSP and the piano checkout are needed only to fit or load this arm.
+The default dafx22 adapter sees four sustained voices and one recording-
+environment ID per microphone. Its only training target is that microphone's
+mixed audio. TensorFlow/DDSP and the piano checkout are needed only to fit or
+load this arm.
 """
 
 from __future__ import annotations
@@ -34,11 +35,10 @@ UPSTREAM_COMMIT = "e868b7ccd3fe31b39132048a72561d7fcf1b465f"
 DDSP_VERSION = "3.7.0"
 _CONFIG = "ddsp_piano/configs/dafx22.gin"
 _SCHEMA = "generator-paper-ddsp-piano/1"
-_SR, _FRAME_RATE, _VOICES = 16_000, 250, 4
+_SR, _FRAME_RATE, _DEFAULT_VOICES = 16_000, 250, 4
 _HOP = _SR // _FRAME_RATE
 _SEGMENT_S, _OVERLAP = 3, 0.5
-_SEGMENT_SAMPLES = _SEGMENT_S * _SR
-_SEGMENT_HOP = int(_SEGMENT_SAMPLES * (1 - _OVERLAP))
+_SEGMENT_FRAMES = _SEGMENT_S * _FRAME_RATE
 _VELOCITY = 64 / 127
 _LEARNING_RATES = (1e-3, 1e-5, 1e-3)
 _PHASE_NAMES = ("amplitude_noise", "frequency_tuning", "amplitude_noise")
@@ -154,11 +154,11 @@ def _device(tf: Any, device: str) -> str:
     return f"/GPU:{gpu}"
 
 
-def _conditioning(rps: np.ndarray) -> np.ndarray:
+def _conditioning(rps: np.ndarray, n_voices: int = _DEFAULT_VOICES) -> np.ndarray:
     """Native (frames, voices, pitch/velocity) control, sampled at 0, 4, ... ms."""
     rps = np.asarray(rps)
-    if rps.ndim != 2 or rps.shape[0] != _VOICES or not rps.shape[1]:
-        raise ValueError("DDSP-Piano requires four nonempty, audio-rate RPS tracks")
+    if rps.ndim != 2 or rps.shape[0] != n_voices or not rps.shape[1]:
+        raise ValueError(f"DDSP-Piano requires {n_voices} nonempty, audio-rate RPS tracks")
     if not np.isfinite(rps).all() or np.any(rps <= 0):
         raise ValueError("DDSP-Piano RPS must be finite and strictly positive")
     pitch = 69 + 12 * (np.log2(rps[:, ::_HOP].T, dtype=np.float64) - math.log2(440))
@@ -173,14 +173,14 @@ def _duration(n_frames: int) -> float:
     return math.nextafter(n_frames / _FRAME_RATE, math.inf)
 
 
-def _model(native: _Native, n_mics: int, *, inference: bool) -> Any:
+def _model(native: _Native, n_mics: int, n_voices: int, *, inference: bool) -> Any:
     gin = native.gin
     with _GIN_LOCK:
         gin.clear_config()
         try:
             gin.parse_config_file(str(native.config))
             gin.bind_parameter("%n_instruments", n_mics)
-            gin.bind_parameter("%n_synths", _VOICES)
+            gin.bind_parameter("%n_synths", n_voices)
             gin.bind_parameter("%inference", inference)
             gin.bind_parameter("sub_modules.MultiInstrumentReverb.inference", inference)
             return native.models.get_model()
@@ -195,7 +195,8 @@ def _build(tf: Any, model: Any, batch_size: int) -> None:
     model(
         {
             "conditioning": tf.broadcast_to(
-                tf.constant([45.0, _VELOCITY], dtype=tf.float32), (batch_size, 1, _VOICES, 2)
+                tf.constant([45.0, _VELOCITY], dtype=tf.float32),
+                (batch_size, 1, model.n_synths, 2),
             ),
             "pedal": tf.zeros((batch_size, 1, 4), dtype=tf.float32),
             "piano_model": tf.zeros((batch_size, 1), dtype=tf.int32),
@@ -204,16 +205,18 @@ def _build(tf: Any, model: Any, batch_size: int) -> None:
     )
 
 
-def _prepare_tracks(native: _Native, clips: list[FlightClip], n_mics: int, path: Path) -> None:
+def _prepare_tracks(
+    native: _Native, clips: list[FlightClip], n_mics: int, n_voices: int, path: Path
+) -> None:
     """Use upstream's preprocessed-dataset input, without MIDI conversion or MAESTRO."""
     tf = native.tf
-    controls = [_conditioning(clip.rps) for clip in clips]
+    controls = [_conditioning(clip.rps, n_voices) for clip in clips]
 
     def tracks() -> Iterator[dict[str, Any]]:
         for clip, conditioning in zip(clips, controls, strict=True):
             n_frames = len(conditioning)
             pedal = np.zeros((n_frames, 4), dtype=np.float32)
-            polyphony = np.full(n_frames, _VOICES, dtype=np.int32)
+            polyphony = np.full(n_frames, n_voices, dtype=np.int32)
             for mic in range(n_mics):
                 yield {
                     "audio": np.asarray(clip.audio[mic], dtype=np.float32),
@@ -226,7 +229,7 @@ def _prepare_tracks(native: _Native, clips: list[FlightClip], n_mics: int, path:
 
     signature = {
         "audio": tf.TensorSpec((None,), tf.float32),
-        "conditioning": tf.TensorSpec((None, _VOICES, 2), tf.float32),
+        "conditioning": tf.TensorSpec((None, n_voices, 2), tf.float32),
         "pedal": tf.TensorSpec((None, 4), tf.float32),
         "polyphony": tf.TensorSpec((None,), tf.int32),
         "piano_model": tf.TensorSpec((), tf.int32),
@@ -237,26 +240,34 @@ def _prepare_tracks(native: _Native, clips: list[FlightClip], n_mics: int, path:
     dataset.apply(tf.data.experimental.assert_cardinality(len(clips) * n_mics)).save(str(path))
 
 
-def _training_data(native: _Native, path: Path, batch_size: int, *, shuffle: bool) -> Any:
+def _training_data(
+    native: _Native,
+    path: Path,
+    batch_size: int,
+    *,
+    shuffle: bool,
+    n_voices: int,
+    segment_seconds: float,
+) -> Any:
     tf = native.tf
     dataset = native.data.get_training_dataset(
         str(path),
         batch_size=batch_size,
-        max_polyphony=_VOICES,
+        max_polyphony=n_voices,
         shuffle=shuffle,
-        duration=_SEGMENT_S,
+        duration=segment_seconds,
         overlap=_OVERLAP,
         sample_rate=_SR,
         frame_rate=_FRAME_RATE,
     )
 
     def onset(batch):
-        # Each independent recurrent example starts with four already active
+        # Each independent recurrent example starts with already active
         # rotors. An overlapping crop must not remove the fixed first onset.
         conditioning = batch["conditioning"]
         velocity = tf.concat(
             [
-                tf.fill((batch_size, 1, _VOICES), np.float32(_VELOCITY)),
+                tf.fill((batch_size, 1, n_voices), np.float32(_VELOCITY)),
                 tf.zeros_like(conditioning[:, 1:, :, 1]),
             ],
             axis=1,
@@ -279,6 +290,8 @@ def _fit_phase(
     phase: int,
     settings: PianoSettings,
     n_mics: int,
+    n_voices: int,
+    segment_seconds: float,
     shuffle: bool,
     first_update: int,
 ) -> dict:
@@ -286,13 +299,13 @@ def _fit_phase(
     batch_size = settings.batch_sizes[phase - 1]
     epochs = settings.epochs[phase - 1]
     rate = _LEARNING_RATES[phase - 1]
-    model = _model(native, n_mics, inference=False)
+    model = _model(native, n_mics, n_voices, inference=False)
     model.alternate_training(first_phase=(phase != 2))
     # Build the native detuner in every checkpoint, including phase 1 (where
     # its initially zero correction is bypassed by the upstream switch).
     model.detuner.use_detune = True
     _build(tf, model, batch_size)
-    model.z_encoder.duration = _SEGMENT_S
+    model.z_encoder.duration = segment_seconds
     state = tf.train.Checkpoint(model=model)
     if phase == 1:
         # Paper §3.3: zero initial detuning. The other instrument-specific
@@ -307,7 +320,16 @@ def _fit_phase(
     trainer = native.trainers.Trainer(
         model=model, strategy=tf.distribute.get_strategy(), learning_rate=rate
     )
-    iterator = iter(_training_data(native, tracks, batch_size, shuffle=shuffle))
+    iterator = iter(
+        _training_data(
+            native,
+            tracks,
+            batch_size,
+            shuffle=shuffle,
+            n_voices=n_voices,
+            segment_seconds=segment_seconds,
+        )
+    )
     history = []
     for epoch in range(1, epochs + 1):
         steps = []
@@ -350,6 +372,8 @@ def fit_piano(
     device: str = "cuda",
     upstream: Path | None = None,
     settings: PianoSettings | None = None,
+    n_voices: int = _DEFAULT_VOICES,
+    segment_frames: int = _SEGMENT_FRAMES,
 ) -> dict:
     """Fit one expert on aligned mixed calibration audio and save native TF weights."""
     settings = settings if settings is not None else PianoSettings()
@@ -357,13 +381,25 @@ def fit_piano(
     if not clips or clips[0].audio.ndim != 2:
         raise ValueError("DDSP-Piano needs at least one multichannel calibration clip")
     n_mics = clips[0].audio.shape[0]
+    if n_voices < 1:
+        raise ValueError("DDSP-Piano needs at least one observed voice")
+    if segment_frames < 2 or segment_frames % 2:
+        raise ValueError("DDSP-Piano training needs an even positive number of control frames")
+    # An even frame count aligns the native half-overlap on both input clocks.
+    segment_samples = segment_frames * _HOP
+    segment_hop = segment_samples // 2
+    segment_seconds = _duration(segment_frames)
+    if int(segment_seconds * _SR) != segment_samples:
+        raise ValueError("DDSP-Piano segment duration does not align on the audio clock")
     if not n_mics:
         raise ValueError("DDSP-Piano needs at least one microphone")
     for clip in clips:
         if clip.sr != _SR or clip.audio.shape != (n_mics, clip.rps.shape[-1]):
             raise ValueError(f"{clip.key}: mismatched DDSP-Piano RPS/audio grid or mic count")
-        if clip.audio.shape[1] < _SEGMENT_SAMPLES or not np.isfinite(clip.audio).all():
-            raise ValueError(f"{clip.key}: expected at least 3 seconds of finite audio")
+        if clip.audio.shape[1] < segment_samples or not np.isfinite(clip.audio).all():
+            raise ValueError(
+                f"{clip.key}: expected at least {segment_samples} finite audio samples"
+            )
 
     native = _native(upstream)
     tf = native.tf
@@ -379,7 +415,7 @@ def fit_piano(
     with TemporaryDirectory(prefix="hns-piano-") as tmp:
         tracks = Path(tmp) / "calibration.tfrecord"
         intermediate = Path(tmp) / "phase-weights"
-        _prepare_tracks(native, clips, n_mics, tracks)
+        _prepare_tracks(native, clips, n_mics, n_voices, tracks)
         with tf.device(tf_device):
             for phase in (1, 2, 3):
                 report = _fit_phase(
@@ -388,6 +424,8 @@ def fit_piano(
                     intermediate,
                     phase=phase,
                     n_mics=n_mics,
+                    n_voices=n_voices,
+                    segment_seconds=segment_seconds,
                     settings=settings,
                     shuffle=shuffle,
                     first_update=total_updates,
@@ -420,7 +458,7 @@ def fit_piano(
         },
         "sample_rate": _SR,
         "n_mics": n_mics,
-        "n_rotors": _VOICES,
+        "n_rotors": n_voices,
         "parameter_count": phases[-1]["parameter_count"],
         "seed": seed,
         "architecture": {
@@ -437,7 +475,7 @@ def fit_piano(
             "frame_rate": _FRAME_RATE,
             "pitch": "69 + 12*log2(RPS/440), no rounding; strided samples at 0, 4, ... ms",
             "onset_velocity": _VELOCITY,
-            "onset_rule": "first frame only, all four sustained voices",
+            "onset_rule": "first frame only, all observed sustained voices",
             "pedal": [0, 0, 0, 0],
             "mic_environment_ids": list(range(n_mics)),
             "voice_order": "original rotor order",
@@ -470,7 +508,14 @@ def fit_piano(
         },
         "pipeline": {
             "native_input": "get_training_dataset preprocessed Dataset.load path",
-            "segment_seconds": _SEGMENT_S,
+            "segment_seconds": segment_frames / _FRAME_RATE,
+            "segment_frames": segment_frames,
+            "segment_samples": segment_samples,
+            "segment_hop_samples": segment_hop,
+            "consumed_examples": sum(p["updates"] * p["batch_size"] for p in phases),
+            "consumed_mono_audio_seconds": (
+                segment_samples * sum(p["updates"] * p["batch_size"] for p in phases) / _SR
+            ),
             "segment_overlap": _OVERLAP,
             "segment_tail": "native full segments only, independently within each support clip",
             "shuffle": shuffle,
@@ -504,7 +549,7 @@ def fit_piano(
                 "label_key": clip.provenance.get("label_key"),
                 "start_s": clip.start_s,
                 "duration_s": clip.audio.shape[-1] / _SR,
-                "segments_per_mic": 1 + (clip.audio.shape[-1] - _SEGMENT_SAMPLES) // _SEGMENT_HOP,
+                "segments_per_mic": 1 + (clip.audio.shape[-1] - segment_samples) // segment_hop,
             }
             for clip in clips
         ],
@@ -536,10 +581,11 @@ class _PianoRenderer:
         self._tf = tf = native.tf
         self._device = device
         self._lock = RLock()
+        self._n_voices = report["n_rotors"]
         self._n_frames = 0
         self._synthesize: Callable[[Any, Any], Any] | None = None
         with tf.device(device):
-            self._model = _model(native, report["n_mics"], inference=True)
+            self._model = _model(native, report["n_mics"], self._n_voices, inference=True)
             _build(tf, self._model, batch_size=1)
             tf.train.Checkpoint(model=self._model).read(str(prefix)).assert_consumed()
             self._model.trainable = False
@@ -566,7 +612,7 @@ class _PianoRenderer:
 
         @tf.function(
             input_signature=[
-                tf.TensorSpec((1, n_frames, _VOICES, 2), tf.float32),
+                tf.TensorSpec((1, n_frames, self._n_voices, 2), tf.float32),
                 tf.TensorSpec((1, 1), tf.int32),
             ]
         )
@@ -585,7 +631,7 @@ class _PianoRenderer:
     def render(self, rps: np.ndarray, *, sr: int, rng: np.random.Generator) -> np.ndarray:
         if sr != _SR:
             raise ValueError(f"DDSP-Piano renders at {_SR} Hz, not {sr} Hz")
-        conditioning = _conditioning(rps)
+        conditioning = _conditioning(rps, self._n_voices)
         n_frames = len(conditioning)
         n_samples = rps.shape[-1]
         n_mics = self.report["n_mics"]

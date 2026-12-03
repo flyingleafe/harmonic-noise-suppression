@@ -13,13 +13,11 @@ not a perceptual-fidelity measurement and not a flight-controller/airframe
 dynamics model: commands are constant, all inside the cruise regime, and no
 start/stop or out-of-support speeds are requested.
 
-Fits are never re-estimated here. Published-family adaptations are rebuilt from
-the parent's ``final_fit_reports.json``; Heutschi's native reference is recovered
-from the pinned FLY125 calibration window named by its report. The proposed
-model uses the frozen accepted fits of ``input_provenance.json``. The GP and
-EONE-RPS adaptations reload the evaluator's frozen checkpoints. Standby/cruise
-matched ``*_regimes`` variants reload the frozen ``regime_baselines.json``
-manifest prepared by the evaluator (never fitted here).
+Fits are never re-estimated here. The Yang adaptations are rebuilt from the
+parent's ``final_fit_reports.json``. The proposed model uses the frozen accepted
+fits of ``input_provenance.json``. The GP and EONE-RPS adaptations reload the
+evaluator's frozen checkpoints. Standby/cruise-matched ``*_regimes`` variants
+reload the frozen ``regime_baselines.json`` manifest (never fitted here).
 """
 
 from __future__ import annotations
@@ -40,12 +38,10 @@ from experiments.generator_paper.baselines import (
     EQ_CENTRES,
     UPSTREAM_SHA,
     YANG_SOURCE_SR,
-    HeutschiFit,
     YangFit,
-    render_heutschi,
     render_yang,
 )
-from experiments.generator_paper.cases import FlightClip, load_flight_clips
+from experiments.generator_paper.cases import load_flight_clips
 from experiments.generator_paper.metrics import _jsonable
 from experiments.generator_paper.regime_baselines import REGIME_METHODS, regime_render
 from experiments.generator_paper.run import (
@@ -61,9 +57,9 @@ from experiments.generator_paper.run import (
 )
 
 SCHEMA = "generator-paper-control-probe/1"
-METHODS = ("stochastic", "heutschi2020", "yang2025", "yang2025_phase")
+METHODS = ("stochastic", "yang2025", "yang2025_phase")
 ALL_METHODS = METHODS + GP_METHODS + EONE_METHODS + REGIME_METHODS
-REPORT_IDS = ("heutschi2020", "yang2025", "yang2025_phase")
+REPORT_IDS = ("yang2025", "yang2025_phase")
 RIG = "md2"
 SR = 16000
 DURATION_S = 4.0
@@ -86,11 +82,6 @@ LABELS = {
     "stochastic": (
         "Proposed calibrated rotor-synchronous stochastic generator; frozen accepted FLY125 "
         "fits from input_provenance.json, not refitted for this probe."
-    ),
-    "heutschi2020": (
-        "Telemetry/target-calibrated SOURCE-STAGE ADAPTATION of the Heutschi et al. (2020) "
-        "family (DOI 10.1051/aacus/2020023); not an exact full-system reproduction. "
-        "Resampling is driven by the mean of the per-rotor commands, as in the adaptation."
     ),
     "yang2025": (
         "Telemetry/target-calibrated SOURCE-STAGE ADAPTATION of the Yang et al. (2025) "
@@ -200,10 +191,10 @@ def load_fit_reports(path: Path) -> tuple[dict[str, dict[str, Any]], str]:
     methods = data.get("methods") if isinstance(data, dict) else None
     if not isinstance(methods, dict):
         raise ValueError(f"{path}: expected an object with a 'methods' mapping")
-    unknown = sorted(set(methods) - set(REPORT_IDS))
+    # The original receipt may also contain reports for retired methods.
     missing = [m for m in REPORT_IDS if m not in methods]
-    if unknown or missing:
-        raise ValueError(f"{path}: fit report ids missing {missing}, incompatible {unknown}")
+    if missing:
+        raise ValueError(f"{path}: missing fit report ids {missing}")
     for method_id in REPORT_IDS:
         entry = methods[method_id]
         if not isinstance(entry, dict) or not isinstance(entry.get("fit"), dict):
@@ -211,71 +202,10 @@ def load_fit_reports(path: Path) -> tuple[dict[str, dict[str, Any]], str]:
         for name in ("source_job", "raw_sha256"):
             if not isinstance(entry.get(name), str) or not entry[name]:
                 raise ValueError(f"{path}: {method_id} lacks source reference {name!r}")
-    return methods, hashlib.sha256(raw).hexdigest()
-
-
-def heutschi_from_report(
-    fit: dict[str, Any],
-    clips: list[FlightClip],
-) -> tuple[HeutschiFit, dict[str, Any]]:
-    """Rebuild the fitted adaptation; reference = fit_heutschi's float64 native copy."""
-    method_id = "heutschi2020"
-    _require(
-        fit,
-        (
-            "method",
-            "doi",
-            "reference_clip",
-            "native_sr",
-            "reference_rps",
-            "eq_centres_hz",
-            "slope_db_per_rpm",
-            "slope_identified",
-            "calibration_clip_keys",
-            "reference_looping",
-        ),
-        method_id,
+    return (
+        {method_id: methods[method_id] for method_id in REPORT_IDS},
+        hashlib.sha256(raw).hexdigest(),
     )
-    _expect(method_id, "method", fit["method"], "Heutschi 2020 source-stage adaptation")
-    _expect(method_id, "doi", fit["doi"], "10.1051/aacus/2020023")
-    _expect(method_id, "reference_looping", fit["reference_looping"], False)
-    _expect(
-        method_id, "eq_centres_hz", [float(v) for v in fit["eq_centres_hz"]], EQ_CENTRES.tolist()
-    )
-    _expect(
-        method_id,
-        "calibration_clip_keys",
-        list(fit["calibration_clip_keys"]),
-        [c.key for c in clips],
-    )
-    found = [c for c in clips if c.key == fit["reference_clip"]]
-    if len(found) != 1:
-        raise ValueError(
-            f"{method_id}: reference clip {fit['reference_clip']!r} not in pinned calibration windows"
-        )
-    clip = found[0]
-    _expect(method_id, "native_sr", int(fit["native_sr"]), int(clip.native_sr))
-    reference_rps = _positive(method_id, "reference_rps", fit["reference_rps"])
-    recovered_rps = float(clip.rps.mean())
-    if abs(recovered_rps - reference_rps) > 1e-9:
-        raise ValueError(
-            f"{method_id}: recovered reference RPS {recovered_rps!r} != reported {reference_rps!r}"
-        )
-    slopes = _matrix(method_id, "slope_db_per_rpm", fit["slope_db_per_rpm"], clip.audio.shape[0])
-    reference = np.array(clip.native_audio, dtype=np.float64, copy=True)
-    source = {
-        "reference_clip": clip.key,
-        "reference_provenance": clip.provenance,
-        "reference_shape": list(reference.shape),
-        "native_sr": int(clip.native_sr),
-        "reference_float64_sha256": hashlib.sha256(
-            np.ascontiguousarray(reference).tobytes()
-        ).hexdigest(),
-        "reference_rps_reported": reference_rps,
-        "reference_rps_recovered": recovered_rps,
-        "slope_identified": bool(fit["slope_identified"]),
-    }
-    return HeutschiFit(reference, int(clip.native_sr), reference_rps, slopes, fit), source
 
 
 def yang_from_report(fit: dict[str, Any], *, method_id: str, n_mics: int) -> YangFit:
@@ -542,6 +472,8 @@ def run_probe(
 ) -> dict[str, Any]:
     started = time.monotonic()
     methods = tuple(methods)
+    if any(method not in ALL_METHODS for method in methods):
+        raise ValueError(f"methods must be selected from {ALL_METHODS}, got {methods}")
     clips = (
         load_flight_clips(RIG, "calibration", duration_s=8.0)
         if any(m not in REGIME_METHODS for m in methods)
@@ -554,16 +486,7 @@ def run_probe(
     reports_sha = None
     if any(m in REPORT_IDS for m in methods):
         reports, reports_sha = load_fit_reports(reports_path)
-        if "heutschi2020" in methods:
-            heutschi, heutschi_source = heutschi_from_report(reports["heutschi2020"]["fit"], clips)
-            renderers["heutschi2020"] = lambda rps, rng: render_heutschi(
-                heutschi, rps, sr=SR, rng=rng
-            )
-            fit_sources["heutschi2020"] = {
-                **{k: reports["heutschi2020"][k] for k in ("source_job", "raw_sha256")},
-                **heutschi_source,
-            }
-        for method_id in ("yang2025", "yang2025_phase"):
+        for method_id in REPORT_IDS:
             if method_id in methods:
                 assert n_mics is not None
                 fit = yang_from_report(
@@ -730,9 +653,8 @@ def run_probe(
             "seed_sequence": "SeedSequence([seed, 5000, draw]), recreated for every setpoint condition",
             "note": (
                 "Each draw uses the identical stream across setpoints so only the command changes. "
-                "Heutschi's reference start offset is uniform on a command-dependent admissible "
-                "interval and Yang's first-event time depends on the command, so identical streams "
-                "do not imply identical sample alignment."
+                "Yang's first-event time depends on the command, so identical streams do "
+                "not imply identical sample alignment."
             ),
         },
         "measurement": {

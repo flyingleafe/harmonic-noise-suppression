@@ -1,0 +1,35 @@
+/*-- scss:defaults --*/
+$body-bg: #fff;
+$body-color: #162940;
+$link-color: #086f65;
+$font-family-sans-serif: "DejaVu Sans", Arial, sans-serif;
+$presentation-font-size-root: 28px;
+$presentation-heading-color: #162940;
+$presentation-heading-font: $font-family-sans-serif;
+
+/*-- scss:rules --*/
+.reveal .slides section.slide {
+  box-sizing: border-box;
+  text-align: left;
+  padding: 24px 36px 18px;
+}
+.reveal .slide-number { background: transparent; color: #415771; }
+.reveal h2 { font-size: 1.5em; line-height: 1.1; margin: 0 0 16px; }
+.reveal h3 { font-size: 1.04em; }
+.reveal p { margin: .35em 0; }
+.reveal :is(button, select, audio) { font: inherit; max-width: 100%; }
+.reveal a { text-underline-offset: .15em; }
+.reveal :focus-visible { outline: 3px solid #1476b8; outline-offset: 3px; }
+.reveal table { font-variant-numeric: tabular-nums; }
+.reveal .small { color: #40546e; font-size: .7em; }
+.reveal :is(#steady-avq, #predictor-clip) .chart img { display: block; margin: 0 auto; max-height: 480px; object-fit: contain; }
+.reveal .slides #contents { padding: 85px 100px; }
+.reveal #contents h2 { margin-bottom: 38px; }
+.reveal #contents ol { margin-left: 1.25em; }
+.reveal #contents li { padding: .35em .2em; }
+.reveal #contents li::marker { color: #607484; }
+.reveal #contents a { color: inherit; }
+/* Keep the BPF caption with its figure in Reveal's paged layout. */
+.reveal-print #d3set img[src$="d3set-flight.png"] { max-height: 425px; object-fit: contain; }
+.reveal-print #d3set audio { display: none; }
+.reveal-print .cg-level { display:none !important; }

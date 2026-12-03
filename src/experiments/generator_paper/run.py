@@ -17,12 +17,7 @@ from typing import Any
 import numpy as np
 
 from data_processing.noise_model.render import render_noise, render_noise_regimes
-from experiments.generator_paper.baselines import (
-    fit_heutschi,
-    fit_yang,
-    render_heutschi,
-    render_yang,
-)
+from experiments.generator_paper.baselines import fit_yang, render_yang
 from experiments.generator_paper.cases import load_flight_clips
 from experiments.generator_paper.metrics import _jsonable, evaluate_pair
 from experiments.generator_paper.regime_baselines import MANIFEST as REGIME_MANIFEST
@@ -33,7 +28,7 @@ from experiments.generator_paper.regime_baselines import (
 )
 from utils.gridrun import Unit, run_grid
 
-METHODS = ("stochastic", "stochastic_coherent", "heutschi2020", "yang2025", "yang2025_phase")
+METHODS = ("stochastic", "stochastic_coherent", "yang2025", "yang2025_phase")
 GP_METHODS = ("lee2026_gp", "lee2026_gp_colored")
 GP_CHECKPOINT = Path("fits") / "lee2026_gp.pt"
 GP_FIT_REPORT = Path("fits") / "lee2026_gp_fit_report.json"
@@ -42,6 +37,7 @@ EONE_CHECKPOINT = Path("fits") / "doerfler2026_eone.pt"
 EONE_FIT_REPORT = Path("fits") / "doerfler2026_eone_fit_report.json"
 REGIME_GP_METHODS = ("lee2026_gp_regimes", "lee2026_gp_colored_regimes")
 REGIME_EONE_METHODS = ("doerfler2026_eone_regimes",)
+ALL_METHODS = METHODS + GP_METHODS + EONE_METHODS + REGIME_METHODS
 SOURCE_ROOT = Path(__file__).resolve().parents[3]
 CALIBRATION_ONLY = "md2 calibration windows (load_flight_clips('md2','calibration',duration_s=8)); no evaluation access"
 
@@ -189,13 +185,14 @@ def regime_manifest_info(manifest: Path, methods: tuple[str, ...]) -> dict[str, 
     fitted = data.get("methods") if isinstance(data, dict) else None
     if not isinstance(fitted, list):
         raise ValueError(f"{path}: regime manifest lacks a 'methods' list")
+    fitted = [m for m in fitted if m in REGIME_METHODS]
     missing = [m for m in methods if m not in fitted]
     if missing:
         raise ValueError(f"{path}: regime manifest does not contain fitted methods {missing}")
     return {
         "path": str(path),
         "sha256": _sha256(path),
-        "methods": list(fitted),
+        "methods": fitted,
         "calibration_only": data.get("calibration_only"),
     }
 
@@ -323,6 +320,8 @@ def _render_stochastic(
 def worker(unit: Unit) -> dict[str, Any]:
     p = dict(unit.params)
     method, rig = p["method"], p["rig"]
+    if method not in ALL_METHODS:
+        raise ValueError(f"unknown generator method {method!r}")
     started = time.monotonic()
     regime = method in REGIME_METHODS
     # Matched-regime workers reload frozen standby/cruise states; the pooled 21-window
@@ -353,10 +352,6 @@ def worker(unit: Unit) -> dict[str, Any]:
         render, fit_report = gp_render(method, Path(p["gp_checkpoint"]))
     elif method in EONE_METHODS:
         render, fit_report = eone_render(Path(p["eone_checkpoint"]))
-    elif method == "heutschi2020":
-        heutschi_fit = fit_heutschi(calibration, seed=p["seed"])
-        fit_report = heutschi_fit.report
-        render = partial(render_heutschi, heutschi_fit)
     else:
         yang_fit = fit_yang(calibration, seed=p["seed"], phase_carry=method == "yang2025_phase")
         fit_report = yang_fit.report
@@ -477,7 +472,7 @@ def main() -> None:
     parser.add_argument(
         "--methods",
         nargs="+",
-        choices=METHODS + GP_METHODS + EONE_METHODS + REGIME_METHODS,
+        choices=ALL_METHODS,
         default=list(METHODS),
     )
     parser.add_argument(

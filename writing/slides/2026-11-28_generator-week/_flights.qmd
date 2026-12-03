@@ -1,0 +1,43 @@
+## MD2: fit on FLY125, listen on FLY124 {#flights}
+
+::: {.small}
+Different recording, same aircraft. Every generator uses the same four speed tracks from FLY124. Choose the flight segment and the generator.
+:::
+
+<div class="comparison-gallery" data-gallery-src="assets/.cache/flights/md2/gallery.json"></div>
+
+::: {.notes}
+FLY125 supplies calibration audio. FLY124 audio is not used to fit the displayed checkpoints, but was used in earlier development. “Two fits” means separate standby and cruise models with a speed-dependent blend. “Pooled fit” uses a different calibration set from the same training flight. The three examples are the frozen first draw for each flight condition. The same channel and four-second interval are used in both panels. Some extreme outputs in the companion benchmark require extra playback attenuation; their spectrograms still use the original amplitudes.
+:::
+
+## November M100: measured speeds, held-out cruise {#flights-november}
+
+::: {.small}
+FLY018 and FLY022 are separate November propeller flights. Fit each take on 32 seconds; compare on two other eight-second clips from that take.
+:::
+
+<div class="comparison-gallery" data-gallery-src="assets/.cache/flights/november.json"></div>
+
+::: {.notes}
+The stereo recording and DJI motor packets use the established November clock alignment. Fits and scores use both channels; the slide shows and plays microphone 1. The preview is the first four seconds of the plotted excerpt. All methods were offered the same windows and four measured shaft speeds. Neither proposed fit met its convergence criterion before the restart limit. These are within-flight tests, not transfers from MD2 or to a new airframe.
+
+“Louder (per clip)” adjusts each sound separately for listening. In “Comparison levels”, the clips share one gain unless a loud output would lower the recording by more than 18 dB. The player labels these exceptions. Spectrograms and scores use the original levels in both modes.
+:::
+
+## D3SET: onboard sound in free flight {#flights-d3set}
+
+::: {.small}
+October 25 capture, onboard microphone. Fit on 32 seconds; compare on two other clips from the same flight. Rotor speeds are estimated, not measured in flight.
+:::
+
+<div class="comparison-gallery" data-gallery-src="assets/.cache/flights/d3set_25_oct/gallery.json"></div>
+
+::: {.small}
+Source: [IntRoLab D3SET](https://github.com/introlab/d3set), GPL-3.0.
+:::
+
+::: {.notes}
+The onboard original is 8 kHz; the proposed fit and plots stop at 3.6 kHz. The dataset authors converted PWM to blade-pass frequency and adjusted the labels from the audio. We divided the supplied labels by two and did not refit the speed or gain to either test excerpt. The proposed fit reached the restart limit before convergence. This tests acoustic reconstruction given the supplied speeds, not blind speed recovery or unseen-flight transfer.
+
+All players use the same 3.6–4 kHz playback filter and the same gain rule as the November flights.
+:::

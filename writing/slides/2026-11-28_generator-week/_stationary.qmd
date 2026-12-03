@@ -1,0 +1,66 @@
+## DREGON quadcopter {#fixed-examples}
+
+<div class="comparison-gallery" data-gallery="dregon" data-gallery-source="stationary-gallery-data"></div>
+
+{{< include assets/stationary-gallery.inc >}}
+
+<link rel="stylesheet" href="assets/comparison-gallery.css">
+<script src="assets/comparison-gallery.js" defer></script>
+
+:::: {.notes}
+Each drone shows one held-out excerpt per microphone arrangement. The recording stays on the left; change the method on the right. Both panels have the same time and frequency axes and a 70 dB scale set from that recording. The frequency axis is linear up to 500 Hz and logarithmic above. Panels average power across microphones, not waveforms. The empty margins show where there is no full analysis window.
+
+Listen to microphone 1 for up to one second. “Louder (per clip)” adjusts each sound separately and limits peaks. Use “Comparison levels” to hear the original relative levels; some original files exceed digital full scale. Acoustic Sensing plays at 8 kHz. Neither playback mode changes the plotted power or the scores.
+
+The DREGON model shown by default was fitted to the same combined-motor training interval as the baselines. The older fit with extra single-motor recordings is available separately in the selector.
+
+Spectrogram and score sources: `results/stationary_generator_comparison/spectrograms/spectrograms.json` and `analysis/by_clip.tsv` under the same campaign. `prepare.py stationary` stages the images. The same-origin `/private-preview/` routes reuse the stationary report’s manifest and handler in `writing/reports/2026-11-28_stationary-generator-comparison/serve.py`. Only those stationary routes are limited to approved previews of at most one second. No stationary waveform is embedded. The KU Leuven reference playback remains withheld.
+::::
+
+## 3DR IRIS on a tripod (AVQ) {#fixed-avq}
+
+<div class="comparison-gallery" data-gallery="avq" data-gallery-source="stationary-gallery-data"></div>
+
+## DroneAudioSet: DJI F450 {#fixed-f450}
+
+<div class="comparison-gallery" data-gallery="f450" data-gallery-source="stationary-gallery-data"></div>
+
+## DroneAudioSet: DJI F330 {#fixed-f330}
+
+<div class="comparison-gallery" data-gallery="f330" data-gallery-source="stationary-gallery-data"></div>
+
+## SPCup19: AGH racing quadcopter {#fixed-agh}
+
+<div class="comparison-gallery" data-gallery="agh" data-gallery-source="stationary-gallery-data"></div>
+
+:::: {.notes}
+Use the configuration selector to compare the four-rotor setup or isolated motor 4. This is one airframe with two microphone arrangements. The power scale is shared within each arrangement, not across them.
+::::
+
+## KU Leuven MikroKopter {#fixed-ku-leuven}
+
+<div class="comparison-gallery" data-gallery="kuleuven" data-gallery-source="stationary-gallery-data"></div>
+
+## SPCup19: Maverick YH-19HW {#fixed-maverick}
+
+<div class="comparison-gallery" data-gallery="maverick" data-gallery-source="stationary-gallery-data"></div>
+
+## SPCup19: NSS Chellamma {#fixed-nss}
+
+<div class="comparison-gallery" data-gallery="nss" data-gallery-source="stationary-gallery-data"></div>
+
+:::: {.notes}
+The recording supports one effective acoustic speed track, not four independently identified shaft rates.
+::::
+
+## Salford DJI Matrice 300 RTK {#fixed-salford}
+
+<div class="comparison-gallery" data-gallery="salford" data-gallery-source="stationary-gallery-data"></div>
+
+## 3DR IRIS on a stand (Acoustic Sensing) {#fixed-iris}
+
+<div class="comparison-gallery" data-gallery="3dr_iris" data-gallery-source="stationary-gallery-data"></div>
+
+:::: {.notes}
+Acoustic Sensing and AVQ are independent acquisitions of the same drone model, not two models. This recording supports a 3.6 kHz display limit.
+::::

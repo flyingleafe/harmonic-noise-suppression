@@ -1,9 +1,9 @@
-"""Score genuine native-framework outputs and extend, never replace, old evidence."""
+"""Score native-framework outputs and assemble an active comparison from frozen evidence."""
 
 from __future__ import annotations
 
 import argparse
-import copy
+import hashlib
 import json
 import os
 import platform
@@ -23,6 +23,12 @@ from experiments.generator_paper.neural_run import (
     write_json,
 )
 from utils.gridrun import Unit, run_grid
+
+STUDY = ROOT / "results/noise_generator_paper"
+PRE_EXTENSION = STUDY / "final_evidence.json"
+FROZEN_EVIDENCE = STUDY / "neural_extension_evidence.json"
+ACTIVE_EVIDENCE = STUDY / "active/neural_extension_evidence.json"
+CONTROL_AXES = ("frequency_hz", "conditions", "rotor_rps", "draws")
 
 
 def _generated(root: Path, request: dict, rendered: dict, manifest_sha: str) -> np.ndarray:
@@ -400,22 +406,135 @@ def verify_frozen_eone(freeze: dict) -> None:
             raise ValueError(f"Frozen historical/EONE file changed: {name}")
 
 
+def _select_evidence(receipt: dict, active: tuple[str, ...]) -> dict:
+    order = [m for m in receipt["method_order"] if m in active]
+    comparison = receipt["regime_comparison"]
+    return {
+        "schema": receipt["schema"],
+        "method_order": order,
+        "method_sources": {m: receipt["method_sources"][m] for m in order},
+        "statistics": {m: receipt["statistics"][m] for m in order},
+        "control": {m: receipt["control"][m] for m in order if m in receipt["control"]},
+        "reference_examples_root": receipt["reference_examples_root"],
+        "regime_comparison": {
+            **{k: comparison[k] for k in ("core_supports", "support_seconds", "limitations")},
+            **{
+                k: [m for m in comparison[k] if m in active]
+                for k in ("primary_methods", "pooled_panel_methods", "matched_methods")
+            },
+            "method_pairs": {
+                m: paired
+                for m, paired in comparison["method_pairs"].items()
+                if m in active and paired in active
+            },
+            "manifest_sources": {
+                m: rec for m, rec in comparison["manifest_sources"].items() if m in active
+            },
+        },
+    }
+
+
+def _control_examples(probe: dict, root: Path, methods: list[str]) -> dict[str, Path]:
+    return {
+        name: root / name
+        for name in probe["outputs"].get("examples", ())
+        if Path(name).name.partition("__")[0] in methods
+    }
+
+
+def _read_control(
+    old_root: Path, expected_sha: str, active: list[str]
+) -> tuple[dict, dict, dict[str, Path]]:
+    path = old_root / "control_probe.json"
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != expected_sha:
+        raise ValueError(f"Frozen control report changed: {path}")
+    probe = json.loads(raw)
+    spectra_path = old_root / probe["outputs"]["measurements"]
+    spectra_source = _file_receipt(spectra_path)
+    with np.load(spectra_path, allow_pickle=False) as arrays:
+        methods = arrays["methods"].tolist()
+        if methods != probe["methods_probed"]:
+            raise ValueError(f"{path}: probe and measurement method axes differ")
+        indices = [i for i, method in enumerate(methods) if method in active]
+        measurements = {
+            **{key: arrays[key] for key in CONTROL_AXES},
+            "methods": arrays["methods"][indices],
+            "mean_psd": arrays["mean_psd"][indices],
+        }
+    selected = measurements["methods"].tolist()
+    if set(selected) != set(active):
+        raise ValueError(f"{path}: the probe is missing active methods")
+    control = {
+        **{
+            k: probe[k]
+            for k in (
+                "schema",
+                "interpretation",
+                "rig",
+                "sr",
+                "duration_s",
+                "n_mics",
+                "seed",
+                "n_draws",
+                "conditions",
+                "measurement",
+            )
+        },
+        "random_streams": {"seed_sequence": probe["random_streams"]["seed_sequence"]},
+        "methods_probed": selected,
+        "methods": {m: probe["methods"][m] for m in selected},
+        "provenance": {
+            "source_probe": {"path": str(path.relative_to(ROOT)), "sha256": expected_sha},
+            "source_measurements": [spectra_source],
+            "refitted_in_this_probe": False,
+        },
+    }
+    return control, measurements, _control_examples(probe, old_root, selected)
+
+
+def _file_receipt(path: Path) -> dict[str, str]:
+    return {"path": str(path.relative_to(ROOT)), "sha256": sha256(path)}
+
+
 def merge_evidence(base: Path, sources: list[tuple[str, Path]], output: Path) -> dict:
-    freeze = load_json(ROOT / "results/noise_generator_paper/neural_extension/eone_frozen.json")
-    verify_frozen_eone(freeze)
-    evidence = copy.deepcopy(load_json(base))
-    old_control_root = ROOT / evidence["control_root"]
-    control = load_json(old_control_root / "control_probe.json")
-    with np.load(old_control_root / "control_measurements.npz", allow_pickle=False) as arrays:
-        measurements = {key: arrays[key] for key in arrays.files}
-    combined_root = ROOT / "results/noise_generator_paper/neural_extension/control_combined"
-    combined_root.mkdir(parents=True, exist_ok=True)
-    new_roots = {}
+    """Project a frozen receipt, optionally appending newly supplied verified comparisons."""
+    from experiments.generator_paper.run import ALL_METHODS
+
+    freeze_path = STUDY / "neural_extension/eone_frozen.json"
+    if sources:
+        freeze = load_json(freeze_path)
+        verify_frozen_eone(freeze)
+
+    raw_receipt = base.read_bytes()
+    receipt = json.loads(raw_receipt)
+    active = ALL_METHODS + tuple(METHODS)
+    evidence = _select_evidence(receipt, active)
+    evidence["source_receipt"] = {
+        "path": str(base.relative_to(ROOT)),
+        "sha256": hashlib.sha256(raw_receipt).hexdigest(),
+    }
+    old_control_root = ROOT / receipt["control_root"]
+    combined_root = output.parent / "control_combined"
+    if output in (base, PRE_EXTENSION, FROZEN_EVIDENCE) or combined_root.resolve() in {
+        old_control_root.resolve(),
+        (STUDY / "control_combined").resolve(),
+        (STUDY / "neural_extension/control_combined").resolve(),
+    }:
+        raise ValueError("Active evidence must not overwrite a frozen receipt or probe")
+    control, measurements, examples = _read_control(
+        old_control_root, receipt["control_source_sha256"], list(evidence["control"])
+    )
+    new_roots = {
+        m: entry
+        for m, entry in receipt.get("neural_comparison", {}).get("sources", {}).items()
+        if m in METHODS
+    }
     for job, source in sources:
         source = source.resolve()
         result = load_json(source / "extension_result.json")
         method = result["method"]
-        if method not in METHODS or method in new_roots:
+        if method not in METHODS or method in evidence["method_sources"]:
             raise ValueError(f"Unknown or duplicated extension method {method}")
         raw_path = source / result["raw"]
         if sha256(raw_path) != result["raw_sha256"]:
@@ -424,11 +543,15 @@ def merge_evidence(base: Path, sources: list[tuple[str, Path]], output: Path) ->
         probe_root = source / result["control"]
         probe = load_json(probe_root / "control_probe.json")
         if sha256(probe_root / "control_probe.json") != result["control_sha256"]:
-            raise ValueError("Native control output changed")
+            raise ValueError(f"Native control output changed for {method}")
         control["methods"].update(probe["methods"])
         control["methods_probed"].append(method)
-        with np.load(probe_root / "control_measurements.npz", allow_pickle=False) as arrays:
-            for key in ("frequency_hz", "conditions", "rotor_rps", "draws"):
+        spectra_path = probe_root / probe["outputs"]["measurements"]
+        control["provenance"]["source_measurements"].append(_file_receipt(spectra_path))
+        with np.load(spectra_path, allow_pickle=False) as arrays:
+            if arrays["methods"].tolist() != [method] or list(probe["methods"]) != [method]:
+                raise ValueError(f"Invalid control method axis for {method}")
+            for key in CONTROL_AXES:
                 if not np.array_equal(measurements[key], arrays[key]):
                     raise ValueError(f"Control measurement axis differs: {key}")
             measurements["mean_psd"] = np.concatenate(
@@ -437,10 +560,7 @@ def merge_evidence(base: Path, sources: list[tuple[str, Path]], output: Path) ->
             measurements["methods"] = np.concatenate(
                 (measurements["methods"], arrays["methods"]), axis=0
             )
-        for name in probe["outputs"]["examples"]:
-            destination = combined_root / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes((probe_root / name).read_bytes())
+        examples.update(_control_examples(probe, probe_root, [method]))
         evidence["method_order"].append(method)
         evidence["method_sources"][method] = {
             "job": job,
@@ -474,56 +594,58 @@ def merge_evidence(base: Path, sources: list[tuple[str, Path]], output: Path) ->
             "sha256": result["manifest_sha256"],
         }
         new_roots[method] = {"job": job, "root": str(source.relative_to(ROOT)), **result}
-        evidence["source_jobs"][f"neural_{method}"] = job
     if set(new_roots) != set(METHODS):
         raise ValueError(
             "The published comparison requires all three selected additional candidates"
         )
-    # Legacy combined evidence keeps archived source_example_roots, not local
-    # example files. Retain those references alongside the newly copied examples.
-    control["outputs"]["examples"] = sorted(
-        str(path.relative_to(combined_root)) for path in (combined_root / "examples").glob("*.npz")
-    )
+    if set(evidence["method_order"]) != set(active):
+        raise ValueError("The frozen receipt does not cover every active comparison method")
+    if set(control["methods"]) != set(active) - {"stochastic_coherent"}:
+        raise ValueError("The frozen probe does not cover every active control method")
+
+    if sources:
+        verify_frozen_eone(freeze)
+    combined_root.mkdir(parents=True, exist_ok=True)
+    for name, source in examples.items():
+        destination = combined_root / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
+    spectra_path = combined_root / "control_measurements.npz"
+    np.savez_compressed(spectra_path, **measurements)
+    spectra_receipt = _file_receipt(spectra_path)
+    control["outputs"] = {
+        "examples": sorted(examples),
+        "measurements": spectra_path.name,
+        "measurements_sha256": spectra_receipt["sha256"],
+    }
     control["provenance"]["neural_extension"] = new_roots
-    control["provenance"]["refitted_in_this_probe"] = False
-    np.savez_compressed(combined_root / "control_measurements.npz", **measurements)
     write_json(combined_root / "control_probe.json", control)
     evidence["control_root"] = str(combined_root.relative_to(ROOT))
     evidence["control_source_sha256"] = sha256(combined_root / "control_probe.json")
+    evidence["control_measurements"] = spectra_receipt
+    evidence["control_measurement_sources"] = control["provenance"]["source_measurements"]
     evidence["neural_comparison"] = {
-        "authorization": "2026-11-19: add PTR, published HPN and DDSP-Piano; freeze EONE; remove recording warp from presentation",
+        "selection": "One seed, fixed fitting settings, no evaluation-based selection or refitting",
         "methods": list(METHODS),
         "sources": new_roots,
-        "excluded_presentation_methods": ["heutschi2020", "heutschi2020_regimes"],
-        "eone_freeze": "results/noise_generator_paper/neural_extension/eone_frozen.json",
-        "prior_evidence": str(base.relative_to(ROOT)),
-        "prior_evidence_sha256": sha256(base),
+        "eone_freeze": str(freeze_path.relative_to(ROOT)),
         "new_fidelity_pairs": sum(row["fidelity_pairs"] for row in new_roots.values()),
         "new_control_commands": sum(row["control_commands"] for row in new_roots.values()),
-        "selection": "One seed, fixed fitting settings, no evaluation-based selection; original EONE and other raw rows retained unchanged",
     }
-    evidence["neural_comparison"]["verification"] = {
-        "complete_methods": list(METHODS),
-        "eone_frozen_files": len(freeze["files"]),
-        "old_method_rows_retained": True,
-    }
-    verify_frozen_eone(freeze)
     write_json(output, evidence)
     return evidence
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", type=Path, help="Frozen evidence receipt")
     parser.add_argument(
-        "--base", type=Path, default=ROOT / "results/noise_generator_paper/final_evidence.json"
-    )
-    parser.add_argument(
-        "--source", action="append", required=True, help="JOB_ID=PATH_TO_PULLED_METHOD_OUTPUT"
+        "--source", action="append", default=[], help="JOB_ID=PATH_TO_PULLED_METHOD_OUTPUT"
     )
     parser.add_argument(
         "--out",
         type=Path,
-        default=ROOT / "results/noise_generator_paper/neural_extension_evidence.json",
+        default=ACTIVE_EVIDENCE,
     )
     args = parser.parse_args()
     sources = []
@@ -532,7 +654,8 @@ def main() -> None:
         if not separator:
             parser.error("--source requires JOB_ID=PATH")
         sources.append((job, Path(path)))
-    evidence = merge_evidence(args.base.resolve(), sources, args.out.resolve())
+    base = args.base or (PRE_EXTENSION if sources else FROZEN_EVIDENCE)
+    evidence = merge_evidence(base.resolve(), sources, args.out.resolve())
     print(json.dumps(evidence["neural_comparison"], indent=2), flush=True)
 
 

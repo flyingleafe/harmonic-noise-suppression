@@ -1,0 +1,242 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1182 503" width="1182" height="503">
+<rect width="1182" height="503" fill="white"/>
+<g font-family="DejaVu Sans, Arial, sans-serif" fill="#162940">
+<text x="12" y="25" font-size="20" font-weight="700" fill="#162940" text-anchor="start">Dataset</text>
+<text x="303" y="25" font-size="18" font-weight="400" fill="#162940" text-anchor="end">Clips</text>
+<text x="354" y="32" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">Proposed</text>
+<text x="449" y="32" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">Yang</text>
+<text x="544" y="22" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">Yang</text>
+<text x="544" y="42" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">carry</text>
+<text x="639" y="22" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">GP</text>
+<text x="639" y="42" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">white</text>
+<text x="734" y="22" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">GP</text>
+<text x="734" y="42" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">colour</text>
+<text x="829" y="32" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">EONE</text>
+<text x="924" y="32" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">PTR</text>
+<text x="1019" y="32" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">HPN</text>
+<text x="1114" y="32" font-size="17" font-weight="700" fill="#162940" text-anchor="middle">Piano</text>
+<text x="12" y="72" font-size="19" font-weight="400" fill="#162940" text-anchor="start">AVQ</text>
+<text x="303" y="72" font-size="17" font-weight="400" fill="#455974" text-anchor="end">3</text>
+<rect x="309" y="51" width="90" height="29" fill="#e7f2ee"/>
+<text x="354" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.22</text>
+<rect x="404" y="51" width="90" height="29" fill="#e7f2ee"/>
+<text x="449" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.00</text>
+<rect x="499" y="51" width="90" height="29" fill="#e7f2ee"/>
+<text x="544" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.95</text>
+<rect x="594" y="51" width="90" height="29" fill="#e7f2ee"/>
+<text x="639" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.22†</text>
+<rect x="689" y="51" width="90" height="29" fill="#e7f2ee"/>
+<text x="734" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.22†</text>
+<rect x="784" y="51" width="90" height="29" fill="#e7f2ee"/>
+<text x="829" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.78</text>
+<rect x="879" y="51" width="90" height="29" fill="#faf3e3"/>
+<text x="924" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.80</text>
+<rect x="974" y="51" width="90" height="29" fill="#e7f2ee"/>
+<text x="1019" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.15</text>
+<rect x="1069" y="51" width="90" height="29" fill="#faf3e3"/>
+<text x="1114" y="72" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.31</text>
+<text x="12" y="103" font-size="19" font-weight="400" fill="#162940" text-anchor="start">DroneAudioSet</text>
+<text x="303" y="103" font-size="17" font-weight="400" fill="#455974" text-anchor="end">7</text>
+<rect x="309" y="82" width="90" height="29" fill="#faf3e3"/>
+<text x="354" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.60</text>
+<rect x="404" y="82" width="90" height="29" fill="#faf3e3"/>
+<text x="449" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.07</text>
+<rect x="499" y="82" width="90" height="29" fill="#faf3e3"/>
+<text x="544" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.98</text>
+<rect x="594" y="82" width="90" height="29" fill="#faf3e3"/>
+<text x="639" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.82†</text>
+<rect x="689" y="82" width="90" height="29" fill="#faf3e3"/>
+<text x="734" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.82†</text>
+<rect x="784" y="82" width="90" height="29" fill="#f8e5d4"/>
+<text x="829" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.31</text>
+<rect x="879" y="82" width="90" height="29" fill="#f8e5d4"/>
+<text x="924" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">12.39</text>
+<rect x="974" y="82" width="90" height="29" fill="#faf3e3"/>
+<text x="1019" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.69</text>
+<rect x="1069" y="82" width="90" height="29" fill="#f8e5d4"/>
+<text x="1114" y="103" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.68</text>
+<text x="12" y="134" font-size="19" font-weight="400" fill="#162940" text-anchor="start">Signal Processing Cup</text>
+<text x="303" y="134" font-size="17" font-weight="400" fill="#455974" text-anchor="end">10</text>
+<rect x="309" y="113" width="90" height="29" fill="#faf3e3"/>
+<text x="354" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.61</text>
+<rect x="404" y="113" width="90" height="29" fill="#e7f2ee"/>
+<text x="449" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.39</text>
+<rect x="499" y="113" width="90" height="29" fill="#e7f2ee"/>
+<text x="544" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.25</text>
+<rect x="594" y="113" width="90" height="29" fill="#f8e5d4"/>
+<text x="639" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">26.91†</text>
+<rect x="689" y="113" width="90" height="29" fill="#faf3e3"/>
+<text x="734" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.71†</text>
+<rect x="784" y="113" width="90" height="29" fill="#f8e5d4"/>
+<text x="829" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">22.73</text>
+<rect x="879" y="113" width="90" height="29" fill="#f8e5d4"/>
+<text x="924" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">17.67</text>
+<rect x="974" y="113" width="90" height="29" fill="#f8e5d4"/>
+<text x="1019" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">10.15</text>
+<rect x="1069" y="113" width="90" height="29" fill="#faf3e3"/>
+<text x="1114" y="134" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.29</text>
+<text x="12" y="165" font-size="19" font-weight="400" fill="#162940" text-anchor="start">KU Leuven</text>
+<text x="303" y="165" font-size="17" font-weight="400" fill="#455974" text-anchor="end">5</text>
+<rect x="309" y="144" width="90" height="29" fill="#f8e5d4"/>
+<text x="354" y="165" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.04</text>
+<rect x="404" y="144" width="90" height="29" fill="#faf3e3"/>
+<text x="449" y="165" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.90</text>
+<rect x="499" y="144" width="90" height="29" fill="#faf3e3"/>
+<text x="544" y="165" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.97</text>
+<rect x="594" y="144" width="90" height="29" fill="#f8e5d4"/>
+<text x="639" y="165" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">11.91†</text>
+<rect x="689" y="144" width="90" height="29" fill="#faf3e3"/>
+<text x="734" y="165" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.85†</text>
+<rect x="784" y="144" width="90" height="29" fill="#f8e5d4"/>
+<text x="829" y="165" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">16.51</text>
+<rect x="879" y="144" width="90" height="29" fill="#f0f2f5"/>
+<text x="924" y="165" font-size="18" font-weight="400" fill="#526276" text-anchor="middle">—</text>
+<rect x="974" y="144" width="90" height="29" fill="#f0f2f5"/>
+<text x="1019" y="165" font-size="18" font-weight="400" fill="#526276" text-anchor="middle">—</text>
+<rect x="1069" y="144" width="90" height="29" fill="#faf3e3"/>
+<text x="1114" y="165" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.96</text>
+<text x="12" y="196" font-size="19" font-weight="400" fill="#162940" text-anchor="start">DREGON · stand + flight</text>
+<text x="303" y="196" font-size="17" font-weight="400" fill="#455974" text-anchor="end">6</text>
+<rect x="309" y="175" width="90" height="29" fill="#faf3e3"/>
+<text x="354" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.17</text>
+<rect x="404" y="175" width="90" height="29" fill="#e7f2ee"/>
+<text x="449" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.84*</text>
+<rect x="499" y="175" width="90" height="29" fill="#e7f2ee"/>
+<text x="544" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.79*</text>
+<rect x="594" y="175" width="90" height="29" fill="#f8e5d4"/>
+<text x="639" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">9.22*</text>
+<rect x="689" y="175" width="90" height="29" fill="#e7f2ee"/>
+<text x="734" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.03*</text>
+<rect x="784" y="175" width="90" height="29" fill="#faf3e3"/>
+<text x="829" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.34*</text>
+<rect x="879" y="175" width="90" height="29" fill="#f8e5d4"/>
+<text x="924" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">12.86*</text>
+<rect x="974" y="175" width="90" height="29" fill="#faf3e3"/>
+<text x="1019" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.33*</text>
+<rect x="1069" y="175" width="90" height="29" fill="#f8e5d4"/>
+<text x="1114" y="196" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.08*</text>
+<text x="12" y="227" font-size="19" font-weight="400" fill="#162940" text-anchor="start">Salford</text>
+<text x="303" y="227" font-size="17" font-weight="400" fill="#455974" text-anchor="end">1</text>
+<rect x="309" y="206" width="90" height="29" fill="#e7f2ee"/>
+<text x="354" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.10</text>
+<rect x="404" y="206" width="90" height="29" fill="#d4eae6"/>
+<text x="449" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">2.57</text>
+<rect x="499" y="206" width="90" height="29" fill="#d4eae6"/>
+<text x="544" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">2.51</text>
+<rect x="594" y="206" width="90" height="29" fill="#e7f2ee"/>
+<text x="639" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.56†</text>
+<rect x="689" y="206" width="90" height="29" fill="#d4eae6"/>
+<text x="734" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">2.36†</text>
+<rect x="784" y="206" width="90" height="29" fill="#e7f2ee"/>
+<text x="829" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.17</text>
+<rect x="879" y="206" width="90" height="29" fill="#f8e5d4"/>
+<text x="924" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">13.12</text>
+<rect x="974" y="206" width="90" height="29" fill="#e7f2ee"/>
+<text x="1019" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.27</text>
+<rect x="1069" y="206" width="90" height="29" fill="#e7f2ee"/>
+<text x="1114" y="227" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.46</text>
+<text x="12" y="258" font-size="19" font-weight="400" fill="#162940" text-anchor="start">Acoustic Sensing</text>
+<text x="303" y="258" font-size="17" font-weight="400" fill="#455974" text-anchor="end">1</text>
+<rect x="309" y="237" width="90" height="29" fill="#e7f2ee"/>
+<text x="354" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.09</text>
+<rect x="404" y="237" width="90" height="29" fill="#faf3e3"/>
+<text x="449" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.41</text>
+<rect x="499" y="237" width="90" height="29" fill="#faf3e3"/>
+<text x="544" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.26</text>
+<rect x="594" y="237" width="90" height="29" fill="#faf3e3"/>
+<text x="639" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.50</text>
+<rect x="689" y="237" width="90" height="29" fill="#e7f2ee"/>
+<text x="734" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.33</text>
+<rect x="784" y="237" width="90" height="29" fill="#faf3e3"/>
+<text x="829" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.46</text>
+<rect x="879" y="237" width="90" height="29" fill="#f8e5d4"/>
+<text x="924" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">23.87</text>
+<rect x="974" y="237" width="90" height="29" fill="#f8e5d4"/>
+<text x="1019" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">28.79</text>
+<rect x="1069" y="237" width="90" height="29" fill="#f8e5d4"/>
+<text x="1114" y="258" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.09</text>
+<rect x="8" y="266" width="1154" height="2" fill="#8199a5"/>
+<text x="12" y="301" font-size="19" font-weight="700" fill="#162940" text-anchor="start">MD2 · flight</text>
+<text x="303" y="301" font-size="17" font-weight="400" fill="#455974" text-anchor="end">26</text>
+<rect x="309" y="280" width="90" height="29" fill="#d4eae6"/>
+<text x="354" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">2.91</text>
+<rect x="404" y="280" width="90" height="29" fill="#faf3e3"/>
+<text x="449" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">7.78</text>
+<rect x="499" y="280" width="90" height="29" fill="#faf3e3"/>
+<text x="544" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">7.48</text>
+<rect x="594" y="280" width="90" height="29" fill="#faf3e3"/>
+<text x="639" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.43</text>
+<rect x="689" y="280" width="90" height="29" fill="#e7f2ee"/>
+<text x="734" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.26</text>
+<rect x="784" y="280" width="90" height="29" fill="#d4eae6"/>
+<text x="829" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">2.81</text>
+<rect x="879" y="280" width="90" height="29" fill="#faf3e3"/>
+<text x="924" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.57</text>
+<rect x="974" y="280" width="90" height="29" fill="#e7f2ee"/>
+<text x="1019" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.36</text>
+<rect x="1069" y="280" width="90" height="29" fill="#e7f2ee"/>
+<text x="1114" y="301" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.29</text>
+<text x="12" y="332" font-size="19" font-weight="700" fill="#162940" text-anchor="start">November M100 · flight</text>
+<text x="303" y="332" font-size="17" font-weight="400" fill="#455974" text-anchor="end">4</text>
+<rect x="309" y="311" width="90" height="29" fill="#d4eae6"/>
+<text x="354" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">2.62</text>
+<rect x="404" y="311" width="90" height="29" fill="#e7f2ee"/>
+<text x="449" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.17</text>
+<rect x="499" y="311" width="90" height="29" fill="#e7f2ee"/>
+<text x="544" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.09</text>
+<rect x="594" y="311" width="90" height="29" fill="#f8e5d4"/>
+<text x="639" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">20.28†</text>
+<rect x="689" y="311" width="90" height="29" fill="#d4eae6"/>
+<text x="734" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">2.76†</text>
+<rect x="784" y="311" width="90" height="29" fill="#f8e5d4"/>
+<text x="829" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">10.43</text>
+<rect x="879" y="311" width="90" height="29" fill="#faf3e3"/>
+<text x="924" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">5.48</text>
+<rect x="974" y="311" width="90" height="29" fill="#e7f2ee"/>
+<text x="1019" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.65</text>
+<rect x="1069" y="311" width="90" height="29" fill="#e7f2ee"/>
+<text x="1114" y="332" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.45</text>
+<text x="12" y="363" font-size="19" font-weight="700" fill="#162940" text-anchor="start">D3SET · flight</text>
+<text x="303" y="363" font-size="17" font-weight="400" fill="#455974" text-anchor="end">2</text>
+<rect x="309" y="342" width="90" height="29" fill="#e7f2ee"/>
+<text x="354" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">3.67</text>
+<rect x="404" y="342" width="90" height="29" fill="#e7f2ee"/>
+<text x="449" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.39</text>
+<rect x="499" y="342" width="90" height="29" fill="#e7f2ee"/>
+<text x="544" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.39</text>
+<rect x="594" y="342" width="90" height="29" fill="#f8e5d4"/>
+<text x="639" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">8.89</text>
+<rect x="689" y="342" width="90" height="29" fill="#e7f2ee"/>
+<text x="734" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.24</text>
+<rect x="784" y="342" width="90" height="29" fill="#e7f2ee"/>
+<text x="829" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">4.06</text>
+<rect x="879" y="342" width="90" height="29" fill="#faf3e3"/>
+<text x="924" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.77</text>
+<rect x="974" y="342" width="90" height="29" fill="#faf3e3"/>
+<text x="1019" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">6.81</text>
+<rect x="1069" y="342" width="90" height="29" fill="#faf3e3"/>
+<text x="1114" y="363" font-size="18" font-weight="400" fill="#162940" text-anchor="middle">7.16</text>
+<rect x="8" y="387" width="1154" height="29" fill="#edf1f5"/>
+<text x="12" y="408" font-size="18" font-weight="700" fill="#162940" text-anchor="start">All available · micro / macro</text>
+<text x="354" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">4.35/4.50</text>
+<text x="449" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">6.21/4.95</text>
+<text x="544" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">6.04/4.87</text>
+<text x="639" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">10.81/10.37</text>
+<text x="734" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">4.41/4.26</text>
+<text x="829" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">8.70/8.66</text>
+<text x="924" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">9.35/11.61</text>
+<text x="1019" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">5.82/8.36</text>
+<text x="1114" y="408" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">5.41/6.18</text>
+<rect x="8" y="418" width="1154" height="29" fill="#e5f1ef"/>
+<text x="12" y="439" font-size="18" font-weight="700" fill="#162940" text-anchor="start">Same clips · micro / macro</text>
+<text x="303" y="439" font-size="17" font-weight="400" fill="#455974" text-anchor="end">39</text>
+<text x="354" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">3.63/4.05</text>
+<text x="449" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">6.69/5.18</text>
+<text x="544" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">6.44/5.05</text>
+<text x="639" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">11.18/11.64</text>
+<text x="734" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">3.94/3.97</text>
+<text x="829" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">8.03/8.81</text>
+<text x="924" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">8.81/13.11</text>
+<text x="1019" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">5.80/11.06</text>
+<text x="1114" y="439" font-size="13" font-weight="600" fill="#162940" text-anchor="middle">4.90/6.61</text>
+</g></svg>

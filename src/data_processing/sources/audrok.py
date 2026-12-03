@@ -2,11 +2,11 @@
 
 Built from the existing raw pin ``AuDroK`` (``raw-files``, all seven
 Mobilithek distributions), never from a second download. Two disjoint
-recording sets are in the public offer; the AuDroK SQL tables that label
-each file (drone type, origin, distance, quality, ...) are NOT — the offer
-says a database download must be requested from info@h2think.org — so
-every label here comes from the file names plus the offer description and
-the paper (Kümmritz & Paul, Forum Acusticum 2023, doi:10.61782/fa.2023.0049):
+recording sets are in this audio offer; its distributions do not contain
+the SQL labels. This Frame recipe uses file names, the offer description and
+Kümmritz & Paul (Forum Acusticum 2023, doi:10.61782/fa.2023.0049). A separate
+Mobilithek metadata offer (607921792037576704) supplies chamber-file labels;
+the later recording survey joins them without changing the published Frames:
 
 - ``Measurements_{1-19,20-39,40-59,60-79}/NN-PP-MiK.xml`` — 78 measurements
   x 7 flight phases x 6 channel files (3276). Each XML is a BASt
@@ -583,6 +583,7 @@ def _chamber_take(root: Path, take: str, paths: list[Path]) -> tuple[str, td.Fra
     meta = meta_frame(
         take,
         DATASET,
+        # Frozen audio-offer metadata; see the separate label offer above.
         system={"category": "drone", "model": "unknown (AuDroK SQL tables not public)"},
         observation={
             "mic_placement": "external",

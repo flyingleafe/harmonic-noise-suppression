@@ -1,0 +1,148 @@
+---
+title: "Stationary drone-noise generators"
+subtitle: "Paired validation and fitted parameter geometry"
+date: 2026-11-28
+lang: en
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    html-math-method: mathml
+    embed-resources: true
+    toc: true
+    toc-depth: 2
+    anchor-sections: true
+execute:
+  echo: false
+---
+
+When the shaft-speed tracks are supplied, how closely can each generator reproduce the **recorded spectrum at the same microphones**? [Compare spectrograms](#spectrograms) to see which harmonics and broadband features persist or change over a validation excerpt. Then check which excerpts each method could use and explore how the fitted parameters vary across the airframes. Acoustic validation and the fitted parameter atlas answer different questions.
+
+::: {.callout-important appearance="simple"}
+**What is held out?** Validation PCM is disjoint from the calibration PCM. These are **previously inspected, within-rig intervals**, not a sealed test set or a test on unseen airframes, receiver layouts, or speeds. AVQ's long and short fits were previously compared on these intervals; earlier KU Leuven and F330 residuals motivated refinements; and Maverick's earlier drive-ratio audit overlapped its later validation window, although the numerical refinement used training PCM. The external native adapters did not optimize on the scored excerpts. The acoustic scores are not perceptual ratings or a model-family ranking.
+:::
+
+{{< include assets/comparison.inc >}}
+
+<div id="campaign-counts"></div>
+
+## Compare spectrograms and spectra {#spectrograms}
+
+<span id="spectra"></span>
+
+Pick an arrangement, a validation excerpt and up to two generators. The recorded excerpt and matched v4 anchor the comparison; the initial selections add Lee GP with a coloured residual and EONE. Spectrograms show how power changes over time on the same axes and colour scale. Use **View** to switch to time-averaged power spectral density (PSD) or signed one-third-octave differences. Only the PSD view offers a display-band switch; it does not change any scores. If a selected method has no valid draw, the reason is shown instead.
+
+<div id="spectral-controls" class="study-controls"></div>
+<div id="clip-intro"></div>
+<div id="spectral-plot"></div>
+<div id="clip-scores"></div>
+
+### Private audition
+
+Where authorized, previews use only microphone 1 and at most the first second of the first validation excerpt, at original digital gain and the supported playback rate. They are not a spatial comparison or evidence of perceptual preference. No waveform is embedded in this HTML. Private playback is available only on the workstation's served copy; KU Leuven reference audio and AuDroK recordings are withheld.
+
+<div id="audition-players"></div>
+
+## How much evidence is there? {#coverage}
+
+The first table uses the **selected arrangement and Generator A**. “Offered fit” counts the immutable staged support, while the native method may use fewer complete segments. Exposure seconds count the windows before optimizer repeats; overlapping windows can count source time twice. The per-method score table pairs v4 on the **same successful excerpts**; a partial row cannot be compared to a row for all excerpts as though the denominators matched.
+
+<div id="training-exposure"></div>
+<div id="training-overview"></div>
+<div id="rig-scores"></div>
+
+### Coverage and no-data reasons
+
+A zero means no accepted score, **not** a silent prediction or a zero error. The exact reasons and supporting receipt paths are listed for the selected arrangement. PTR/HPN need 16,640 contiguous samples (1.04 s) for training: KU Leuven has only separate 8,320-sample (0.52 s) supports, and three isolated F330 training spans are too short. The 1.04 s constraint is for fitting, not scoring short test excerpts when a fit exists. AGH motor 4 is a separate single-motor arrangement of the same airframe. NSS is a physical quad but supplies only one effective aggregate acoustic track; 3DR IRIS is scored only up to 3.6 kHz.
+
+<div id="coverage-grid"></div>
+<div id="coverage-exclusions"></div>
+
+## Cross-method evidence {#cross-method}
+
+First, compare all primary methods on **the same airframes with complete explicit geometry eligibility**. This strict intersection excludes assumed channel ordering, nominal or categorical geometry, partial results, the AGH motor-4 supplement, and both secondary v4 arms. Mono methods without spatial inputs make no geometry claim and can be eligible. Native-band and common-band error answer different spectral questions; neither implies general superiority.
+
+<div id="strict-cohort"></div>
+
+### Match two methods on fully scored airframes
+
+Compare methods only on identical support. The selector below intersects two methods' **complete airframes**, so all their original/setting denominators match within each selected airframe. It is a coverage view, not a geometry-screened leaderboard. In particular, a Lee GP run using microphone identities instead of confirmed positions is a geometry-sensitive adaptation. AGH motor 4 and the historical/ablation arms do not enter this selector.
+
+<div id="pair-controls" class="study-controls"></div>
+<div id="pair-comparison"></div>
+
+### Method-specific comparison with matched v4
+
+These paired macro rows are useful to ask whether a method improved or worsened **relative to v4 on its own evaluated airframes**, not which method has the lowest overall error. They use complete distinct airframes only; a partially scored rig contributes to its own per-rig row but receives no full airframe vote. Coherent v4 is an ablation of matched v4 with the same fit; deployed v4 is a diagnostic with unequal training exposure.
+
+<div id="paired-results"></div>
+
+## Fitted parameter atlas {#atlas}
+
+The map starts from **calibration parameters with evidence in the fit**, not from held-out LSD, rendered spectra or a learned sound embedding. Select a method family, a block of comparable features and a reference airframe. Hover or tab to a point to read its full feature-space distance, its projected separation and the panel's stress. Inclusion and exposure can differ across blocks; a fit can be successful acoustically without yielding comparable parameters here.
+
+<div id="atlas-controls" class="study-controls"></div>
+<div id="parameter-map"></div>
+
+### Gaussian and feature definitions
+
+Within each block, complete airframes have equal weight. Shape features use **orthonormal log contrasts** where indicated: a Helmert row compares the mean of the first $j$ log values with log value $j+1$, scaled to length one. The common gain direction is removed because digital recording levels are not calibrated SPL. BPF means *blade-passing frequency*; the selected multiples refer to blade passing, not simply shaft order. Each block below specifies its measurement support and transformations.
+
+For varying columns, subtract the mean $\mu$ and divide by the maximum-likelihood SD $\sigma$ (divisor $n$), giving rows $z_i$. The Gaussian is descriptive: the empirical standardized covariance is $S=Z^\top Z/n$; oracle-approximating shrinkage gives $(1-\lambda)S+\lambda\tau I$, where $\tau=\mathrm{tr}(S)/p$. The native covariance rescales both axes by their fitted SDs. Constant columns are dropped, not jittered. This is not uncertainty on each fit or a validated population prior.
+
+Classical metric MDS uses **ordinary Euclidean distances** between standardized rows, not the Gaussian's Mahalanobis metric. Let $E=\sum_{i<j}(\delta_{ij}-d_{ij})^2$, where $\delta_{ij}$ is the projected distance and $d_{ij}$ is the full feature distance. The **relative RMS distance error** is $\sqrt{E/\sum d_{ij}^2}$; the **Kruskal Stress-1** normalization shown here is $\sqrt{E/\sum\delta_{ij}^2}$. When the features already have rank two or less, the plane retains all variation by construction; that is not independent validation. Axes are local and can rotate or reflect. AGH motor 4 may be projected using the fixed basis but contributes neither covariance nor map stress.
+
+<div id="covariance-controls" class="study-controls"></div>
+<div id="atlas-features"></div>
+
+### Compare distances, not axes
+
+Only homologous BPF profile blocks with at least three complete shared airframes enter this diagnostic. Re-standardize each block on the **same shared cohort**, then correlate its off-diagonal pair distances. Pairs share airframes; the Pearson coefficient is descriptive, not a significance test. Receiver geometry, operating speed and fitting gauges can change these profiles. Under **Parameter family**, HPN reports a conditional descriptor of active cosine gains within HPN, not a homologous BPF profile. PTR and DDSP-Piano have no comparable coordinate block. None substitutes raw weights or output acoustics.
+
+<div id="bpf-pairs"></div>
+<div id="v4-sensitivities"></div>
+
+## What was fitted and measured? {#protocol}
+
+### Calibration and conditioning
+
+- **Matched v4** models speed-conditioned rotor orders and moving broadband noise with receiver-specific calibration. Identifiable speed terms are estimated only where the train supports contain independent contrasts; held terms are priors, not measurements. The coherent renderer is an ablation of the same fit. For **DREGON** the matched run uses the v2 `DREGON-frames` combined-motor recording only: fit 7–17 s, validate 18–26 s. Deployed v4 uses 20 additional single-motor recordings in its historical bank fit and is not a matched baseline.
+- **[Yang](https://doi.org/10.23919/eusipco63237.2025.11226465)** uses repeated filtered pulses with broadband and speed-dependent spectral controls. Both variants share the pulse/noise source across microphones; the fractional clock preserves event timing more closely, not propagation or coherence. On NSS, its native selection band is 125–7,200 Hz; the native and common scoring bands end at 6,800 Hz and 3,600 Hz. **[Lee GP](https://doi.org/10.1121/10.0043469)** learns harmonic coefficients and residual variance; its white and coloured choices share the GP fit. True geometry or defensible single-channel geometry is distinguished from categorical microphone-identity fallback; this fallback is not a physical location-generalizing model.
+- **[EONE](https://doi.org/10.48550/arXiv.2606.21521)** directly fits this repository's RPS-conditioned curve bank (128 shaft orders, 64 ERB-noise bands, 40 RPM knots), not the paper's private encoder or a pretrained engine. NSS exceeds its 10,000 RPM gain grid, so amplitudes clamp to the end knot while frequencies follow the track. **[PTR and HPN](https://arxiv.org/abs/2603.09391)** keep their native pulse-train and harmonic-plus-noise engine branches, respectively, with recorded shaft-rate controls adapted to RPM and torque set to zero. **[DDSP-Piano](https://doi.org/10.17743/jaes.2022.0102)** uses its native sustained tuned-partial, noise and microphone-environment synthesis on the supplied effective voices, not a separately identified oscillator law.
+
+All curves correspond to the same held-out PCM target, supplied track knots and channel order as the paired clip. The conditions include measured or acoustically reconstructed tracks, not blind rate estimation. The master seed is 0; some native renderers derive per-excerpt or per-channel seeds from it. No gain alignment is applied to the held-out target. The KU Leuven score uses the staged speech-screened target, not a separate anechoic drone-only recording. Native objectives, framing, optimization and prior calibration histories differ, so this compares fitted implementations under documented support, not an architecture-controlled trial.
+
+### Spectrogram display
+
+The spectrograms use the same staged 16 kHz intervals and scored draws, with no gain matching. The one-sided STFT uses a periodic 2,048-sample Hann window (128 ms), a 128-sample hop (8 ms), no padding and no detrending. Columns are positioned at the actual window centres relative to clip start; the hatched margins fall outside the displayed columns. Frequency rows are linear from 31.25 to 500 Hz (one 7.8125 Hz FFT bin wide per row), then logarithmic up to the rig's native upper scoring limit. The extension below 125 Hz is for display only. Each cell is an overlap-weighted mean of the linear FFT-bin power densities; microphones have equal weight in linear power before conversion to dB relative to one full-scale amplitude squared per Hz.
+
+The upper colour bound is 6 dB above the recorded spectrogram's 99th percentile; the lower bound is 70 dB below that upper bound. All panels for an excerpt use these bounds, with saturation at the ends, not independent normalization. Colours are therefore comparable across methods within an excerpt, not across excerpts without checking their bounds. These mic-averaged raster previews contain neither phase nor waveforms and do not enter the scores.
+
+### Spectral metrics
+
+- Use 16 kHz output, one-sided Welch power spectral density, periodic Hann of 4,096 points (256 ms), 1,024-sample hop (64 ms), and no detrending. For a microphone, calculate the RMS of the generated-minus-recorded log-PSD differences over the scored frequency bins; **LSD** is then the equal-mic mean of those RMS values. The native band is 125 Hz up to the lesser of 7.2 kHz, the rig's supported limit and 45% of its input sample rate. The common-band LSD fixes the upper end at 3.6 kHz. A tiny numerical floor relative to the reference in-band mean is applied to both densities.
+- **⅓-octave MAE** uses integrated power ratios in complete native one-third-octave bands (first centre 125 Hz), averages absolute dB differences across bands and microphones, and does not replace the binwise LSD. **Signed level** is the equal-mic mean of integrated native-band dB ratios; positive is louder and negative is quieter, not a magnitude of error. The log-binned display isn't what is used to score LSD. All levels are digital, not SPL.
+- Average excerpts equally within each original and setting, then average originals equally inside each setting, then settings equally inside each rig. Each complete-airframe macro gives eligible airframes equal weight. Bins, microphones and overlapping frames are not replicates of airframes. Values are descriptive for one draw.
+
+## Source and reproducibility {#provenance}
+
+All paths are relative to the project root. The HTML packages reviewed summaries and mic-averaged spectrogram images; it does not bundle waveform audio or learned weights.
+
+| Evidence | Canonical artifacts |
+|:--|:--|
+| Matched summaries and exact denominators | `results/stationary_generator_comparison/analysis/{analysis.json,by_drone.tsv,coverage.tsv,paired.tsv,common_complete.tsv,by_clip.tsv,missing.tsv}` |
+| Native clip spectra and score bindings | `results/stationary_generator_comparison/scores/<batch>/scores.json` |
+| Time–frequency displays and shared scales | `results/stationary_generator_comparison/spectrograms/spectrograms.json` |
+| Native eligibility & fit exposure | `results/stationary_generator_comparison/{audits/<batch>/audit.json,fits/<method>/<rig>/}` |
+| Bank and rig-specific qualifications | `results/stationary_all/bank/{catalog.json,fits.tsv,heldout.tsv,rigs/}` |
+| DREGON matched split and fit | `results/stationary_generator_comparison/{input/dregon/manifest.json,fits/ours_matched/dregon/}` |
+| Parameter evidence and unplotted reasons | `results/stationary_generator_comparison/atlas/{SHA256SUMS,v4_atlas.json,families/<method>.json,comparison_atlas.json}` |
+| Composited vector figure | `results/stationary_generator_comparison/atlas/comparison_parameter_atlas.svg` |
+| Scorer, paired reduction and atlas code | `scripts/{stcmp_score.py,stcmp_reduce.py,stcmp_atlas.py}` |
+
+The spectrogram asset records the SHA-256 of the frozen parent raster release as `source_spectrograms_sha256`. It copies the retained images unchanged and binds them to the current `by_clip.tsv` score table.
+
+Run `make` in `writing/reports/2026-11-28_stationary-generator-comparison/` after the reviewed inputs are present. The result is `index.html`; plots, selectors, tables and parameter distances are available offline. `make serve` exposes the report and allowed preview routes only on `127.0.0.1:8778`.
+
+<noscript>JavaScript is needed for the interactive plots, tables and selectors.</noscript>
+<script src="ui.js" defer></script>

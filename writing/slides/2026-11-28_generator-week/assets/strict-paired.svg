@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 710 346" font-family="DejaVu Sans, sans-serif">
+<line x1="217.69999999999996" x2="217.69999999999996" y1="29" y2="270" stroke="#dce3eb"/>
+<text x="217.69999999999996" y="299" font-size="19" fill="#162940" font-weight="500" text-anchor="middle">-2</text>
+<line x1="386.69999999999993" x2="386.69999999999993" y1="29" y2="270" stroke="#dce3eb"/>
+<text x="386.69999999999993" y="299" font-size="19" fill="#162940" font-weight="500" text-anchor="middle">-1</text>
+<line x1="555.7" x2="555.7" y1="29" y2="270" stroke="#506878"/>
+<text x="555.7" y="299" font-size="19" fill="#162940" font-weight="500" text-anchor="middle">0</text>
+<text x="0" y="68" font-size="22" fill="#162940" font-weight="650" text-anchor="start">AGH</text>
+<rect x="245.08" y="48" width="310.62" height="27" rx="3" fill="#a14f19"/>
+<text x="236.0750632338025" y="68" font-size="19" fill="#a14f19" font-weight="700" text-anchor="end">−1.84</text>
+<text x="0" y="124" font-size="22" fill="#162940" font-weight="650" text-anchor="start">DREGON</text>
+<rect x="348.72" y="104" width="206.98" height="27" rx="3" fill="#a14f19"/>
+<text x="339.7207420059631" y="124" font-size="19" fill="#a14f19" font-weight="700" text-anchor="end">−1.22</text>
+<text x="0" y="180" font-size="22" fill="#162940" font-weight="650" text-anchor="start">NSS</text>
+<rect x="212.38" y="160" width="343.32" height="27" rx="3" fill="#a14f19"/>
+<text x="203.37641528407647" y="180" font-size="19" fill="#a14f19" font-weight="700" text-anchor="end">−2.03</text>
+<text x="0" y="236" font-size="22" fill="#162940" font-weight="650" text-anchor="start">3DR IRIS</text>
+<rect x="555.70" y="216" width="39.12" height="27" rx="3" fill="#087467"/>
+<text x="603.8172326874459" y="236" font-size="19" fill="#087467" font-weight="700" text-anchor="start">+0.23</text>
+<text x="0" y="332" font-size="17" fill="#a14f19" font-weight="500" text-anchor="start">← Coloured GP lower</text>
+<text x="680" y="332" font-size="17" fill="#087467" font-weight="500" text-anchor="end">Proposed lower →</text>
+</svg>

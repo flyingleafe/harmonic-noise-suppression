@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1176 452" width="1176" height="452">
+<rect width="1176" height="452" fill="white"/>
+<g font-family="DejaVu Sans, Arial, sans-serif" fill="#162940">
+<g transform="translate(0,0)"><rect x="0" y="0" width="576" height="452" fill="#f7f9fb"/>
+<text x="19" y="29" font-size="23" font-weight="700" fill="#162940" text-anchor="start">Proposed generator</text>
+<text x="19" y="53" font-size="16" font-weight="400" fill="#455974" text-anchor="start">13 setups · 96% retained · 5% distance error</text>
+<rect x="22" y="229.6929232925194" width="532" height="1" fill="#d4dce5"/>
+<rect x="230.66957871217303" y="75" width="1" height="350" fill="#d4dce5"/>
+<path d="M163.5 188.4 L177.5 202.4" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M203.7 285.0 L189.7 299.0" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M188.8 237.0 L223.6 260.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M323.8 110.5 L337.8 93.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M280.4 156.2 L294.4 139.2" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M330.2 396.5 L344.2 379.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M199.3 257.5 L244.3 281.0" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M137.2 255.6 L123.2 269.6" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M129.7 218.8 L115.7 201.8" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M129.6 201.3 L210.1 178.3" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M166.4 228.0 L166.4 148.0" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M446.4 209.0 L446.4 236.0" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M299.6 242.1 L313.6 256.1" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<circle cx="163.5" cy="188.4" r="6" fill="#087267"/>
+<text x="177.5" y="207.4" font-size="18" font-weight="600" fill="#087267" text-anchor="start">AVQ · IRIS</text>
+<circle cx="203.7" cy="285.0" r="6" fill="#087267"/>
+<text x="134.7" y="304.0" font-size="18" font-weight="600" fill="#087267" text-anchor="start">F450</text>
+<circle cx="188.8" cy="237.0" r="6" fill="#087267"/>
+<text x="223.6" y="265.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">F330</text>
+<circle cx="323.8" cy="110.5" r="6" fill="#087267"/>
+<text x="337.8" y="98.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">AGH</text>
+<circle cx="280.4" cy="156.2" r="6" fill="#087267"/>
+<text x="294.4" y="144.2" font-size="18" font-weight="600" fill="#087267" text-anchor="start">KU Leuven</text>
+<circle cx="330.2" cy="396.5" r="6" fill="#905422"/>
+<text x="344.2" y="384.5" font-size="18" font-weight="600" fill="#905422" text-anchor="start">DREGON</text>
+<circle cx="199.3" cy="257.5" r="6" fill="#087267"/>
+<text x="244.3" y="286.0" font-size="18" font-weight="600" fill="#087267" text-anchor="start">Maverick</text>
+<circle cx="137.2" cy="255.6" r="6" fill="#087267"/>
+<text x="78.3" y="274.6" font-size="18" font-weight="600" fill="#087267" text-anchor="start">NSS</text>
+<circle cx="129.7" cy="218.8" r="6" fill="#087267"/>
+<text x="38.7" y="206.8" font-size="18" font-weight="600" fill="#087267" text-anchor="start">Salford</text>
+<circle cx="129.6" cy="201.3" r="6" fill="#087267"/>
+<text x="210.1" y="183.3" font-size="18" font-weight="600" fill="#087267" text-anchor="start">Acoustic Sensing · IRIS</text>
+<path d="M166.4 221.0 L173.4 228.0 L166.4 235.0 L159.4 228.0 Z" fill="#2565a9"/>
+<text x="141.4" y="153.0" font-size="18" font-weight="600" fill="#2565a9" text-anchor="start">MD2</text>
+<path d="M446.4 202.0 L453.4 209.0 L446.4 216.0 L439.4 209.0 Z" fill="#2565a9"/>
+<text x="380.4" y="241.0" font-size="18" font-weight="600" fill="#2565a9" text-anchor="start">M100 stereo</text>
+<path d="M299.6 235.1 L306.6 242.1 L299.6 249.1 L292.6 242.1 Z" fill="#2565a9"/>
+<text x="313.6" y="261.1" font-size="18" font-weight="600" fill="#2565a9" text-anchor="start">D3SET</text></g>
+<g transform="translate(600,0)"><rect x="0" y="0" width="576" height="452" fill="#f7f9fb"/>
+<text x="19" y="29" font-size="23" font-weight="700" fill="#162940" text-anchor="start">GP colour · residual filter</text>
+<text x="19" y="53" font-size="16" font-weight="400" fill="#455974" text-anchor="start">13 setups · 98% retained · 2% distance error</text>
+<rect x="22" y="283.7791702580831" width="532" height="1" fill="#d4dce5"/>
+<rect x="273.0269674615308" y="75" width="1" height="350" fill="#d4dce5"/>
+<path d="M256.2 332.4 L256.2 302.4" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M166.6 233.5 L152.6 216.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M184.8 232.1 L198.8 215.1" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M491.0 264.1 L505.0 247.1" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M333.0 297.4 L333.0 324.4" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M394.4 285.9 L408.4 299.9" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M228.3 163.5 L242.3 146.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M85.0 331.4 L99.0 314.4" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M150.0 343.5 L164.0 357.5" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M201.6 324.3 L282.1 347.8" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M223.3 274.3 L209.3 257.3" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M469.2 321.2 L469.2 380.2" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<path d="M365.9 285.4 L351.9 268.4" fill="none" stroke="#8c9aaa" stroke-width="1.2"/>
+<circle cx="256.2" cy="332.4" r="6" fill="#087267"/>
+<text x="202.7" y="307.4" font-size="18" font-weight="600" fill="#087267" text-anchor="start">AVQ · IRIS</text>
+<circle cx="166.6" cy="233.5" r="6" fill="#087267"/>
+<text x="97.6" y="221.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">F450</text>
+<circle cx="184.8" cy="232.1" r="6" fill="#087267"/>
+<text x="198.8" y="220.1" font-size="18" font-weight="600" fill="#087267" text-anchor="start">F330</text>
+<circle cx="491.0" cy="264.1" r="6" fill="#087267"/>
+<text x="505.0" y="252.1" font-size="18" font-weight="600" fill="#087267" text-anchor="start">AGH</text>
+<circle cx="333.0" cy="297.4" r="6" fill="#087267"/>
+<text x="277.0" y="329.4" font-size="18" font-weight="600" fill="#087267" text-anchor="start">KU Leuven</text>
+<circle cx="394.4" cy="285.9" r="6" fill="#087267"/>
+<text x="408.4" y="304.9" font-size="18" font-weight="600" fill="#087267" text-anchor="start">DREGON</text>
+<circle cx="228.3" cy="163.5" r="6" fill="#087267"/>
+<text x="242.3" y="151.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">Maverick</text>
+<circle cx="85.0" cy="331.4" r="6" fill="#087267"/>
+<text x="99.0" y="319.4" font-size="18" font-weight="600" fill="#087267" text-anchor="start">NSS</text>
+<circle cx="150.0" cy="343.5" r="6" fill="#087267"/>
+<text x="164.0" y="362.5" font-size="18" font-weight="600" fill="#087267" text-anchor="start">Salford</text>
+<circle cx="201.6" cy="324.3" r="6" fill="#087267"/>
+<text x="282.1" y="352.8" font-size="18" font-weight="600" fill="#087267" text-anchor="start">Acoustic Sensing · IRIS</text>
+<path d="M223.3 267.3 L230.3 274.3 L223.3 281.3 L216.3 274.3 Z" fill="#2565a9"/>
+<text x="159.3" y="262.3" font-size="18" font-weight="600" fill="#2565a9" text-anchor="start">MD2</text>
+<path d="M469.2 314.2 L476.2 321.2 L469.2 328.2 L462.2 321.2 Z" fill="#2565a9"/>
+<text x="403.2" y="385.2" font-size="18" font-weight="600" fill="#2565a9" text-anchor="start">M100 stereo</text>
+<path d="M365.9 278.4 L372.9 285.4 L365.9 292.4 L358.9 285.4 Z" fill="#2565a9"/>
+<text x="282.9" y="273.4" font-size="18" font-weight="600" fill="#2565a9" text-anchor="start">D3SET</text></g>
+</g></svg>

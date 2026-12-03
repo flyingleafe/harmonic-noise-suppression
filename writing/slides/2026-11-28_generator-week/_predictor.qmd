@@ -1,0 +1,137 @@
+## Adapting BPF-CRNN to four rotors {#predictor}
+
+::: {.lede}
+Marcoux & Grondin’s D3SET estimator predicts two ranked frequencies and one drone-activity flag.
+:::
+
+```{=html}
+<style>
+  #predictor-diagram { position: relative; }
+  #predictor-diagram .predictor-toggle { width: 19px; height: 19px; margin: 0 7px 0 0; accent-color: #086f65; }
+  #predictor-diagram label { font-size: .78em; font-weight: 700; cursor: pointer; }
+  #predictor-diagram svg { display: block; width: 100%; height: auto; margin: 12px 0 0; }
+  #predictor-diagram .predictor-adapted,
+  #predictor-diagram .predictor-toggle:checked ~ svg .predictor-original { display: none; }
+  #predictor-diagram .predictor-toggle:checked ~ svg .predictor-adapted { display: inline; }
+  @media print {
+    #predictor-diagram .predictor-toggle, #predictor-diagram label,
+    #predictor-diagram svg .predictor-original { display: none !important; }
+    #predictor-diagram svg .predictor-adapted { display: inline !important; }
+  }
+</style>
+<div id="predictor-diagram">
+  <input type="checkbox" class="predictor-toggle" id="predictor-four-rotors">
+  <label for="predictor-four-rotors">Show the four-rotor adaptation</label>
+  <svg viewBox="0 0 1152 364" role="img" aria-labelledby="predictor-svg-title predictor-svg-description"
+       xmlns="http://www.w3.org/2000/svg" font-family="DejaVu Sans, sans-serif" fill="#162940">
+    <title id="predictor-svg-title">BPF-CRNN original and four-rotor adaptation</title>
+    <desc id="predictor-svg-description">Log-mel and power cepstrum features go through parallel convolutions and separate recurrent heads for speed and activity. The adaptation expands the speed head from two ranked blade-passing frequencies to four unsorted tracks. The single activity output gates all four speeds.</desc>
+    <defs>
+      <marker id="predictor-arrow" viewBox="0 0 8 10" refX="8" refY="5" markerWidth="7" markerHeight="8" orient="auto">
+        <path fill="#718399" d="M0 0L8 5L0 10Z"/>
+      </marker>
+      <marker id="predictor-gate-arrow" viewBox="0 0 8 10" refX="8" refY="5" markerWidth="7" markerHeight="8" orient="auto">
+        <path fill="#087467" d="M0 0L8 5L0 10Z"/>
+      </marker>
+    </defs>
+    <g fill="none" stroke="#718399" stroke-width="2.5" marker-end="url(#predictor-arrow)">
+      <path d="M215 178H251"/><path d="M483 178H501V103H520"/><path d="M483 178H501V253H520"/>
+    </g>
+    <g stroke-width="1.6">
+      <rect x="3" y="115" width="212" height="126" rx="10" fill="#f0f3f7" stroke="#a7b5c5"/>
+      <rect x="251" y="115" width="232" height="126" rx="10" fill="#f0f3f7" stroke="#a7b5c5"/>
+      <rect x="520" y="54" width="227" height="98" rx="10" fill="#f0f3f7" stroke="#a7b5c5"/>
+      <rect x="520" y="204" width="227" height="98" rx="10" fill="#f0f3f7" stroke="#a7b5c5"/>
+    </g>
+    <g font-size="16" font-weight="700" fill="#40546e" letter-spacing="1.3">
+      <text x="3" y="87">INPUT FEATURES</text><text x="251" y="87">SHARED ENCODER</text><text x="520" y="30">SEPARATE HEADS</text>
+      <text x="928" y="30">OUTPUTS PER FRAME</text>
+    </g>
+    <g font-size="20" font-weight="700">
+      <text x="18" y="149">16 kHz mono</text><text x="266" y="149">4 parallel CNNs</text>
+      <text x="536" y="87">Frequency head</text><text x="536" y="237">Activity head</text>
+    </g>
+    <g font-size="17.5">
+      <text x="18" y="178">128 mel bands</text><text x="18" y="205">128 cepstrum bins</text>
+      <text x="266" y="178">Widths: 33, 21, 11, 3</text><text x="266" y="205">Concatenate + flatten</text>
+      <text x="536" y="115">3 bidirectional GRUs</text><text x="536" y="137">+ 2 dense layers</text>
+      <text x="536" y="265">3 bidirectional GRUs</text><text x="536" y="287">+ 2 dense layers</text>
+    </g>
+    <g class="predictor-original">
+      <g fill="none" stroke="#718399" stroke-width="2.5" marker-end="url(#predictor-arrow)">
+        <path d="M747 103H927"/><path d="M747 253H927"/>
+      </g>
+      <rect x="928" y="54" width="221" height="98" rx="10" fill="#f0f3f7" stroke="#a7b5c5" stroke-width="1.6"/>
+      <rect x="928" y="204" width="221" height="98" rx="10" fill="#f0f3f7" stroke="#a7b5c5" stroke-width="1.6"/>
+      <text x="944" y="91" font-size="19" font-weight="700">Two fastest BPFs</text>
+      <text x="944" y="124" font-size="17.5">Sorted each frame</text>
+      <text x="944" y="241" font-size="19" font-weight="700">One activity flag</text>
+      <text x="944" y="274" font-size="17.5">For the whole drone</text>
+      <text x="3" y="345" font-size="20" font-weight="700">Original · The two output ranks can switch rotors when their frequencies cross.</text>
+    </g>
+    <g class="predictor-adapted">
+      <g fill="none" stroke="#087467" stroke-width="2.5" marker-end="url(#predictor-gate-arrow)">
+        <path d="M747 103H829V144"/><path d="M747 253H829V212"/><path d="M903 178H927"/>
+      </g>
+      <rect x="756" y="144" width="147" height="68" rx="8" fill="#edf4f5" stroke="#087467" stroke-width="1.6"/>
+      <text x="829" y="173" text-anchor="middle" font-size="17" font-weight="700" fill="#086f65">Speed × activity</text>
+      <text x="829" y="195" text-anchor="middle" font-size="15" fill="#086f65">Off = 0, on = 1</text>
+      <rect x="928" y="115" width="221" height="126" rx="10" fill="#fbf0e7" stroke="#a14f19" stroke-width="1.6"/>
+      <text x="944" y="153" font-size="19" font-weight="700" fill="#914317">Four shaft speeds</text>
+      <text x="944" y="183" font-size="17.5">Unsorted tracks</text><text x="944" y="211" font-size="17.5">BPF ÷ blade count</text>
+      <text x="760" y="89" font-size="17" font-weight="700" fill="#914317">4 BPFs</text>
+      <text x="760" y="278" font-size="17" font-weight="700" fill="#086f65">1 flag</text>
+      <text x="3" y="345" font-size="20" font-weight="700">Adaptation · Assign the four speed tracks to reference rotors once per clip, not every frame.</text>
+    </g>
+  </svg>
+</div>
+```
+
+::: {.small}
+[BPF = blade-passing frequency. Marcoux & Grondin, ICRA 2026, §II-A, Tables I–III](https://arxiv.org/html/2602.09991v1#S2.SS1) · [D3SET release](https://github.com/introlab/d3set)
+:::
+
+::: {.notes}
+The original authors call the model a supervised multitask CRNN for blade-passing frequency estimation and drone-activity detection; BPF-CRNN is our manuscript’s short name for the reimplementation. The D3SET release includes recordings and exported predictions, not model code or weights that we found. The four-rotor baseline is retrained for our task; these are not D3SET test results. The activity head remains one global decision (target active if any rotor turns); it does not predict one flag per rotor. Each original convolution block has two layers; the widths shown are those of the first layer, along the frequency axis. Source: `src/models/marcoux_grondin.py` and `src/losses/marcoux_grondin.py` in the baseline worktree.
+:::
+
+## Rotor-speed error on real flights
+
+Mean absolute error (rev/s). Lower is better.
+
+| Model | Real only | Wide synthetic range only | Wide range, then real |
+|:--|--:|--:|--:|
+| **HRSPNet (ours)** | **4.56** | **4.10** | **2.46** |
+| BPF-CRNN | 15.82 | 6.59 | 11.38 |
+| Conv+BiGRU | 10.14 | 8.01 | 4.27 |
+| HPPNet-L2 | 4.57 | 8.04 | 5.45 |
+
+::: {.small}
+Test flights: DREGON and MD2. Each dataset has equal weight. Source: paper, Table VII.
+:::
+
+::: {.notes}
+Table VII reports errors on held-out DREGON and MD2 flights. Each dataset has equal weight. All four models used the same wide range of synthetic conditions. Checkpoints for the synthetic-only column were selected on synthetic validation data. For HRSPNet, Conv+BiGRU and HPPNet-L2, the test used an earlier saved checkpoint; BPF-CRNN used the selected one. For real-only training, each model used the augmentation setting chosen on validation data. BPF-CRNN’s best test result was 3.86 rev/s when trained jointly on real recordings and synthetic recordings from a narrower range. That is a different training method.
+:::
+
+## Rotor speed during takeoff {#predictor-clip}
+
+::: {.lede}
+MD2 flight 103, 8–16 s. All three models used the same mono recording.
+:::
+
+::: {.chart .wide-chart}
+<img src="assets/predictor-heldout-clip.svg" width="1050" alt="Four plots compare predicted and reference rotor speeds. HRSPNet follows the rise on all four rotors, with some errors. Conv+BiGRU misses the initial low speeds; BPF-CRNN falls to zero as the reference speeds rise.">
+:::
+
+::: {.callout-strip}
+Mean absolute error (rev/s): **2.46** HRSPNet · **14.51** Conv+BiGRU · **34.63** BPF-CRNN
+:::
+
+::: {.small}
+Of 129 test examples, this one had the largest gap between HRSPNet and the better of the two baselines.
+:::
+
+::: {.notes}
+The three fixed paper checkpoints saw the same held-out waveform and telemetry. Conv+BiGRU underestimates speed before the ramp, then tracks the faster speeds already in flight. BPF-CRNN outputs zero at the end despite the rotors speeding up. HRSPNet follows the ramp but overestimates rotor 1 before takeoff. Each model’s four tracks use one minimum-MAE assignment across the entire clip. The lead over BPF-CRNN alone is 32.17 rev/s. The clip was selected after inference for contrast, not for checkpoint or hyperparameter selection; this is not a typical-error estimate. `prepare.py predictor-clip` reads the fixed-checkpoint dumps from `r2://ml-data/artifacts/deck_20261128_heldout_rotors/` (job `deck-heldout-rotors-45401f`; unchanged `scripts/rp_panel_eval.py --validation rp_real_test --dump`). The exact clip, checkpoint selectors, dump checksums and reproduced Table VII test macro scores are in `assets/predictor-heldout-provenance.json`.
+:::

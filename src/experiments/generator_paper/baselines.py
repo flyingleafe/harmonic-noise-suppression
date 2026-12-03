@@ -1,19 +1,17 @@
-"""Target-calibrated source-stage adaptations of Heutschi (2020) and Yang (2025).
+"""Target-calibrated source-stage adaptation of Yang (2025).
 
-Heutschi: native-rate recorded reference, quadratic Lagrange resampling, and
-third-octave EQ linear in RPM (10.1051/aacus/2020023, Eqs. 2 and 5).
 Yang: pulse events, shared piecewise frequency micromodulation, white noise,
 1024-sample STFT EQ and a second-order 2400-Hz low-pass, at the official 48 kHz
 source rate (10.23919/EUSIPCO63237.2025.11226465). Upstream revision:
 da80f4a22c35b9361ae8db879888764264d99d0f, DroneSynthesis2DOA.
 
-Both omit far-field propagation and fit spectral parameters on calibration
-recordings only. Actual telemetry replaces synthetic flight/wind trajectories.
-Yang additionally receives separate per-rotor telemetry (the upstream wrapper
-shares one macro trajectory); no duplicate wind-driven speed noise is added.
+The adaptation omits far-field propagation and fits spectral parameters on
+calibration recordings only. Actual per-rotor telemetry replaces synthetic
+flight/wind trajectories (the upstream wrapper shares one macro trajectory);
+no duplicate wind-driven speed noise is added.
 The event-timing variant retains integer-period quantization; the phase-carry
 variant removes that implementation artifact and is reported separately.
-Neither adaptation is represented as the original authors' deployed system.
+This is not the original authors' deployed system.
 
 The pulse/micromodulation implementation is adapted from X. Yang's MIT source.
 Copyright (c) 2025 SOUNDS-RESEARCH
@@ -77,15 +75,6 @@ _PREVIEW_S = 4.0
 
 
 @dataclass(frozen=True)
-class HeutschiFit:
-    reference: np.ndarray
-    native_sr: int
-    reference_rps: float
-    slope_db_per_rpm: np.ndarray
-    report: dict[str, Any]
-
-
-@dataclass(frozen=True)
 class YangFit:
     reference_rps: float
     offset_db: np.ndarray
@@ -111,9 +100,9 @@ def _psd(audio: np.ndarray, sr: int) -> tuple[np.ndarray, np.ndarray]:
     return f, p
 
 
-def _bands(f: np.ndarray, p: np.ndarray) -> np.ndarray:
+def _bands(f: np.ndarray, p: np.ndarray, centres: np.ndarray = EQ_CENTRES) -> np.ndarray:
     power = []
-    for centre in EQ_CENTRES:
+    for centre in centres:
         keep = (f >= centre / 2 ** (1 / 6)) & (f < centre * 2 ** (1 / 6))
         if not keep.any():
             raise ValueError(f"no PSD support for the {centre:g}-Hz EQ band")
@@ -121,9 +110,11 @@ def _bands(f: np.ndarray, p: np.ndarray) -> np.ndarray:
     return np.stack(power, axis=-1)
 
 
-def _segments(clips: list[FlightClip]):
+def _segments(clips: list[FlightClip], *, short_supports: bool = False):
     for clip in clips:
         n = int(round(_PREVIEW_S * clip.sr))
+        if short_supports and int(round(0.256 * clip.sr)) <= clip.audio.shape[-1] < n:
+            n = clip.audio.shape[-1]
         for start in range(0, clip.audio.shape[-1] - n + 1, n):
             yield clip, start, clip.audio[:, start : start + n], clip.rps[:, start : start + n]
 
@@ -135,6 +126,7 @@ def _equalize(
     reference_rps: float,
     offset_db: np.ndarray,
     slope_db_per_rpm: np.ndarray,
+    centres: np.ndarray = EQ_CENTRES,
 ) -> np.ndarray:
     f, t, spec = signal.stft(
         np.atleast_2d(audio),
@@ -149,106 +141,18 @@ def _equalize(
     rpm_delta = 60.0 * (
         np.interp(t, np.arange(rps.shape[-1]) / sr, rps.mean(axis=0)) - reference_rps
     )
-    offsets = np.stack([np.interp(f, EQ_CENTRES, row) for row in offset_db])
-    slopes = np.stack([np.interp(f, EQ_CENTRES, row) for row in slope_db_per_rpm])
+    offsets = np.stack([np.interp(f, centres, row) for row in offset_db])
+    slopes = np.stack([np.interp(f, centres, row) for row in slope_db_per_rpm])
     gain = 10.0 ** ((offsets[..., None] + slopes[..., None] * rpm_delta) / 20.0)
     shaped = spec * gain
     _, out = signal.istft(shaped, fs=sr, nperseg=1024, noverlap=512, time_axis=-1, freq_axis=-2)
     return out[:, : audio.shape[-1]]
 
 
-def _warp_reference(
-    reference: np.ndarray,
-    native_sr: int,
-    reference_rps: float,
-    rps: np.ndarray,
-    sr: int,
-    rng: np.random.Generator,
-) -> np.ndarray:
-    """Resample on a safe work grid before the common observation decimator.
-
-    The work rate prevents high native-reference frequencies from aliasing into
-    the output passband. A finite reference must cover the requested source
-    interval; we never synthesize padding, silently loop it or drop high bands.
-    """
-    ratio = rps.mean(axis=0) / reference_rps
-    if not np.isfinite(ratio).all() or np.any(ratio <= 0):
-        raise ValueError("Heutschi resampling requires finite positive rotor speeds")
-    oversample = max(1, int(np.ceil(float(ratio.max()) / 2 + (sr / 2) / native_sr)))
-    work_sr = native_sr * oversample
-    n_work = int(round(rps.shape[-1] * work_sr / sr))
-    t = np.arange(n_work) / work_sr
-    ratio_work = np.interp(t, np.arange(ratio.size) / sr, ratio)
-    positions = np.cumsum(ratio_work) * (native_sr / work_sr)
-    positions -= positions[0]
-    available = reference.shape[-1] - 3 - float(positions[-1])
-    if available <= 1:
-        raise ValueError(
-            "native reference is too short for this trajectory; use a longer calibration "
-            "reference or a shorter evaluation window, not looped/zero-filled audio"
-        )
-    positions += rng.uniform(1.0, available)
-    index = np.floor(positions).astype(np.int64)
-    frac = positions - index
-    out = reference[:, index] * (1.0 - frac * frac)
-    out += reference[:, index - 1] * (0.5 * frac * (frac - 1.0))
-    out += reference[:, index + 1] * (0.5 * frac * (frac + 1.0))
-    return decimate_audio(antialias(out, work_sr), work_sr, sr)[:, : rps.shape[-1]]
-
-
-def fit_heutschi(clips: list[FlightClip], *, seed: int = 0) -> HeutschiFit:
-    if not clips:
-        raise ValueError("Heutschi calibration requires real calibration windows")
-    mean_speeds = np.array([c.rps.mean() for c in clips])
-    centre = float(np.median(mean_speeds))
-    reference_clip = min(
-        clips, key=lambda c: (abs(float(c.rps.mean()) - centre), float(c.rps.mean(axis=0).std()))
-    )
-    reference = np.array(reference_clip.native_audio, dtype=np.float64, copy=True)
-    reference_rps = float(reference_clip.rps.mean())
-    x, errors = [], []
-    rng = np.random.default_rng(seed)
-    for clip, _, real, rps in _segments(clips):
-        raw = _warp_reference(reference, reference_clip.native_sr, reference_rps, rps, clip.sr, rng)
-        f, pr = _psd(real, clip.sr)
-        _, pg = _psd(raw, clip.sr)
-        errors.append(10.0 * np.log10((_bands(f, pr) + _EPS) / (_bands(f, pg) + _EPS)))
-        x.append(60.0 * (float(rps.mean()) - reference_rps))
-    if not x:
-        raise ValueError("calibration windows must contain complete 4-s emission segments")
-    xx = np.asarray(x)
-    yy = np.asarray(errors)
-    # Through-origin regression is Eq. 2: the reference supplies the intercept.
-    denominator = float(xx @ xx)
-    slopes = (
-        np.einsum("n,nmb->mb", xx, yy) / denominator if denominator > 0 else np.zeros_like(yy[0])
-    )
-    report = {
-        "method": "Heutschi 2020 source-stage adaptation",
-        "doi": "10.1051/aacus/2020023",
-        "reference_clip": reference_clip.key,
-        "native_sr": reference_clip.native_sr,
-        "reference_rps": reference_rps,
-        "eq_centres_hz": EQ_CENTRES.tolist(),
-        "slope_db_per_rpm": slopes.tolist(),
-        "slope_identified": bool(denominator > 0),
-        "calibration_segments": len(x),
-        "calibration_clip_keys": [c.key for c in clips],
-        "input_control": "mean of supplied per-rotor telemetry; no synthetic wind trajectory",
-        "propagation": "omitted: source-fixed onboard microphones",
-        "reference_looping": False,
-        "seed": seed,
-    }
-    return HeutschiFit(reference, reference_clip.native_sr, reference_rps, slopes, report)
-
-
-def render_heutschi(
-    fit: HeutschiFit, rps: np.ndarray, *, sr: int, rng: np.random.Generator
-) -> np.ndarray:
-    raw = _warp_reference(fit.reference, fit.native_sr, fit.reference_rps, rps, sr, rng)
-    return _equalize(
-        raw, rps, sr, fit.reference_rps, np.zeros_like(fit.slope_db_per_rpm), fit.slope_db_per_rpm
-    ).astype(np.float32)
+def _eq_centres(band_max_hz: float | None) -> np.ndarray:
+    if band_max_hz is None:
+        return EQ_CENTRES
+    return EQ_CENTRES[band_max_hz >= EQ_CENTRES * 2 ** (1 / 6)]
 
 
 def _micro_modulation(
@@ -299,6 +203,7 @@ def _yang_components(
     *,
     phase_carry: bool,
     modulation_range_hz: float,
+    blades: int = 2,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     n = int(round(rps.shape[-1] * YANG_SOURCE_SR / sr))
     t = np.arange(n) / YANG_SOURCE_SR
@@ -307,7 +212,7 @@ def _yang_components(
     pulse = np.zeros(n)
     for row in native_rps:
         pulse += _pulse_events(
-            2.0 * row,
+            float(blades) * row,
             modulation,
             sr=YANG_SOURCE_SR,
             phase_carry=phase_carry,
@@ -323,10 +228,20 @@ def _yang_observe(audio: np.ndarray, sr: int) -> np.ndarray:
     return decimate_audio(antialias(filtered, YANG_SOURCE_SR), YANG_SOURCE_SR, sr)
 
 
-def fit_yang(clips: list[FlightClip], *, seed: int = 0, phase_carry: bool = False) -> YangFit:
+def fit_yang(
+    clips: list[FlightClip],
+    *,
+    seed: int = 0,
+    phase_carry: bool = False,
+    blades: int = 2,
+    short_supports: bool = False,
+    band_max_hz: float | None = None,
+) -> YangFit:
     if not clips:
         raise ValueError("Yang calibration requires real calibration windows")
     reference_rps = float(np.median([c.rps.mean() for c in clips]))
+    centres = _eq_centres(band_max_hz)
+    max_lsd_hz = min(7200.0, band_max_hz) if band_max_hz is not None else 7200.0
     candidates = []
     fitted = []
     # These are calibration candidates, all retained in the report; never test-selected.
@@ -334,13 +249,14 @@ def fit_yang(clips: list[FlightClip], *, seed: int = 0, phase_carry: bool = Fals
         rng = np.random.default_rng(seed)
         spectral = []
         x = []
-        for clip, _, real, rps in _segments(clips):
+        for clip, _, real, rps in _segments(clips, short_supports=short_supports):
             pulse, white, _ = _yang_components(
                 rps,
                 clip.sr,
                 rng,
                 phase_carry=phase_carry,
                 modulation_range_hz=modulation_range,
+                blades=blades,
             )
             f, pr = _psd(real, clip.sr)
             _, pp = _psd(_yang_observe(pulse, clip.sr), clip.sr)
@@ -355,7 +271,8 @@ def fit_yang(clips: list[FlightClip], *, seed: int = 0, phase_carry: bool = Fals
                 [
                     10.0
                     * np.log10(
-                        (_bands(f, pr) + _EPS) / (_bands(f, pp + white_ratio**2 * pn) + _EPS)
+                        (_bands(f, pr, centres) + _EPS)
+                        / (_bands(f, pp + white_ratio**2 * pn, centres) + _EPS)
                     )
                     for f, pr, pp, pn in spectral
                 ]
@@ -367,12 +284,12 @@ def fit_yang(clips: list[FlightClip], *, seed: int = 0, phase_carry: bool = Fals
             for delta, (f, pr, pp, pn) in zip(x, spectral, strict=True):
                 gain = np.stack(
                     [
-                        np.interp(f, EQ_CENTRES, b + s * delta)
+                        np.interp(f, centres, b + s * delta)
                         for b, s in zip(intercept, slopes, strict=True)
                     ]
                 )
                 predicted = (pp + white_ratio**2 * pn) * 10.0 ** (gain / 10.0)
-                keep = (f >= 125.0) & (f <= 7200.0)
+                keep = (f >= 125.0) & (f <= max_lsd_hz)
                 floor = max(float(pr[:, keep].mean()) * 1e-10, _EPS)
                 error = 10.0 * np.log10((predicted[:, keep] + floor) / (pr[:, keep] + floor))
                 losses.append(float(np.sqrt(np.mean(error**2, axis=-1)).mean()))
@@ -396,21 +313,23 @@ def fit_yang(clips: list[FlightClip], *, seed: int = 0, phase_carry: bool = Fals
         "source_sr": YANG_SOURCE_SR,
         "pulse_shape": "rectangular",
         "pulse_width_source_samples": 3,
-        "blades": 2,
         "phase_carry": phase_carry,
         "modulation_range_hz": modulation_range,
         "white_ratio": white_ratio,
+        "blades": blades,
         "relative_wind_speed_jitter": 0.0,
-        "input_control": "separate observed per-rotor RPS; replaces shared synthetic flight trajectory",
+        "input_control": "one pulse exciter per supplied shaft-rate row; replaces the shared synthetic flight trajectory",
         "lowpass_hz": 2400.0,
         "lowpass_order": 2,
         "reference_rps": reference_rps,
         "offset_db": intercept.tolist(),
         "slope_db_per_rpm": slopes.tolist(),
-        "eq_centres_hz": EQ_CENTRES.tolist(),
+        "eq_centres_hz": centres.tolist(),
         "calibration_candidates": candidates,
-        "selection": "minimum calibration Welch-LSD; no FLY124 observations",
         "calibration_segments": len(spectral),
+        "selection": "minimum calibration Welch-LSD, training observations only",
+        "lsd_band_hz": [125.0, max_lsd_hz],
+        "short_complete_supports_enabled": short_supports,
         "calibration_clip_keys": [c.key for c in clips],
         "seed": seed,
     }
@@ -425,6 +344,7 @@ def render_yang(fit: YangFit, rps: np.ndarray, *, sr: int, rng: np.random.Genera
         sr,
         rng,
         phase_carry=fit.phase_carry,
+        blades=int(fit.report["blades"]),
         modulation_range_hz=fit.modulation_range_hz,
     )
     raw = pulse + fit.white_ratio * white
@@ -435,5 +355,6 @@ def render_yang(fit: YangFit, rps: np.ndarray, *, sr: int, rng: np.random.Genera
         fit.reference_rps,
         fit.offset_db,
         fit.slope_db_per_rpm,
+        np.asarray(fit.report.get("eq_centres_hz", EQ_CENTRES)),
     )
     return _yang_observe(shaped, sr)[:, : rps.shape[-1]].astype(np.float32)

@@ -324,6 +324,7 @@ class LeeFit:
         self, payload: dict[str, Any], report: dict[str, Any], checkpoint_sha256: str
     ) -> None:
         self.settings = LeeSettings(**payload["settings"])
+        self.shared_phase = bool(payload.get("shared_phase", True))
         self.native_sr = int(payload["native_sr"])
         self.n_rotors = int(payload["n_rotors"])
         self.mic_positions = payload["mic_positions"].numpy()
@@ -420,8 +421,6 @@ def _check_clips(clips: list[FlightClip]) -> tuple[str, int, int, int, int]:
         return values.pop()
 
     rig = one("rig", {c.rig for c in clips})
-    if rig not in GEOMETRY_BY_RIG:
-        raise ValueError(f"fit_lee supports rigs {sorted(GEOMETRY_BY_RIG)}, got {rig!r}")
     if len({c.key for c in clips}) != len(clips):
         raise ValueError("calibration window keys must be unique")
     return (
@@ -446,6 +445,10 @@ def fit_lee(
     seed: int,
     checkpoint: Path,
     settings: LeeSettings | None = None,
+    mic_features: np.ndarray | None = None,
+    mic_feature_names: tuple[str, ...] = (),
+    geometry_source: str | None = None,
+    shared_phase: bool = True,
 ) -> LeeFit:
     """Fit the coefficient-GP control on calibration windows and save ``checkpoint``.
 
@@ -461,11 +464,17 @@ def fit_lee(
     clips = list(clips)
     started = time.monotonic()
     rig, native_sr, sr, n_mics, n_rot = _check_clips(clips)
-    if n_rot != len(INPUT_NAMES) - 3:
-        raise ValueError(f"the conditioning inputs are defined for 4 rotors, got {n_rot}")
-    mic_pos = np.asarray(geometry(GEOMETRY_BY_RIG[rig])[0], dtype=np.float64)
-    if mic_pos.shape != (n_mics, 3):
-        raise ValueError(f"geometry has {mic_pos.shape} microphones, windows carry {n_mics}")
+    if mic_features is None:
+        if rig not in GEOMETRY_BY_RIG or n_rot != len(INPUT_NAMES) - 3:
+            raise ValueError("explicit microphone features are required for unregistered rigs")
+        mic_pos = np.asarray(geometry(GEOMETRY_BY_RIG[rig])[0], dtype=np.float64)
+        mic_feature_names = INPUT_NAMES[:3]
+        geometry_source = f"data_processing.sources.geometry({GEOMETRY_BY_RIG[rig]!r})"
+    else:
+        mic_pos = np.asarray(mic_features, dtype=np.float64)
+    if mic_pos.shape != (n_mics, len(mic_feature_names)) or not np.isfinite(mic_pos).all():
+        raise ValueError("microphone features must have one finite row per observed channel")
+    input_names = (*mic_feature_names, *(f"rotor{i}_rps" for i in range(n_rot)))
     n_frame = int(round(cfg.frame_s * native_sr))
     if abs(n_frame - cfg.frame_s * native_sr) > 1e-6:
         raise ValueError(f"frame_s={cfg.frame_s} is not a whole number of {native_sr} Hz samples")
@@ -537,7 +546,12 @@ def fit_lee(
             axis=-1,
         )
         psd_sum = psd if psd_sum is None else psd_sum + psd
-        aligned, rot_diag = _align_rotors(coef.T, n_rot, H)
+        if shared_phase:
+            aligned, rot_diag = _align_rotors(coef.T, n_rot, H)
+        else:
+            per_mic = [_align_rotors(row[None, :], n_rot, H) for row in coef.T]
+            aligned = np.concatenate([array for array, _ in per_mic], axis=0)
+            rot_diag = [{"microphone": m, "rotors": diag} for m, (_, diag) in enumerate(per_mic)]
         frame_rps = rps.mean(axis=1)
         xs.append(np.concatenate([mic_pos, np.broadcast_to(frame_rps, (n_mics, n_rot))], axis=1))
         ws.append(aligned)
@@ -653,10 +667,14 @@ def fit_lee(
         "adapter_choices": {
             "gp_factory": "data_processing.egonoise_gp._make_gp (independent batched ExactGP, "
             "ConstantMean, ScaleKernel(ARD Matern nu=2.5), GaussianLikelihood per task)",
-            "phase_convention": "jasa_gp.align_coeffs: phi1=atan2(B1,A1), order k rotated by k*phi1, "
-            "fundamental becomes +sin; one rotation per (frame, rotor) from the "
-            "array-mean fundamental, shared by all microphones; checked against "
-            "align_coeffs every frame",
+            "phase_convention": (
+                "jasa_gp.align_coeffs: phi1=atan2(B1,A1), order k rotated by k*phi1, "
+                + (
+                    "shared array-mean fundamental"
+                    if shared_phase
+                    else "per unsynchronised channel"
+                )
+            ),
             "legacy_not_used": "GPRotorNoiseModel and GPRotorNoisePool (alignment sign, generate "
             "standardisation/OLA gain, simulated training, target-RMS normalisation)",
             "basis": "DC + per rotor (sin, cos) of k*phi_r, k=1..n_harmonics, phi_r = 2*pi*blades*"
@@ -665,9 +683,8 @@ def fit_lee(
             "least_squares": "numpy.linalg.lstsq on Hann-weighted design and audio (sqrt-weight = "
             "scipy hann, periodic), joint for all microphones, rcond relative cutoff",
             "residual": "weighted residual hann*(y - A c) before alignment; SD = sqrt(sum r_w^2 / sum hann^2)",
-            "gp_inputs": list(INPUT_NAMES),
-            "gp_targets": f"{n_tasks} aligned coefficients [DC, rotor0 A1,B1..A{H},B{H}, ..., rotor3 ...]",
-            "standardisation": "mean/SD over calibration (frame, microphone) points; zero-SD columns use SD 1",
+            "gp_inputs": list(input_names),
+            "gp_targets": f"{n_tasks} aligned coefficients [DC, per track A1,B1..A{H},B{H}]",
             "gp_optimiser": "Adam on -sum_tasks ExactMarginalLogLikelihood, float64, CPU",
             "gp_task_chunking": "exactly equivalent to all-task training (no shared parameters, elementwise Adam)",
             "broadband_table": "x = frame mean over rotors of frame-mean RPS; per-microphone residual SD; "
@@ -677,12 +694,17 @@ def fit_lee(
             "unit expected variance",
             "render_coefficients": "posterior mean at per-rotor clip-mean RPS",
             "render_fm": "supplied instantaneous per-rotor RPS (linear interpolation, edge hold in padding)",
-            "render_initial_phase": "uniform [0, 2*pi) BPF phase per rotor from the supplied rng",
-            "render_random_stream": "rng.uniform(0, 2*pi, R) then rng.standard_normal((M, n_native))",
+            "render_initial_phase": "uniform [0, 2*pi) BPF phase per rotor "
+            + (
+                "shared across microphones"
+                if shared_phase
+                else "independent per unsynchronised microphone"
+            ),
+            "render_random_stream": "initial phases then rng.standard_normal((M, n_native))",
             "render_rates": "comb at work rate = smallest native multiple >= min_work_sr whose images "
             "of every harmonic stay above sr/2; broadband at native rate",
-            "render_observation": "antialias(pass sr/2-100 Hz, stop sr/2, 100 dB) then decimate_audio "
-            "to sr; real clips are decimate_audio of the native recording",
+            "render_observation": "100 Hz anti-alias transition below min(renderer Nyquist, "
+            "component Nyquist), then decimate_audio to sr",
             "render_length": "edge_pad_s padding on both sides on a grid common to sr, work and native "
             "rates, then exactly T samples",
             "no_test_calibration": "no evaluation data, RMS/gain matching or recording reuse",
@@ -691,8 +713,11 @@ def fit_lee(
         "production_settings": cfg == LeeSettings(),
         "seed": int(seed),
         "rig": rig,
-        "geometry_source": f"data_processing.sources.geometry({GEOMETRY_BY_RIG[rig]!r})",
-        "mic_positions_m": mic_pos,
+        "geometry_source": geometry_source,
+        "mic_features": mic_pos,
+        "mic_feature_names": list(mic_feature_names),
+        "mic_positions_m": mic_pos if mic_feature_names == INPUT_NAMES[:3] else None,
+        "shared_phase": shared_phase,
         "native_sr": native_sr,
         "analysis_sr": sr,
         "n_mics": n_mics,
@@ -732,7 +757,7 @@ def fit_lee(
         "standardisation": {
             "x_mean": x_mean,
             "x_std": x_std,
-            "constant_inputs": [INPUT_NAMES[i] for i in np.flatnonzero(x_sd == 0)],
+            "constant_inputs": [input_names[i] for i in np.flatnonzero(x_sd == 0)],
             "constant_targets": int(np.sum(y_sd == 0)),
             "gp_input_range": {"min": X.min(axis=0), "max": X.max(axis=0)},
         },
@@ -743,7 +768,7 @@ def fit_lee(
             "loss_traces": traces,
             "final_loss": [t[-1] if t else None for t in traces],
             "lengthscale_by_input": {
-                name: _quantiles(lengthscale[:, i]) for i, name in enumerate(INPUT_NAMES)
+                name: _quantiles(lengthscale[:, i]) for i, name in enumerate(input_names)
             },
             "outputscale": _quantiles(np.concatenate(outscale)),
             "noise": _quantiles(np.concatenate(noise)),
@@ -770,6 +795,7 @@ def fit_lee(
         "schema": SCHEMA,
         "settings": asdict(cfg),
         "native_sr": native_sr,
+        "shared_phase": shared_phase,
         "n_rotors": n_rot,
         "mic_positions": torch.from_numpy(mic_pos),
         "x_mean": torch.from_numpy(x_mean),
@@ -840,7 +866,9 @@ def render_lee(
     mean_rps = track.mean(axis=1)
     coeffs = fit.predict_coeffs(mean_rps)
     sigma = fit.broadband_sigma(float(mean_rps.mean()))
-    phi0 = rng.uniform(0.0, 2.0 * math.pi, size=fit.n_rotors)
+
+    phase_shape = fit.n_rotors if fit.shared_phase else (fit.n_mics, fit.n_rotors)
+    phi0 = rng.uniform(0.0, 2.0 * math.pi, size=phase_shape)
 
     stop_hz = sr / 2.0
     pass_hz = stop_hz - (AA_STOP_HZ - AA_PASS_HZ)
@@ -857,13 +885,18 @@ def render_lee(
     t_work = np.arange(n_work) / work_sr - pad / sr
     t_track = np.arange(n_t) / sr
     rps_work = np.stack([np.interp(t_work, t_track, row) for row in track])
-    phase = _integrate_phase(rps_work, work_sr, B, phi0)
-    del rps_work
     tonal = np.empty((fit.n_mics, n_work))
     block = 8192
-    for i in range(0, n_work, block):
-        tonal[:, i : i + block] = coeffs @ _design(phase[:, i : i + block], H).T
-    del phase
+    if fit.shared_phase:
+        phase = _integrate_phase(rps_work, work_sr, B, phi0)
+        for i in range(0, n_work, block):
+            tonal[:, i : i + block] = coeffs @ _design(phase[:, i : i + block], H).T
+    else:
+        for m in range(fit.n_mics):
+            phase = _integrate_phase(rps_work, work_sr, B, phi0[m])
+            for i in range(0, n_work, block):
+                tonal[m, i : i + block] = coeffs[m] @ _design(phase[:, i : i + block], H).T
+    del phase, rps_work
 
     n_native = math.ceil(n_out * native / sr)
     noise = rng.standard_normal((fit.n_mics, n_native))
@@ -872,7 +905,8 @@ def render_lee(
     noise *= sigma[:, None]
 
     def observe(x: np.ndarray, rate: int) -> np.ndarray:
-        y = antialias(x, rate, pass_hz=pass_hz, stop_hz=stop_hz)
+        stop = min(stop_hz, rate / 2)
+        y = antialias(x, rate, pass_hz=stop - (stop_hz - pass_hz), stop_hz=stop)
         return np.asarray(decimate_audio(y, rate, sr), dtype=np.float64)[:, :n_out]
 
     if work_sr == native:

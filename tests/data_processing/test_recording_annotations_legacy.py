@@ -159,6 +159,7 @@ def test_michaels_and_november():
         "outdoors",
         "2",
     )
+    assert _facts("new_motor_data-frames", "FLY022")["relative_motion"] == "fixed"
     assert _facts("new_motor_data", "14_Nov/ZOOM0003")["parent"]["key"] == "FLY018"
     assert (
         _facts("new_motor_data", "10_Nov/FLY013", has_audio=False)["provenance_kind"] == "log_only"

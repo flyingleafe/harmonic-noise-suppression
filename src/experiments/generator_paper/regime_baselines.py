@@ -2,8 +2,8 @@
 
 Our generator renders md2 audio from TWO accepted FLY125 fits, one on 12 s of
 standby support and one on 64 s of cruise support, blended per sample by the
-slowest-rotor gate. This module gives every external comparator the same
-treatment, as six additional method ids (the pooled ids stay unchanged):
+slowest-rotor gate. This module gives the external comparators the same
+treatment (the pooled ids stay unchanged):
 
 * **Supports.** The exact windows are read from the hash-verified accepted md2
   fits named by ``input_provenance.json`` (``pool.specs``), never re-derived
@@ -17,12 +17,7 @@ treatment, as six additional method ids (the pooled ids stay unchanged):
   total data exposure.
 * **Experts.** Each family is fitted independently on the standby and on the
   cruise support with its unchanged hyperparameters, selection and loss. The
-  two GP broadband variants share one checkpoint per regime. Heutschi's
-  standby reference is the exact concatenation of the three contiguous 4 s
-  supports (2-14 s; sample-adjacent slices of one resampling, all
-  constituents recorded), because a 4 s reference cannot cover a 4 s
-  evaluation trajectory; no looping, padding or extra audio. Cruise windows
-  (8 s) are used as supplied.
+  two GP broadband variants share one checkpoint per regime.
 * **Frozen states.** Every completed expert is written atomically (state +
   record with checksums) before any evaluation; workers only reload, verify
   and render. Paths in the manifest are relative to its directory, so a
@@ -51,11 +46,8 @@ import numpy as np
 
 from data_processing.noise_model.render import REGIME_ORDER, regime_blend_weight, regime_seeds
 from experiments.generator_paper.baselines import (
-    HeutschiFit,
     YangFit,
-    fit_heutschi,
     fit_yang,
-    render_heutschi,
     render_yang,
 )
 from experiments.generator_paper.cases import (
@@ -64,7 +56,6 @@ from experiments.generator_paper.cases import (
     STANDBY_MAX_RPS,
     FlightClip,
     load_support_clips,
-    regime_of,
 )
 from experiments.generator_paper.metrics import _jsonable
 
@@ -72,7 +63,6 @@ SCHEMA = "generator-paper-regime-baselines/1"
 RECORD_SCHEMA = "generator-paper-regime-expert/1"
 FITTING_TREATMENT = "standby_cruise_matched"
 REGIME_METHODS = (
-    "heutschi2020_regimes",
     "yang2025_regimes",
     "yang2025_phase_regimes",
     "lee2026_gp_regimes",
@@ -81,7 +71,6 @@ REGIME_METHODS = (
 )
 #: Matched id -> the pooled method it pairs with.
 BASE_METHOD = {
-    "heutschi2020_regimes": "heutschi2020",
     "yang2025_regimes": "yang2025",
     "yang2025_phase_regimes": "yang2025_phase",
     "lee2026_gp_regimes": "lee2026_gp",
@@ -90,7 +79,6 @@ BASE_METHOD = {
 }
 #: Matched id -> the family whose two fitted experts it renders from.
 FAMILY = {
-    "heutschi2020_regimes": "heutschi2020",
     "yang2025_regimes": "yang2025",
     "yang2025_phase_regimes": "yang2025_phase",
     "lee2026_gp_regimes": "lee2026_gp",
@@ -269,83 +257,6 @@ def load_regime_calibration(inputs: Path) -> tuple[dict[str, list[FlightClip]], 
     return out, provenance
 
 
-def merge_contiguous(clips: list[FlightClip]) -> FlightClip:
-    """Concatenate sample-adjacent windows of ONE recording into one clip, exactly.
-
-    The windows must abut on both the 16 kHz and the native grid (consecutive
-    slices of the same whole-recording resampling), so the result is the
-    contiguous span itself; no audio is added, looped or padded. The merged
-    provenance keeps every constituent window's provenance.
-    """
-    if len(clips) < 2:
-        raise ValueError("merge_contiguous needs at least two windows")
-    first, last = clips[0], clips[-1]
-    for name in ("rig", "recording_id", "sr", "native_sr"):
-        values = {getattr(c, name) for c in clips}
-        if len(values) != 1:
-            raise ValueError(f"windows disagree on {name}: {sorted(map(str, values))}")
-    for name in ("split", "dataset_pin", "label_key"):
-        values = {str(c.provenance.get(name)) for c in clips}
-        if len(values) != 1:
-            raise ValueError(f"windows disagree on {name}: {sorted(values)}")
-    for a, b in zip(clips, clips[1:], strict=False):
-        pa, pb = a.provenance, b.provenance
-        if (
-            pa["start_sample"] + pa["n_samples"] != pb["start_sample"]
-            or pa["native_start_sample"] + pa["native_n_samples"] != pb["native_start_sample"]
-        ):
-            raise ValueError(f"{a.key} and {b.key} are not sample-adjacent; refusing to splice")
-    audio = np.concatenate([c.audio for c in clips], axis=-1)
-    rps = np.concatenate([c.rps for c in clips], axis=-1)
-    native = np.concatenate([c.native_audio for c in clips], axis=-1)
-    for arr in (audio, rps, native):
-        arr.flags.writeable = False
-    lo = np.min([c.provenance["rotor_min_rps"] for c in clips], axis=0)
-    hi = np.max([c.provenance["rotor_max_rps"] for c in clips], axis=0)
-    p0, p1 = first.provenance, last.provenance
-    duration = audio.shape[-1] / first.sr
-    provenance = {
-        "dataset": p0["dataset"],
-        "dataset_version": p0["dataset_version"],
-        "dataset_pin": p0["dataset_pin"],
-        "recording_id": first.recording_id,
-        "label_key": p0["label_key"],
-        "split": p0["split"],
-        "native_sr": first.native_sr,
-        "absolute_start_s": p0["absolute_start_s"],
-        "absolute_end_s": p1["absolute_end_s"],
-        "relative_start_s": p0["relative_start_s"],
-        "relative_end_s": p1["relative_end_s"],
-        "native_start_sample": p0["native_start_sample"],
-        "native_n_samples": int(native.shape[-1]),
-        "start_sample": p0["start_sample"],
-        "n_samples": int(audio.shape[-1]),
-        "rotor_min_rps": [float(v) for v in lo],
-        "rotor_max_rps": [float(v) for v in hi],
-        "regime_rule": p0["regime_rule"],
-        "merge_rule": (
-            "exact concatenation of sample-adjacent supplied support windows (consecutive "
-            "slices of one whole-recording resampling); no looping, padding or additional audio"
-        ),
-        "merged_from": [
-            {"key": c.key, "regime": c.regime, "provenance": c.provenance} for c in clips
-        ],
-    }
-    return FlightClip(
-        key=f"{first.rig}:{first.recording_id}@{first.start_s:.3f}+{duration:g}",
-        rig=first.rig,
-        recording_id=first.recording_id,
-        start_s=first.start_s,
-        sr=first.sr,
-        audio=audio,
-        rps=rps,
-        native_sr=first.native_sr,
-        native_audio=native,
-        regime=regime_of(lo, hi),
-        provenance=provenance,
-    )
-
-
 def _window_entry(clip: FlightClip) -> dict[str, Any]:
     return {
         "key": clip.key,
@@ -355,23 +266,10 @@ def _window_entry(clip: FlightClip) -> dict[str, Any]:
     }
 
 
-def _fit_inputs(family: str, regime: str, supports: list[FlightClip]) -> list[FlightClip]:
-    """Heutschi's standby reference is the merged 12 s span; everything else as supplied."""
-    if family == "heutschi2020" and regime == "standby":
-        merged = merge_contiguous(supports)
-        return [
-            FlightClip(
-                **{**merged.__dict__, "provenance": {**merged.provenance, "fit_regime": regime}}
-            )
-        ]
-    return list(supports)
-
-
 # ── expert states ──────────────────────────────────────────────────────────
 
 
 _STATE_SUFFIX = {
-    "heutschi2020": ".npz",
     "yang2025": ".npz",
     "yang2025_phase": ".npz",
     "lee2026_gp": ".pt",
@@ -385,33 +283,6 @@ def _save_npz(path: Path, arrays: dict[str, Any]) -> None:
     with tmp.open("wb") as fh:
         np.savez(fh, **arrays)
     os.replace(tmp, path)
-
-
-def save_heutschi(fit: HeutschiFit, path: Path) -> None:
-    """The render state: native reference (stored float32 only when exact), speed and EQ slopes."""
-    reference = np.asarray(fit.reference)
-    narrow = reference.astype(np.float32)
-    stored = narrow if np.array_equal(narrow.astype(reference.dtype), reference) else reference
-    _save_npz(
-        path,
-        {
-            "reference": stored,
-            "native_sr": np.int64(fit.native_sr),
-            "reference_rps": np.float64(fit.reference_rps),
-            "slope_db_per_rpm": np.asarray(fit.slope_db_per_rpm, dtype=np.float64),
-        },
-    )
-
-
-def load_heutschi(path: Path, report: dict[str, Any]) -> HeutschiFit:
-    with np.load(path, allow_pickle=False) as z:
-        return HeutschiFit(
-            reference=np.asarray(z["reference"], dtype=np.float64),
-            native_sr=int(z["native_sr"]),
-            reference_rps=float(z["reference_rps"]),
-            slope_db_per_rpm=np.array(z["slope_db_per_rpm"]),
-            report=report,
-        )
 
 
 def save_yang(fit: YangFit, path: Path) -> None:
@@ -450,10 +321,6 @@ def _fit_expert(
     eone_device: str | None,
 ) -> tuple[dict[str, Any], str]:
     """Fit one expert, write its state atomically; ``(fit report, device)``."""
-    if family == "heutschi2020":
-        fit = fit_heutschi(clips, seed=seed)
-        save_heutschi(fit, state)
-        return fit.report, "cpu"
     if family in ("yang2025", "yang2025_phase"):
         fit = fit_yang(clips, seed=seed, phase_carry=family == "yang2025_phase")
         save_yang(fit, state)
@@ -525,11 +392,11 @@ def _info(path: Path, manifest: Mapping[str, Any], origin: str) -> dict[str, Any
     return {
         "path": str(path),
         "sha256": _sha256(path),
-        "methods": list(manifest["methods"]),
+        "methods": [m for m in manifest["methods"] if m in REGIME_METHODS],
         "calibration_only": manifest["calibration_only"],
         "origin": origin,
         "seed": manifest["seed"],
-        "families": sorted(manifest["families"]),
+        "families": sorted(f for f in manifest["families"] if f in FAMILIES),
     }
 
 
@@ -544,7 +411,7 @@ def prepare_regime_fits(
     """Fit the requested matched families once and freeze them under ``out/fits``.
 
     An existing ``out/fits/regime_baselines.json`` is reused only if it covers
-    every requested method with the same seed and supports (all artifacts
+    every requested method with the same seed and supports (all active artifacts
     re-verified); otherwise it is refused, never extended. Without a manifest,
     experts completed by an interrupted run (state + record checksums, same
     seed and supports) are kept and only the missing ones are fitted. Returns
@@ -570,7 +437,10 @@ def prepare_regime_fits(
             )
         if manifest["seed"] != seed or manifest["calibration_digest"] != calibration_digest:
             raise ValueError(f"{manifest_path} was fitted with another seed or support set")
-        for family, entry in manifest["families"].items():
+        for family in FAMILIES:
+            if family not in manifest["families"]:
+                continue
+            entry = manifest["families"][family]
             for regime, expert in entry["experts"].items():
                 _verified(root, expert["record"], f"{family}/{regime} record")
                 _verified(root, expert["state"], f"{family}/{regime} state")
@@ -618,7 +488,7 @@ def prepare_regime_fits(
             record = done[(family, regime)]
             if record is None:
                 state = root / STATE_DIR / f"{family}__{regime}{_STATE_SUFFIX[family]}"
-                clips = _fit_inputs(family, regime, supports[regime])
+                clips = supports[regime]
                 print(f"regime fits: {family}/{regime} on {[c.key for c in clips]}", flush=True)
                 started = time.monotonic()
                 report, device = _fit_expert(
@@ -717,9 +587,6 @@ def _load_expert(
 ) -> tuple[Callable[..., np.ndarray], int, dict[str, Any]]:
     """``(render(rps, *, sr, rng), n_mics, loaded fit report)`` for one frozen expert."""
     label = f"{method}/{record['regime']}"
-    if family == "heutschi2020":
-        fit = load_heutschi(state, record["fit"])
-        return partial(render_heutschi, fit), int(fit.reference.shape[0]), fit.report
     if family in ("yang2025", "yang2025_phase"):
         fit = load_yang(state, record["fit"])
         if fit.phase_carry != (family == "yang2025_phase"):
@@ -762,8 +629,9 @@ def regime_render(
     manifest = json.loads(raw)
     if manifest.get("schema") != SCHEMA or manifest.get("fitting_treatment") != FITTING_TREATMENT:
         raise ValueError(f"{manifest_path}: not a {SCHEMA} manifest")
-    if method not in manifest["methods"]:
-        raise ValueError(f"{manifest_path} holds {manifest['methods']}, not {method}")
+    fitted = [m for m in manifest["methods"] if m in REGIME_METHODS]
+    if method not in fitted:
+        raise ValueError(f"{manifest_path} holds {fitted}, not {method}")
     family = FAMILY[method]
     entry = manifest["families"][family]
     if method not in entry["methods"]:
@@ -790,21 +658,12 @@ def regime_render(
             raise ValueError(
                 f"{record_path}: record does not belong to this manifest's {family}/{regime}"
             )
-        constituents = [
-            k
-            for w in record["fit_inputs"]
-            for k in (
-                [m["key"] for m in w["provenance"]["merged_from"]]
-                if "merged_from" in w["provenance"]
-                else [w["key"]]
-            )
-        ]
-        if constituents != support_keys[regime]:
+        fit_keys = [w["key"] for w in record["fit_inputs"]]
+        if fit_keys != support_keys[regime]:
             raise ValueError(
-                f"{record_path}: fit inputs {constituents} are not the {regime} supports "
+                f"{record_path}: fit inputs {fit_keys} are not the {regime} supports "
                 f"{support_keys[regime]}"
             )
-        fit_keys = [w["key"] for w in record["fit_inputs"]]
         if record["fit"].get("calibration_clip_keys") != fit_keys:
             raise ValueError(
                 f"{record_path}: fit report was calibrated on "
@@ -832,7 +691,7 @@ def regime_render(
         "base_method": BASE_METHOD[method],
         "family": family,
         "fitting_treatment": FITTING_TREATMENT,
-        "shared_state": entry["shared_state"],
+        "shared_state": [m for m in entry["shared_state"] if FAMILY.get(m) == family],
         "manifest_path": str(manifest_path),
         "manifest_sha256": manifest_sha,
         "calibration_only": manifest["calibration_only"],
@@ -863,7 +722,6 @@ __all__ = [
     "REGIME_SOURCE_FILES",
     "blend_experts",
     "load_regime_calibration",
-    "merge_contiguous",
     "prepare_regime_fits",
     "regime_render",
     "support_windows",

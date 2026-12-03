@@ -21,11 +21,13 @@ loop). It provides, in order:
   as-is;
 - thin **Frame combinators** over pipelines (:func:`to_frames`,
   :func:`frame_windows`, :func:`mix_frames`, :func:`resample_frames`);
-- :class:`DloadFrameDataset` — the torch ``IterableDataset`` / Hydra
-  ``_target_`` (see ``conf/data/dregon_lm_v4_stream.yaml``);
 - **materialization** back to files (:func:`ensure_local`) and the
   ``dload:NAME[/subpath]`` URI scheme (:func:`resolve_source`) that lets any
   existing ``data_dir``/``root`` config value point at a dload dataset.
+
+Importing this module never imports torch, so derivation/publish paths stay
+data-only; the torch ``IterableDataset`` over these pipelines (Hydra
+``_target_``) is ``data_processing.frame_datasets.DloadFrameDataset``.
 
 A composed pipeline, end to end::
 
@@ -74,11 +76,7 @@ import dload
 import numpy as np
 import soundfile as sf
 import tdseries as td
-import torch
-import torch.nn.functional as F
 from dload.remote import S3Remote
-from dload.torch import as_iterable_dataset
-from torch.utils.data import IterableDataset
 from urllib3.exceptions import HTTPError as Urllib3HTTPError
 
 from data_processing.frames import audio_series, get_meta, rps_series, with_meta
@@ -105,7 +103,6 @@ __all__ = [
     "frame_windows",
     "mix_frames",
     "resample_frames",
-    "DloadFrameDataset",
     "ensure_local",
     "resolve_source",
 ]
@@ -238,6 +235,9 @@ def stretch_rps_to_frames(rps_raw: np.ndarray, n_frames: int) -> np.ndarray:
     ``train_rps_predictor.py::DREGONRPSDataset`` before it) has always used;
     see that class's docstring for the alignment caveat this inherits.
     """
+    import torch
+    import torch.nn.functional as F
+
     return (
         F.interpolate(
             torch.from_numpy(np.ascontiguousarray(rps_raw)).unsqueeze(0),
@@ -352,7 +352,7 @@ def decode_dregon_lm(
 # joined with "/"), `#`-suffixed auxiliary `.npy` fields for stamp/span index
 # arrays, and one `_frame` JSON field holding the structural descriptor
 # (dims, index parameters, nested-frame scalars). Publishers mark the dataset
-# with `meta={"layout": "tdframe-v1"}` so consumers (DloadFrameDataset)
+# with `meta={"layout": "tdframe-v1"}` so consumers (frame_datasets.DloadFrameDataset)
 # dispatch to `sample_to_frame` automatically.
 
 TDFRAME_LAYOUT = "tdframe-v1"
@@ -542,7 +542,7 @@ def frame_to_sample(frame: td.Frame) -> dict[str, bytes]:
         )
 
     The ``meta={"layout": ...}`` marker is what makes
-    :class:`DloadFrameDataset` auto-select :func:`decode_tdframe`.
+    ``frame_datasets.DloadFrameDataset`` auto-select :func:`decode_tdframe`.
     """
     fields: dict[str, bytes] = {}
     desc = _encode_frame(frame, "", fields)
@@ -584,7 +584,7 @@ def iter_published_frames(
 ) -> Iterator[td.Frame]:
     """Stream published recording Frames, optionally selecting by recording conditions.
 
-    The plain-Python counterpart of :class:`DloadFrameDataset` for pool-style
+    The plain-Python counterpart of ``frame_datasets.DloadFrameDataset`` for pool-style
     consumers (``online_mixing.TimeFrameNoisePool``,
     ``noise_rps_dataset.build_noise_rps_datasets``) that want a lazy iterator
     of full recordings rather than a torch dataset. ``splits`` filters on each
@@ -814,110 +814,6 @@ def resample_frames(
         pipe_16k = resample_frames(to_frames(pipe, decode_tdframe), 16000)
     """
     return pipe.map(partial(_resample_frame, int(sample_rate), tuple(entries)))
-
-
-# ─── Torch dataset (Hydra `_target_` for conf/data) ────────────────────────────
-
-
-class DloadFrameDataset(IterableDataset):
-    """Stream a dload-hosted dataset as per-sample ``td.Frame``s.
-
-    The object-storage counterpart of ``DregonLMFrameDataset`` — a torch
-    ``IterableDataset`` usable directly as a Hydra ``_target_`` in
-    ``conf/data/*.yaml`` (see ``conf/data/dregon_lm_v4_stream.yaml``), wired
-    through ``dload.torch.as_iterable_dataset`` so DataLoader workers shard
-    shards exactly and ``set_epoch`` reshuffles deterministically.
-
-    Decoding dispatches on the dataset's manifest ``meta``: datasets
-    published with the generic Frame codec (``meta.layout == "tdframe-v1"``)
-    decode via :func:`sample_to_frame`; anything else uses the DREGON-LM
-    file-stem convention (:func:`decode_dregon_lm` with this dataset's
-    ``n_fft``/``hop_length``/``sample_rate``/``channel``). Pass ``decoder``
-    (any picklable ``fn(sample) -> td.Frame``) to override both.
-
-    Parameters mirror the sibling folder datasets plus stream knobs:
-
-    - ``dataset`` / ``version``: dload dataset name and optional version
-      (default: repo-root ``dload.lock`` pin, else ``refs/latest``);
-    - ``shuffle``: ``False`` (ordered), ``True`` (shuffled, fresh seed per
-      construction), or an ``int`` seed for reproducible order;
-    - ``shuffle_buffer`` / ``prefetch``: dload streaming-shuffle buffer and
-      shard prefetch window;
-    - ``take``: cap the stream at N samples (smoke tests / tiny valid sets);
-    - ``repeat``: loop the dataset forever — required for the ``train:`` slot
-      of the unified loop, which pulls ``samples_per_validation``-sized
-      chunks from one persistent iterator (like the online-mix stream). Two
-      caveats: the shard *visit order* repeats per cycle within one iterator
-      (only ``set_epoch`` re-derives it; the streaming shuffle buffer keeps
-      mixing across cycles), and a DataLoader worker whose shard stripe is
-      empty (``num_workers`` > shard count — small datasets pack into few
-      ~128 MiB shards) ends its stream instead of looping, so the remaining
-      workers carry the stream.
-    """
-
-    def __init__(
-        self,
-        dataset: str,
-        *,
-        version: str | None = None,
-        decoder: Callable[[Sample], td.Frame] | None = None,
-        n_fft: int = DEFAULT_N_FFT,
-        hop_length: int = DEFAULT_HOP_LENGTH,
-        sample_rate: int = DEFAULT_SAMPLE_RATE,
-        channel: int | None = None,
-        shuffle: bool | int = False,
-        shuffle_buffer: int = 4096,
-        prefetch: int = 3,
-        take: int | None = None,
-        repeat: bool = False,
-    ) -> None:
-        self.dataset_name = str(dataset)
-        ds = open_repository().dataset(self.dataset_name, version)
-        self.version = ds.version
-        self.n_samples = len(ds)
-        manifest_meta = ds.manifest.meta if isinstance(ds.manifest.meta, dict) else {}
-        if decoder is None:
-            if manifest_meta.get(LAYOUT_META_KEY) == TDFRAME_LAYOUT:
-                decoder = decode_tdframe
-            else:
-                decoder = partial(
-                    decode_dregon_lm,
-                    n_fft=int(n_fft),
-                    hop_length=int(hop_length),
-                    sample_rate=int(sample_rate),
-                    channel=channel,
-                )
-        self.decoder = decoder
-
-        pipe = ds.samples(prefetch=int(prefetch))
-        if shuffle is not False:
-            seed = None if shuffle is True else int(shuffle)
-            pipe = pipe.shuffle(int(shuffle_buffer), seed=seed)
-        pipe = to_frames(pipe, decoder)
-        if take is not None:
-            pipe = pipe.take(int(take))
-        self._repeat = bool(repeat)
-        self._inner = as_iterable_dataset(pipe)
-
-    def set_epoch(self, epoch: int) -> None:
-        """Deterministic per-epoch reshuffle (see ``dload.torch``)."""
-        self._inner.set_epoch(int(epoch))
-
-    def __iter__(self) -> Iterator[td.Frame]:
-        if not self._repeat:
-            yield from self._inner
-            return
-        while True:
-            empty = True
-            for frame in self._inner:
-                empty = False
-                yield frame
-            if empty:
-                # This DataLoader worker's shard stripe is empty (more workers
-                # than the dataset has shards). Ending the stream lets the
-                # DataLoader retire the worker; looping would spin forever and
-                # deadlock the loader waiting on this worker's first batch.
-                return
 
 
 # ─── Materialization + the `dload:` URI scheme ─────────────────────────────────

@@ -21,8 +21,7 @@ VK/refinement: `src/tracking`.
   `MICHAELS_TEST_FILES` (relative to the raw tree; `resolve_raw_root()`),
   `MICHAELS_RPS_SCALE`, `load_raw_aligned` (`anchor=True` for FLY103/108),
   `build`/`build_test`, `load_michaels_timeframes`, `get_geometry`.
-- `sources/{aerosonicdb,avq,droneaudio,hornbase,hustmotor,kaist,mimii,spcup19}.py`
-  — one builder each; `downloaders.py` — idempotent fetchers.
+- Other audio builders: one continuous take per Frame, synchronized mics together. Seam and geometry rules: `docs/data-catalog.md`.
 
 **Layer 2 — derived datasets**, torch-free.
 - `derivations.py` — frozen dataset `SPECS`, pinned `PARENTS`, `HISTORICAL_PINS`, `ARTEFACT_PINS`, `fingerprint`.
@@ -38,14 +37,13 @@ VK/refinement: `src/tracking`.
   Frame), `PUBLISHED_RPS_KEYS`.
 
 **Layer 3 — consumption.**
-- `streams.py` — dload ↔ tdseries bridge: `DloadFrameDataset`, the
-  `tdframe-v1` codec (`frame_to_sample`/`sample_to_frame`), combinators
-  (`to_frames`/`frame_windows`/`mix_frames`), `ensure_local`/`resolve_source`
-  (`dload:` URIs), `iter_published_frames`.
+- `streams.py` — dload ↔ tdseries bridge (no torch import): the `tdframe-v1`
+  codec (`frame_to_sample`/`sample_to_frame`), combinators (`to_frames`/
+  `frame_windows`/`mix_frames`), `ensure_local`/`resolve_source`, `iter_published_frames`.
 - `online_mixing.py` — the online-mix compiler: policy YAML → one infinite
   `dload.Pipeline` of `td.Frame`s (`build_online_mix_pipeline` =
   `build_noise_stream` + `build_speech_stream`); `make_rng(seed, sample_id)`.
-- `frame_datasets.py` — torch adapters: `DregonLMFrameDataset`,
+- `frame_datasets.py` — torch adapters: `DloadFrameDataset`, `DregonLMFrameDataset`,
   `DNLMFrameDataset`, `SEValidFrameDataset`, `OnlineMixFrameDataset`,
   `NoiseGenFrameDataset`, `StaticCombGenDataset`, `DecompFrameDataset`
   (`dataset` is a **list**; each record keeps its `drone` rig id) + the
@@ -81,15 +79,13 @@ VK/refinement: `src/tracking`.
   is aligned and rev/s-calibrated (`MICHAELS_RPS_SCALE` in
   `load_raw_aligned`). Consumers re-apply nothing (`adapt_recording_frame` →
   `rps`; `resolve_motor_tracks` no-cleaning path).
-- Published `*-frames` carry TWO rps tracks: the raw one
-  (`PUBLISHED_RPS_KEYS`; `*_room2` log only `motors_command`) and
-  `rps_refined` (regime-gated, standby never refined; on the AUDIO `t_start`).
-- Telemetry is time-last `(…, M)` on `StampIndex`-backed Series.
+- DREGON/Michael's RPS: raw (`*_room2`: `motors_command`) plus `rps_refined` (no standby refinement; audio `t_start`).
+- Telemetry is time-last. Only aligned tracks share audio time; unknown clocks use invariant rows + logger stamps or linked log-only Frames.
 - Two SNR conventions: offline/LibriMix (`mix_at_snr`, speech is the ref) vs
   online (`scale_source_to_snr`, noise is the ref).
 - Manifest layouts, on `meta["layout"]`: `sample-dir-v1` (`sample_NNNNN/`
   dirs + `_meta` sample; `dregon_lm`, `dn_lm`, `real_valid_panel`),
-  `tdframe-v1` (one Frame per recording/clip; all frame generators),
+  `tdframe-v1` (recordings, clips or native chunks),
   `raw-files`, `pcm16-mono-v1`.
 - `adopt_only` specs are historical uploads whose bytes predate the spec;
   re-deriving would push a near-duplicate (mixing RNG is not byte-stable).
@@ -135,7 +131,7 @@ VK/refinement: `src/tracking`.
 
 ## Conventions
 
-- Torch stays out of layers 1–2 so fingerprinting and `adopt` run anywhere.
+- Torch stays out of layers 1–2 and `streams.py` imports (publish anywhere).
 - Public interface is config-in/stream-out: no source-cache prep scripts or
   cache flags; the memoized speech decode is `librispeech-pcm16`.
 - Publish a derived subset (`frame_subset`) for a durable noise pool;

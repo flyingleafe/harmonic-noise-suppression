@@ -2702,6 +2702,14 @@ ARTEFACT_PINS = {
         "frcrn, mpsenet_official, tflocoformer; docs/se-baselines-model-set.md); "
         "materialized locally behind the .cache/pretrained symlink"
     ),
+    "easy-v4-banks": (
+        "the 2048-entry DREGON/MD2 rig-parameter bank from scripts/easy_bank_v4_build.py; "
+        "used by rp_easyv4, not recorded audio"
+    ),
+    "validation-sectors-v4": (
+        "six synthetic validation rig presets and report.json, built by "
+        "scripts/validation_sectors_v4_build.py; no recorded audio"
+    ),
     **{
         name: (
             "a noise-model preset bank (rig-parameter draws) read by the matching "

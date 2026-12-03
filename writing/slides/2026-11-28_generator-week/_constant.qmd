@@ -1,0 +1,89 @@
+## Where did the new speed labels come from? {#steady}
+
+::: {.lede}
+Speed-label study: **608 recordings or segments** · **18.32 h** · **98** labelled drone-only at selection
+:::
+
+<style>
+#steady .steady-sources { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; margin-bottom: 14px; }
+#steady .steady-source { display: grid; grid-template-columns: 111px minmax(0,1fr); align-items: center; gap: 10px; min-height: 125px; padding: 8px 9px; box-sizing: border-box; background: #f0f4f7; border-radius: 3px; }
+#steady .steady-source img { width: 111px; height: 100px; object-fit: contain; margin: 0; }
+#steady .steady-source div { font-size: 16px; line-height: 1.23; }
+#steady .steady-source strong { font-size: 20px; line-height: 1.12; }
+#steady .steady-source a { font-size: 13px; }
+</style>
+
+<div class="steady-sources">
+<div class="steady-source">
+<img src="assets/constant-setup-das.jpg" alt="Drone bolted to a frame with upper, center and lower microphones.">
+<div><strong>DroneAudioSet</strong><br>DJI F450 · DJI F330<br>560 segments · 17.64 h total<br><a href="https://arxiv.org/abs/2510.15383">Gupta et al., Fig. 6a</a></div>
+</div>
+<div class="steady-source">
+<img src="assets/constant-setup-dregon.jpg" alt="MK-Quadro with eight microphones under the airframe.">
+<div><strong>DREGON</strong><br>MikroKopter MK-Quadro<br>21 takes · 10 min 05 s total<br><a href="https://doi.org/10.1109/IROS.2018.8593581">Strauss et al., Fig. 1</a></div>
+</div>
+<div class="steady-source">
+<img src="assets/constant-setup-avq.jpg" alt="Side and top views of AVQ’s IRIS with its raised microphone ring.">
+<div><strong>AVQ</strong><br>3DR IRIS · outdoor tripod<br>6 takes · 17 min 46 s total<br><a href="https://risama.github.io/files/2019_IROS/paper.pdf">Wang et al., Fig. 1a</a></div>
+</div>
+<div class="steady-source">
+<img src="assets/constant-setup-agh.jpg" alt="AGH quad with cube microphone array in an anechoic chamber.">
+<div><strong>SPCup · AGH</strong><br>Quadrotor · model not reported<br>14 takes · 5 min 22 s total<br><a href="https://dregon.inria.fr/SPCup2019_egonoise/SPCUP19_AGH_documentation.pdf">AGH report, Fig. 2</a></div>
+</div>
+<div class="steady-source">
+<img src="assets/constant-setup-maverick.jpg" alt="YH-19HW underside with three mounted microphones circled.">
+<div><strong>SPCup · Maverick</strong><br>YH-19HW · on ground<br>1 take · 16 s<br><a href="https://dregon.inria.fr/SPCup2019_egonoise/SPCUP19_Maverick_documentation.pdf">Maverick report, Fig. 2</a></div>
+</div>
+<div class="steady-source">
+<img src="assets/constant-setup-nss.jpg" alt="NSS Chellamma’s self-assembled quadrotor in flight.">
+<div><strong>SPCup · NSS Chellamma</strong><br>Self-built quad · outdoor flight<br>1 take · 2 min 47 s<br><a href="https://dregon.inria.fr/datasets/the-spcup19-egonoise-dataset/">Competition dataset photo</a></div>
+</div>
+<div class="steady-source">
+<img src="assets/constant-setup-ku.jpg" alt="KU Leuven bench setup with a stand-mounted drone and speech loudspeaker.">
+<div><strong>KU Leuven</strong><br>MikroKopter MK EASY Quadro V3<br>3 takes · 1 min 37 s total<br><a href="https://arxiv.org/abs/2211.02690">Tengan et al., Fig. 2</a></div>
+</div>
+<div class="steady-source">
+<img src="assets/constant-setup-as.jpg" alt="Two microphone-array placements tested on the Acoustic Sensing IRIS prototype.">
+<div><strong>Acoustic Sensing</strong><br>3DR IRIS · separate tripod rig<br>1 take · 2 min 10 s<br><a href="https://doi.org/10.1109/JSEN.2018.2825879">Wang &amp; Cavallaro, Fig. 1c–d</a></div>
+</div>
+<div class="steady-source">
+<img src="assets/constant-setup-salford.jpg" alt="Outdoor ground microphones used to record Salford hover events.">
+<div><strong>Salford DroneNoise</strong><br>DJI Matrice 300 RTK · hover<br>1 take · 20 s<br><a href="https://doi.org/10.61782/fa.2023.0249">Ramos-Romero et al., Fig. 1</a></div>
+</div>
+</div>
+
+::: {.small}
+**578** had an accepted acoustic rate. New tracks estimate ≥1 rate in **608/608**; **7 of 580** four-rotor recordings have four estimates throughout, including interpolation.
+:::
+
+::: {.notes}
+These are the recordings selected for the speed-label study, not every recording that the later listening review classifies as steady. A speed-regime label alone is not an estimate of individual rotor speeds.
+
+Durations count one stream per observation, using the grouped survey reduction (centre mic for DroneAudioSet), not summed microphone time. DroneAudioSet: 560 released segments (364 F450, 196 F330), three recorder views per segment, 80 recording configurations, number of actual motor starts unknown; 56 segments explicitly drone-only, 28 per drone. DREGON: 20 single-motor controls (25 or 45 s), one 45 s all-motors take. AGH: eight single motors (16.36–17.59 s), five four-motor noise-only takes (32.57–37.77 s), and one four-motor take with a co-recorded source (12.80 s). The three Signal Processing Cup teams contribute 16 originals (505.148 s), 15 explicitly drone-only; NSS is a flight in which the pilot aimed to keep the speed fixed, not a verified fixed shaft rate.
+
+Accepted rate counts under the earlier annotation criteria: 534 DroneAudioSet, 21 DREGON, 12 AGH, 0 Maverick, 1 NSS, 6 AVQ, 3 KU Leuven, 0 Acoustic Sensing and 1 Salford. All 608 have at least one estimate in the newer experimental label set. Seven four-rotor recordings have four numerical estimates throughout their active spans; only two do so without interpolation, and none has four locally measured estimates throughout. Ten single-rotor recordings also have complete numerical coverage. None of these counts implies independent shaft measurements.
+
+AVQ: four drone-only takes (120, 120, 40, 210.73 s) and two with live playback (303.88, 271.17 s). Wang et al. §II identifies the platform as a 3DR IRIS; §III defines the percentages relative to hover power. The separate Acoustic Sensing 3DR IRIS also has an eight-mic array, but is a different recording setup. The fixed-power 130 s take is identified by Mukhutdinov et al. (2023), [Table 2](https://doi.org/10.1109/ACCESS.2023.3253719). KU Leuven recorded speech playback under all three settings and measured a representative propeller speed; this is not four synchronized tachometer traces. Salford is a steady 20 s outdoor M300 hover; exact throttle was not published. Its photo is licensed CC BY 3.0. All other small figure excerpts are credited to the linked original publications or dataset page for private presentation, not a grant to republish the deck or audio.
+:::
+
+## Four shaft speeds from recorded sound {#steady-avq}
+
+::: {.lede}
+**AVQ · 3DR IRIS** on a tripod · 120 s at 100% of hover power · drone noise only
+:::
+
+::: {.chart}
+<div style="width:min(1116px,100%);margin:0 auto">
+<img src="assets/constant-avq-evidence.png" alt="The AVQ spectrogram and acoustic speed traces share a clock. A highlighted 21–33 second interval has four corroborated rates. At 27.5 seconds, the local spectrum shows a second-harmonic peak for each rate: 81.35, 82.95, 86.11 and 98.00 revolutions per second. The full 120-second FFT with picked peaks does not separate four shafts.">
+</div>
+:::
+
+::: {.small}
+**21–33 s:** four speeds agree across separate microphones and harmonic orders. They are acoustic estimates, not tachometer readings.
+:::
+
+::: {.notes}
+Source: Wang et al. (2019), [§§ II–III and Table I](https://risama.github.io/files/2019_IROS/paper.pdf), Subset 1, sequence 2. The spectrogram uses a 2 s Hann window and quarter-second hop, with power averaged across all eight native recording channels after anti-alias decimation. Colour shows dB relative to the brightest plotted point (display limits −44 to −4 dB). The lower panel uses published experimental acoustic estimates on the same recording clock, displaying paths by anonymous track ID and keeping unresolved points blank. One recording need not have exactly four persistent identities. Filled dots are local acoustic evidence; for open dots the harmonic order used to infer shaft speed comes from track or whole-record context. Crosses are interpolation. There is no independent telemetry for this take.
+
+The upper-right spectrum shows the 2 s centered at 27.5 s, with a measured second-harmonic peak matched to each confirmed rate (81.35, 82.95, 86.11, 98.00 rev/s). These four lines illustrate the estimates; the cross-check uses more harmonics, with disjoint orders and interleaved groups of four microphones, and reports agreement within 0.22 rev/s across the 21–33 s interval. The lower-right panel shows the Hann FFT of the entire 120 s. Its markers are the actual local maxima selected for the two whole-record combs (97.2 and 194.7 Hz spacing), not predicted multiples. A near-octave pair does not identify two physical shafts. Fixed hover power did not keep all rates fixed.
+:::

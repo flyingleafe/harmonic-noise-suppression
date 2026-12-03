@@ -1,0 +1,43 @@
+---
+pagetitle: "Drone sound and rotor speed · portable handout"
+lang: en
+format:
+  revealjs:
+    width: 1280
+    height: 720
+    margin: 0.02
+    center: false
+    auto-stretch: false
+    progress: false
+    slide-number: c/t
+    hash: true
+    transition: none
+    embed-resources: true
+    html-math-method: mathml
+    theme: [white, styles.scss]
+---
+
+## Contents {#contents}
+
+1. [Drone recordings](#survey)
+2. [Rotor-speed prediction](#predictor)
+3. [Rotor speeds estimated from sound](#steady-avq)
+4. [Generator results on held-out clips](#distances)
+
+::: {.small}
+Portable handout. [Compare stationary spectrograms](explainer.html#spectrograms). Audio and setup photographs are in the private presentation.
+:::
+
+{{< include _survey.qmd >}}
+
+{{< include _predictor.qmd >}}
+
+## Rotor speeds from a constant-power recording {#steady-avq}
+
+AVQ · 3DR IRIS · 120 seconds at hover power
+
+<img src="assets/constant-avq-evidence.png" alt="Four acoustic estimates at 27.5 seconds, with spectral peaks at twice each estimated shaft frequency and the full-recording spectrum below.">
+
+{{< include _distances.qmd >}}
+
+{{< include _maps.qmd >}}

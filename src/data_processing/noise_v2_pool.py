@@ -157,7 +157,7 @@ import tdseries as td
 
 from data_processing import rps_synthesis, trajectory_model
 from data_processing.frames import make_recording_frame
-from data_processing.noise_model import FIT_SCHEMA_V3, FIT_SCHEMA_V4
+from data_processing.noise_model import FIT_SCHEMA_V3, FIT_SCHEMA_V4, V4_RENDER_SCHEMAS
 from data_processing.noise_model.constants import AMP_RPS_REF
 from data_processing.noise_model.params import check_schema
 from data_processing.noise_model.render import check_sc_wind, render_noise, render_noise_regimes
@@ -289,7 +289,7 @@ def _offset_comb(fit: dict[str, Any], comb_offset_db: float) -> dict[str, Any]:
     if not comb_offset_db:
         return fit
     out = copy.deepcopy(fit)
-    if out.get("schema") == FIT_SCHEMA_V4:
+    if out.get("schema") in V4_RENDER_SCHEMAS:
         p = out["params"]
         for key in ("profile_aero_db", "profile_motor_db"):
             if p.get(key) is not None:
@@ -500,7 +500,7 @@ class NoiseV2Pool:
                 if fit is None:
                     continue
                 where = f"noise_v2 entry {entry.name!r} ({regime})"
-                if fit.get("schema") == FIT_SCHEMA_V4:
+                if fit.get("schema") in V4_RENDER_SCHEMAS:
                     self._check_v4(fit, where=where)
                     continue
                 if self.line_scatter_db > 0.0 or self.wind_sc is not None:
@@ -779,7 +779,7 @@ class NoiseV2Pool:
         rms = float(np.sqrt(np.mean(np.square(audio)))) or 1.0
         gain = float(level) / rms
         if self.level_mode == "flight":
-            if entry.cruise.get("schema") == FIT_SCHEMA_V4:
+            if entry.cruise.get("schema") in V4_RENDER_SCHEMAS:
                 envelope = _floor_envelope_v4(entry.cruise, rps)
             else:
                 floor = check_schema(entry.cruise)["floor"]
