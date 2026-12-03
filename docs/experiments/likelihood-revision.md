@@ -91,6 +91,12 @@ stopped convergence or calibration job is part of this study.
   `Pr(a>p)`; withhold the posterior interval when either effective sample
   size is below 100 or the two median fractions differ by more than .05.
   This checks numerical integration, not empirical coverage.
+  Also distinguish moving the prior centre from changing its strength.
+  On the frozen summaries, refit from the same neutral start with
+  `0.5 J_data + J_prior` and `2 J_data + J_prior`. Report the spread
+  of `f`, `a` and `p` against the unchanged unit-weight fit. This is
+  a sensitivity check only: neither test truth nor recording scores
+  select a likelihood power.
 - **Blind score on planted waveforms.** Use the original matched family
   and nuisance from amendment 17 on D3SET hover, MD2 and FLY018. The
   split and total are not optimizer inputs. On complementary `.2/.8`
@@ -139,6 +145,14 @@ AM fraction between the tilted priors. Thus a point estimate can look
 reproducible without decisive evidence for the split even when the total
 is supplied. Source: `joint-modulation/known-total-control/summary.json`
 (source digests, all priors, per-draw intervals and direction checks).
+
+**Ordinary Adam reference.** On the measured D3SET hover, MD2 and FLY018
+recordings, all four `O0p` Adam starts give held-out spectra within
+0.226, 0.145 and 0.233 dB RMS respectively (worst pair). Yet among
+r0-visible orders 1–20, the worst per-order phase-variance ratio between
+starts is 6.9×, 14.5× and 30.2×. The AM variance was held, not recovered.
+Close spectra are therefore a necessary acoustic check, not a test of
+AM/PM compatibility. Source: `joint-modulation/adam-reference-repeatability/`.
 
 ## Setup (pre-registered 2026-12-02, before any run)
 
