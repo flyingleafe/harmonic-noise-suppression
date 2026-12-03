@@ -17,7 +17,8 @@ dispersion and summary on :mod:`experiments.likelihood_revision`.
     python scripts/lr_fit.py summarize
 
 Writes ``results/likelihood_revision/<stage>/raw/<uid>.json`` (``utils.gridrun``),
-``<stage>/summary.json`` and ``<stage>/summary.md``; ``fit`` also writes the
+``<stage>/summary.json`` and ``<stage>/summary.md`` (``fits`` also
+``summary_detail.md``, the per-restart tables); ``fit`` also writes the
 held-out and fit-frame mic-mean expected spectra of each unit to
 ``fits/spectra/<uid>.npz`` (``heldout_db``, ``fit_db``: ``D_fn`` on either frame
 set). A fit unit JSON: the final parameters as a ``noise-v4-fit/3``
@@ -34,9 +35,17 @@ visible (line over floor >= 3 dB on held-out frames) at the case's best O0
 fit. D_fn compares restarts of one (arm, optimiser). Visible orders for the
 spreads and S4 are those of the (arm, optimiser)'s best fit on the fit frames.
 S1 counts as bounds: the alpha_m tanh bound, the sigma2_phi and W_phi caps of
-the arm, the log nu / log sigma_c boxes, and b >= 0 at the floor's two edges
+the arm, the log s / log sigma_nu / log nu / log sigma_c boxes, and b >= 0 at the floor's two edges
 (b < 0.01). S3 compares the model floor with the per-frame gap minimum x run
 length (between all rotors' lines, +-1 bin), median per spline control cell.
+
+Added after the first real-data fits (reporting only): S3c is S3 restricted to
+the clean control frequencies (below 0.75 x the lowest blade-pass line or above
+the top visible order); bound hits split into law caps and edges (alpha_m cap,
+b edges, the log s / log sigma_nu / dispersion boxes) and pedestal caps
+(sigma2_phi, W_phi); A1c counts restarts within 0.5 dB D_fn of the best with no
+law cap or edge, S2 and S5; the prior distance z = (value - centre) / sd of the
+shared laws; the rotor-speed design of the fit windows; nov18 vs nov22.
 """
 
 from __future__ import annotations
@@ -897,11 +906,58 @@ def _visible(exp: Any, floor: Any, k_max: int) -> Any:
     return k[(db >= VISIBLE_DB) & (k <= k_max)]
 
 
+#: The shared laws whose prior distance is read, in table order.
+LAW_KEYS = ("alpha_a", "alpha_m", "b0", "b1", "a_sigma", "ln_sigma_ref", "ln_s")
+#: S3c reads the control frequencies below this share of the lowest blade-pass line.
+S3C_LOW_FRAC = 0.75
+
+
+def _law_priors() -> dict[str, tuple[float, float]]:
+    """``(centre, sd)`` of each law's prior as ``FlightV4Model.log_prior`` reads it;
+    ``sigma_ref`` and the static share are log-normal, so their logs are normal."""
+    from experiments.noise_model import flight_v4 as FV
+    from experiments.noise_model import v4_priors as V4
+
+    return dict(
+        alpha_a=V4.ALPHA_AERO,
+        alpha_m=V4.ALPHA_MOTOR,
+        b0=V4.B0,
+        b1=V4.B1,
+        a_sigma=V4.FLIGHT_A_SIGMA,
+        ln_sigma_ref=V4.FLIGHT_SIGMA_NU_LN,
+        ln_s=FV.STATIC_SHARE_LN,
+    )
+
+
+def _laws(pr: dict[str, Any]) -> dict[str, float]:
+    sh, fl = pr["shaft"], pr["floor"]
+    return dict(
+        alpha_a=float(pr["alpha_aero"]),
+        alpha_m=float(pr["alpha_motor"]),
+        b0=float(fl["b0"]),
+        b1=float(fl["b1"]),
+        a_sigma=float(sh["a_sigma"]),
+        ln_sigma_ref=math.log(float(sh["sigma_nu_rad_s"])),
+        ln_s=math.log(float(fl["static_rel"])),
+    )
+
+
+def _prior_z(pr: dict[str, Any]) -> dict[str, float]:
+    """``(value - prior centre) / prior sd`` of every law of :data:`LAW_KEYS`."""
+    pri = _law_priors()
+    return {k: (v - pri[k][0]) / pri[k][1] for k, v in _laws(pr).items()}
+
+
 def _sense(row: dict[str, Any], vis: Any) -> dict[str, Any]:
-    """S1-S5 of one fit unit (``vis``: its visible orders on the fit frames)."""
+    """S1-S5 and S3c of one fit unit (``vis``: its visible orders on the fit frames).
+
+    Bound hits split into law caps and edges (``alpha_m`` cap, ``b`` edges, the
+    ``log s`` / ``log sigma_nu`` boxes, the dispersion boxes) and pedestal caps
+    (``sigma2_phi``, ``W_phi`` per order); S1 counts both."""
     import numpy as np
 
     from experiments.likelihood_revision import objective as OB
+    from experiments.noise_model import flight_v4 as FV
     from experiments.noise_model import v4_priors as V4
 
     pay = row["payload"]
@@ -911,28 +967,29 @@ def _sense(row: dict[str, Any], vis: Any) -> dict[str, Any]:
     s2 = np.asarray(pr["pedestal"]["sigma2_phase"], dtype=np.float64)
     w = np.asarray(pr["pedestal"]["width_phase_hz"], dtype=np.float64)
     b0, b1 = float(pr["floor"]["b0"]), float(pr["floor"]["b1"])
-    hits: list[str] = []
-    n_cap = 0
-
-    def hit(name: str, k: int) -> None:
-        nonlocal n_cap
-        if k:
-            hits.append(name if k == 1 else f"{name} x{k}")
-            n_cap += k
-
-    hit("alpha_m", int(not unc and abs(am) >= 0.99 * V4.ALPHA_MOTOR_MAX))
-    cap = OB.UNCAPPED_S2P_MAX if unc else V4.PHASE_SIGMA2_MAX
-    hit("sigma2_phi", int(np.sum(s2 >= 0.99 * cap)))
-    hit("W_phi", 0 if unc else int(np.sum(w >= 0.99 * V4.W_MAX_HZ)))
+    law: dict[str, int] = {}
+    law["alpha_m"] = int(not unc and abs(am) >= 0.99 * V4.ALPHA_MOTOR_MAX)
+    edges = [b0 + b1 * math.log2(f / V4.B_F_REF_HZ) for f in V4.B_EDGES_HZ]
+    law["b_edge"] = sum(e < 0.01 for e in edges)
+    for key, val in (
+        ("log_s", math.log(float(pr["floor"]["static_rel"]))),
+        ("log_sigma_nu", math.log(float(pr["shaft"]["sigma_nu_rad_s"]))),
+    ):
+        law[key] = int(abs(val) >= 0.99 * FV.LOG_BOX)
     for key, box, block in (
         ("log_nu", OB.LOG_NU_BOX, "nu"),
         ("log_sigma_c", OB.LOG_SIGMA_C_BOX, "sigma_c"),
     ):
         if pay.get(block):
             x = (np.asarray(pay[block][key]) - box[0]) / (box[1] - box[0])
-            hit(key, int(np.sum((x < 0.01) | (x > 0.99))))
-    edges = [b0 + b1 * math.log2(f / V4.B_F_REF_HZ) for f in V4.B_EDGES_HZ]
-    hit("b_edge", sum(e < 0.01 for e in edges))
+            law[key] = int(np.sum((x < 0.01) | (x > 0.99)))
+    cap = OB.UNCAPPED_S2P_MAX if unc else V4.PHASE_SIGMA2_MAX
+    ped = dict(
+        sigma2_phi=int(np.sum(s2 >= 0.99 * cap)),
+        W_phi=0 if unc else int(np.sum(w >= 0.99 * V4.W_MAX_HZ)),
+    )
+    law = {k: v for k, v in law.items() if v}
+    hits = [n if k == 1 else f"{n} x{k}" for n, k in (*law.items(), *ped.items()) if k]
     band = row["readouts"]["band_hz"]
     b_band = [b0 + b1 * math.log2(max(f, 30.0) / V4.B_F_REF_HZ) for f in band]
     s2_ok = (
@@ -940,10 +997,20 @@ def _sense(row: dict[str, Any], vis: Any) -> dict[str, Any]:
         and abs(am) <= 4.0
         and all(0.0 <= b <= 8.0 for b in b_band)
     )
-    errs = [e for e in row["readouts"]["floor_check"]["model_minus_gap_db"] if e is not None]
+    fc = row["readouts"]["floor_check"]
+    errs = [e for e in fc["model_minus_gap_db"] if e is not None]
     s3 = bool(errs) and max(abs(e) for e in errs) <= S3_TOL_DB
     vi = np.asarray(vis, dtype=np.int64) - 1
     min_rps = float(row["readouts"]["min_rotor_rps"])
+    f_lo = S3C_LOW_FRAC * int(pay["blades"]) * min_rps
+    f_top = (
+        float(pay["pool"]["batch"]["carrier_max_rev_s"]) * (int(vi.max()) + 1) if vi.size else None
+    )
+    clean = [f < f_lo or (f_top is not None and f > f_top) for f in fc["ctrl_hz"]]
+    errs_c = [
+        e for e, c in zip(fc["model_minus_gap_db"], clean, strict=True) if c and e is not None
+    ]
+    s3c = max((abs(e) for e in errs_c), default=None)
     s4 = bool(np.all(w[vi] <= 0.5 * min_rps) and np.all(s2[vi] <= 3.0)) if vi.size else True
     ls = math.log(float(pr["shaft"]["sigma_nu_rad_s"]))
     s5 = abs(ls - V4.FLIGHT_SIGMA_NU_LN[0]) <= Z99 * V4.FLIGHT_SIGMA_NU_LN[1]
@@ -951,9 +1018,19 @@ def _sense(row: dict[str, Any], vis: Any) -> dict[str, Any]:
     return dict(
         flags,
         all=all(flags.values()),
+        S3c=s3c is not None and s3c <= S3_TOL_DB,
+        law_ok=not law,
         s1_hits=hits,
-        n_capped=n_cap,
+        law_hits=law,
+        n_law_caps=sum(law.values()),
+        pedestal_caps=ped,
+        n_pedestal_caps=sum(ped.values()),
+        n_capped=sum(law.values()) + sum(ped.values()),
         s3_max_abs_db=max((abs(e) for e in errs), default=None),
+        s3c_max_abs_db=s3c,
+        s3c_clean_below_hz=f_lo,
+        s3c_clean_above_hz=f_top,
+        s3c_clean=clean,
         n_visible=int(vi.size),
     )
 
@@ -981,16 +1058,41 @@ def _dfn(spectra: dict[str, Any], a: str, b: str, key: str) -> float | None:
     return float(np.sqrt(np.mean((sa - sb) ** 2)))
 
 
+def _first_with(rows: list[dict[str, Any]], spectra: dict[str, Any], key: str) -> Any:
+    """The lowest-numbered restart whose unit carries the ``key`` spectrum."""
+    have = [r for r in rows if key in spectra.get(r["uid"], {})]
+    return min(have, key=lambda r: r["restart"]) if have else None
+
+
+def _med_spread(values: list[Any]) -> dict[str, float] | None:
+    import numpy as np
+
+    a = np.asarray([v for v in values if v is not None], dtype=np.float64)
+    if a.size == 0:
+        return None
+    return dict(median=float(np.median(a)), spread=float(a.max() - a.min()))
+
+
+def _median(values: list[Any]) -> float | None:
+    import numpy as np
+
+    a = [v for v in values if v is not None]
+    return float(np.median(a)) if a else None
+
+
 def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0: Any) -> dict:
+    from collections import Counter
+
     import numpy as np
 
     best = min(rows, key=lambda r: r["final_objective"])
-    first = min(rows, key=lambda r: r["restart"])
+    ref = {key: _first_with(rows, spectra, key) for key in ("heldout", "fit")}
     k_max = int(best["payload"]["pool"]["k_max"])
     vis = _visible(
         best["readouts"]["fit_orders"]["exp"], best["readouts"]["fit_orders"]["floor"], k_max
     )
     vi = vis - 1
+    priors = _law_priors()
     per = []
     for r in sorted(rows, key=lambda r: r["restart"]):
         pr = r["payload"]["params"]
@@ -1005,6 +1107,7 @@ def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0
         nu = r["payload"].get("nu") or {}
         sc = r["payload"].get("sigma_c") or {}
         f_ref = float(sh.get("f_ref_rev_s", 80.0))
+        fc = r["readouts"]["floor_check"]
         per.append(
             dict(
                 restart=r["restart"],
@@ -1015,10 +1118,18 @@ def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0
                 iterations=r["iterations"],
                 evaluations=r.get("evaluations"),
                 converged=r["converged"],
+                has_fit_spectrum="fit" in spectra.get(r["uid"], {}),
                 d_fn_db=_dfn(spectra, r["uid"], best["uid"], "heldout"),
-                d_fn_vs_first_heldout_db=_dfn(spectra, r["uid"], first["uid"], "heldout"),
-                d_fn_vs_first_fit_db=_dfn(spectra, r["uid"], first["uid"], "fit"),
+                d_fn_fit_db=_dfn(spectra, r["uid"], best["uid"], "fit"),
+                d_fn_vs_first_heldout_db=_dfn(spectra, r["uid"], ref["heldout"]["uid"], "heldout")
+                if ref["heldout"]
+                else None,
+                d_fn_vs_first_fit_db=_dfn(spectra, r["uid"], ref["fit"]["uid"], "fit")
+                if ref["fit"]
+                else None,
                 sense=_sense(r, own_vis),
+                floor_ctrl_hz=fc["ctrl_hz"],
+                floor_model_minus_gap_db=fc["model_minus_gap_db"],
                 v1=ho["v1"],
                 v2=ho["v2"],
                 v3=ho["v3"],
@@ -1034,6 +1145,8 @@ def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0
                 sigma_nu_80=sh["sigma_nu_rad_s"] * (80.0 / f_ref) ** sh["a_sigma"],
                 a_sigma=sh["a_sigma"],
                 log_s=math.log(pr["floor"]["static_rel"]),
+                laws=_laws(pr),
+                prior_z=_prior_z(pr),
                 nu_classes=nu.get("classes"),
                 nu=nu.get("nu"),
                 sigma_c=[math.exp(x) for x in sc["log_sigma_c"]] if sc else None,
@@ -1053,24 +1166,127 @@ def _summarize_group(rows: list[dict[str, Any]], spectra: dict[str, Any], vis_o0
         visible_sigma2_phi=_spread([np.asarray(p["pedestal"]["sigma2_phase"])[vi] for p in prs]),
         visible_w_phi_hz=_spread([np.asarray(p["pedestal"]["width_phase_hz"])[vi] for p in prs]),
     )
-    ok_restarts = sum(
-        1
-        for x in per
-        if x["sense"]["all"] and x["d_fn_db"] is not None and x["d_fn_db"] <= D_FN_TOL_DB
-    )
+    near = [x for x in per if x["d_fn_db"] is not None and x["d_fn_db"] <= D_FN_TOL_DB]
+    ok_restarts = sum(1 for x in near if x["sense"]["all"])
+    ok_c = sum(1 for x in near if all(x["sense"][k] for k in ("law_ok", "S2", "S5")))
     evals = [x["evaluations"] for x in per if x["evaluations"] is not None]
+    objs = [x["final_objective"] for x in per]
+    law_kinds: Counter[str] = Counter()
+    for x in per:
+        law_kinds.update(x["sense"]["law_hits"])
+    compact = dict(
+        objective_range_nats=max(objs) - min(objs),
+        max_d_fn_db=max((x["d_fn_db"] for x in per if x["d_fn_db"] is not None), default=None),
+        laws={
+            k: _med_spread([x[k] for x in per])
+            for k in ("alpha_aero", "alpha_motor", "b0", "a_sigma", "sigma_nu_80")
+        },
+        max_abs_z_median=_median([max(abs(z) for z in x["prior_z"].values()) for x in per]),
+        law_caps=sum(law_kinds.values()),
+        law_cap_kinds=dict(law_kinds),
+        pedestal_caps_median=_median([x["sense"]["n_pedestal_caps"] for x in per]),
+        v1_median=_median([x["v1"] for x in per]),
+        v3_median=_median([x["v3"] for x in per]),
+        v4_median=_median([x["v4"] for x in per]),
+    )
+    prior_spread_sd = {
+        k: (max(x["laws"][k] for x in per) - min(x["laws"][k] for x in per)) / priors[k][1]
+        for k in LAW_KEYS
+    }
     return dict(
         n_fits=len(per),
         best_uid=best["uid"],
+        first_restart_with=dict(
+            heldout=ref["heldout"]["restart"] if ref["heldout"] else None,
+            fit=ref["fit"]["restart"] if ref["fit"] else None,
+        ),
         visible_orders=vis.tolist(),
         n_converged=sum(bool(x["converged"]) for x in per),
         terminations=[x["termination"] for x in per],
         iterations_median=float(np.median([x["iterations"] for x in per])),
         evaluations_median=float(np.median(evals)) if evals else None,
         restarts_within_0p5db_and_sensible=ok_restarts,
+        a1c_restarts=ok_c,
         spreads=spreads,
+        prior_spread_sd=prior_spread_sd,
+        compact=compact,
         restarts=per,
     )
+
+
+def _design(case: str) -> dict[str, Any] | None:
+    """Rotor-speed design of the case's fit windows from the locally staged inputs;
+    ``None`` when they are not cached (this never downloads); ``md2`` is skipped
+    (its audio streams from ``michaels-frames``)."""
+    import numpy as np
+
+    from experiments.likelihood_revision import data as D
+
+    if case == "md2":
+        return dict(
+            skipped="md2 not loaded: its fit audio streams from michaels-frames (large download)"
+        )
+    if case == "d3set":
+        names = ("drone.wav", "actuator.csv", "isflying.csv", "StartTimestamp.csv")
+        need = [D.INPUTS_ROOT / "d3set" / "source" / n for n in names]
+    else:
+        need = [D.INPUTS_ROOT / "november" / D.CASE_SPECS[case].recording / "fit.npz"]
+    if not all(p.is_file() for p in need):
+        return None
+    wins = D.load_windows(case, "fit")
+    logs = [np.log(np.maximum(w.rps, 1.0)) for w in wins]
+    within = [float(np.sqrt(np.mean(np.var(lg, axis=1)))) for lg in logs]
+    means = [float(lg.mean()) for lg in logs]
+    return dict(
+        t0_s=[w.t0 for w in wins],
+        mean_rps=[float(w.rps.mean()) for w in wins],
+        sd_log_within=within,
+        sd_log_within_pooled=float(np.sqrt(np.mean(np.square(within)))),
+        sd_log_between=float(np.std(means, ddof=1)) if len(means) > 1 else None,
+    )
+
+
+def _cross_flight(out: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``nov22`` minus ``nov18`` at each shared arm's best fit: the laws and the rms
+    of the mean aerodynamic profile ``pbar_a`` over the orders visible in both."""
+    import numpy as np
+
+    if "nov18" not in out or "nov22" not in out:
+        return []
+    res = []
+    for arm in out["nov18"]["arms"]:
+        if arm not in out["nov22"]["arms"]:
+            continue
+        b, laws, vis, pbar = {}, {}, {}, {}
+        for c in ("nov18", "nov22"):
+            r = min(
+                (r for r in rows if r["case"] == c and r["arm"] == arm),
+                key=lambda r: r["final_objective"],
+            )
+            pay = r["payload"]
+            b[c], laws[c] = r["uid"], _laws(pay["params"])
+            fo = r["readouts"]["fit_orders"]
+            vis[c] = set(_visible(fo["exp"], fo["floor"], int(pay["pool"]["k_max"])).tolist())
+            hier = pay.get("hierarchy") or {}
+            pbar[c] = np.asarray(
+                hier["pbar_aero_db"]
+                if "pbar_aero_db" in hier
+                else np.mean(pay["params"]["profile_aero_db"], axis=0),
+                dtype=np.float64,
+            )
+        n = min(p.size for p in pbar.values())
+        idx = np.asarray(sorted(k for k in vis["nov18"] & vis["nov22"] if k <= n), dtype=np.int64)
+        d = pbar["nov22"][idx - 1] - pbar["nov18"][idx - 1]
+        res.append(
+            dict(
+                arm=arm,
+                best=b,
+                law_diff={k: laws["nov22"][k] - laws["nov18"][k] for k in LAW_KEYS},
+                pbar_a_rms_db=float(np.sqrt(np.mean(d**2))) if idx.size else None,
+                n_orders=int(idx.size),
+            )
+        )
+    return res
 
 
 def cmd_summarize(args: argparse.Namespace) -> int:
@@ -1089,8 +1305,10 @@ def cmd_summarize(args: argparse.Namespace) -> int:
     out: dict[str, Any] = {}
     for case in sorted({r["case"] for r in rows}):
         cr = [r for r in rows if r["case"] == case]
-        o0 = [r for r in cr if r["arm"] == "O0"]
-        ref = min(o0 or cr, key=lambda r: r["final_objective"])
+        o0 = [r for r in cr if r["arm"] == "O0"] or cr
+        ref = min(o0, key=lambda r: r["final_objective"])
+        with_fit = [r for r in o0 if "fit" in spectra.get(r["uid"], {})]
+        ref_fit = min(with_fit, key=lambda r: r["final_objective"]) if with_fit else None
         ho = ref["readouts"]["heldout"]
         vis_o0 = _visible(ho["order_exp"], ho["order_floor"], int(ref["payload"]["pool"]["k_max"]))
         groups: dict[str, Any] = {}
@@ -1110,7 +1328,9 @@ def cmd_summarize(args: argparse.Namespace) -> int:
                     arm=arm,
                     best_uid=b["uid"],
                     d_fn_vs_o0_heldout_db=_dfn(spectra, b["uid"], ref["uid"], "heldout"),
-                    d_fn_vs_o0_fit_db=_dfn(spectra, b["uid"], ref["uid"], "fit"),
+                    d_fn_vs_o0_fit_db=_dfn(spectra, b["uid"], ref_fit["uid"], "fit")
+                    if ref_fit
+                    else None,
                     optimisers_best_d_fn_db=_dfn(spectra, bests[0], bests[1], "heldout")
                     if len(bests) == 2
                     else None,
@@ -1121,12 +1341,19 @@ def cmd_summarize(args: argparse.Namespace) -> int:
         out[case] = dict(
             v4_visible_orders_from=ref["uid"],
             v4_visible_orders=vis_o0.tolist(),
+            fit_frame_o0_ref=ref_fit["uid"] if ref_fit else None,
+            design=_design(case),
             arms=groups,
             cross_arm=cross,
         )
-    (fits / "summary.json").write_text(json.dumps(_finite(out), indent=1))
-    _write_fits_md(fits, out)
-    print(f"wrote {fits / 'summary.json'} and summary.md ({len(rows)} units)")
+    cross_flight = _cross_flight(out, rows)
+    summary = dict(cases=out, cross_flight=cross_flight, law_priors=_law_priors())
+    (fits / "summary.json").write_text(json.dumps(_finite(summary), indent=1))
+    n_lines = _write_fits_md(fits, out, cross_flight)
+    print(
+        f"wrote {fits / 'summary.json'}, summary.md ({n_lines} lines) and summary_detail.md "
+        f"({len(rows)} units)"
+    )
     return 0
 
 
@@ -1134,39 +1361,237 @@ def _arm_order(arm: str) -> tuple[int, str]:
     return (PILOT_ARMS.index(arm) if arm in PILOT_ARMS else len(PILOT_ARMS), arm)
 
 
-def _write_fits_md(fits: Path, out: dict[str, Any]) -> None:
-    def f(v: Any, fmt: str = ".3g") -> str:
-        return "-" if v is None else format(v, fmt)
+def _f(v: Any, fmt: str = ".3g", none: str = "-") -> str:
+    return none if v is None else format(v, fmt)
 
-    def per(rs: list[dict[str, Any]], key: str, fmt: str = ".3g") -> str:
-        return "/".join(f(x[key], fmt) for x in rs) or "-"
 
-    def vec(v: Any, fmt: str = ".2g") -> str:
-        return "-" if v is None else " ".join(f(x, fmt) for x in v)
+def _vec(v: Any, fmt: str = ".2g") -> str:
+    return "-" if v is None else " ".join(_f(x, fmt) for x in v)
 
-    def fails(x: dict[str, Any]) -> str:
+
+def _counts(items: Any) -> str:
+    from collections import Counter
+
+    return ", ".join(k if n == 1 else f"{k} x{n}" for k, n in Counter(items).items())
+
+
+def _best_restart(by_opt: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """``(optimiser, restart record)`` of the lowest objective over an arm's groups."""
+    return min(
+        ((o, x) for o, g in by_opt.items() for x in g["restarts"]),
+        key=lambda t: t[1]["final_objective"],
+    )
+
+
+def _short(uid: str) -> str:
+    return uid.split("__", 2)[-1]
+
+
+def _a1(g: dict[str, Any]) -> str:
+    return f"{g['restarts_within_0p5db_and_sensible']}/{g['n_fits']}"
+
+
+def _a1c(g: dict[str, Any]) -> str:
+    return f"{g['a1c_restarts']}/{g['n_fits']}"
+
+
+def _compact_lines(c: dict[str, Any]) -> list[str]:
+    def ms(d: dict[str, float] | None) -> str:
+        return "-" if d is None else f"{d['median']:.3g} [{d['spread']:.2g}]"
+
+    lines = [
+        "| arm | opt | n | termination | obj range nats | max D_fn dB | alpha_a | alpha_m | b0 | "
+        "a_sigma | sigma_nu(80) | max abs z | law caps | ped caps | V1 | V3 | V4 | A1 | A1c |",
+        "|---|---|--:|---|--:|--:|---|---|---|---|---|--:|---|--:|--:|--:|--:|--:|--:|",
+    ]
+    for arm, by_opt in c["arms"].items():
+        for opt, g in by_opt.items():
+            cp, lw = g["compact"], g["compact"]["laws"]
+            kinds = ", ".join(f"{k} {n}" for k, n in cp["law_cap_kinds"].items())
+            lines.append(
+                f"| {arm} | {opt} | {g['n_fits']} | {_counts(g['terminations'])} | "
+                f"{_f(cp['objective_range_nats'], '.0f')} | {_f(cp['max_d_fn_db'], '.2f')} | "
+                f"{ms(lw['alpha_aero'])} | {ms(lw['alpha_motor'])} | {ms(lw['b0'])} | "
+                f"{ms(lw['a_sigma'])} | {ms(lw['sigma_nu_80'])} | "
+                f"{_f(cp['max_abs_z_median'], '.1f')} | "
+                f"{cp['law_caps']}{f' ({kinds})' if kinds else ''} | "
+                f"{_f(cp['pedestal_caps_median'], '.1f')} | {_f(cp['v1_median'], '.4f')} | "
+                f"{_f(cp['v3_median'], '.2f')} | {_f(cp['v4_median'], '.2f')} | "
+                f"{_a1(g)} | {_a1c(g)} |"
+            )
+    return lines
+
+
+def _prior_lines(c: dict[str, Any]) -> list[str]:
+    lines = [
+        "| arm | opt | " + " | ".join(LAW_KEYS) + " |",
+        "|---|---|" + "---|" * len(LAW_KEYS),
+    ]
+    for arm, by_opt in c["arms"].items():
+        for opt, g in by_opt.items():
+            rs = g["restarts"]
+            cells = [
+                "/".join(_f(x["laws"][k]) for x in rs)
+                + " (z "
+                + "/".join(_f(x["prior_z"][k], ".1f") for x in rs)
+                + f") Δ{_f(g['prior_spread_sd'][k], '.2g')}"
+                for k in LAW_KEYS
+            ]
+            lines.append(f"| {arm} | {opt} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _floor_lines(c: dict[str, Any]) -> list[str]:
+    best = [(arm, *_best_restart(by_opt)) for arm, by_opt in c["arms"].items()]
+    ctrl = best[0][2]["floor_ctrl_hz"]
+    lines = [
+        "| arm | best fit | S3 dB | S3c dB | clean < Hz | clean > Hz | "
+        + " | ".join(f"{h:.0f}" for h in ctrl)
+        + " |",
+        "|---|---|--:|--:|--:|--:|" + "--:|" * len(ctrl),
+    ]
+    for arm, _, x in best:
         s = x["sense"]
-        bad = [
-            k
-            + (f"[{', '.join(s['s1_hits'])}]" if k == "S1" else "")
-            + (f"[{s['s3_max_abs_db']:.1f} dB]" if k == "S3" and s["s3_max_abs_db"] else "")
-            for k in ("S1", "S2", "S3", "S4", "S5")
-            if not s[k]
+        cells = [
+            _f(e, ".1f") + ("*" if ok and e is not None else "")
+            for e, ok in zip(x["floor_model_minus_gap_db"], s["s3c_clean"], strict=True)
         ]
-        return ",".join(bad) or "ok"
+        lines.append(
+            f"| {arm} | {_short(x['uid'])} | {_f(s['s3_max_abs_db'], '.1f')} | "
+            f"{_f(s['s3c_max_abs_db'], '.1f')} | {_f(s['s3c_clean_below_hz'], '.0f')} | "
+            f"{_f(s['s3c_clean_above_hz'], '.0f')} | " + " | ".join(cells) + " |"
+        )
+    return lines
 
-    lines = ["# Fits: twin-free readouts (spec § Readouts)", ""]
+
+def _design_lines(d: dict[str, Any] | None) -> list[str]:
+    if d is None:
+        return []
+    if "skipped" in d:
+        return [f"Design: {d['skipped']}.", ""]
+    return [
+        f"Design (fit windows): between-window sd of ln f {_f(d['sd_log_between'], '.3f')}, "
+        f"pooled within-window sd {_f(d['sd_log_within_pooled'], '.3f')}.",
+        "",
+        "| window t0 s | " + " | ".join(f"{t:g}" for t in d["t0_s"]) + " |",
+        "|---|" + "--:|" * len(d["t0_s"]),
+        "| mean f rev/s | " + " | ".join(f"{v:.1f}" for v in d["mean_rps"]) + " |",
+        "| sd ln f within | " + " | ".join(f"{v:.3f}" for v in d["sd_log_within"]) + " |",
+        "",
+    ]
+
+
+def _cross_arm_lines(c: dict[str, Any]) -> list[str]:
+    lines = [
+        "| arm | best fit | D_fn vs O0 held dB | D_fn vs O0 fit dB | adam vs lbfgs dB | "
+        "V3 dB | V4 dB |",
+        "|---|---|--:|--:|--:|--:|--:|",
+    ]
+    for x in c["cross_arm"]:
+        lines.append(
+            f"| {x['arm']} | {_short(x['best_uid'])} | "
+            f"{_f(x['d_fn_vs_o0_heldout_db'], '.2f')} | {_f(x['d_fn_vs_o0_fit_db'], '.2f')} | "
+            f"{_f(x['optimisers_best_d_fn_db'], '.2f')} | {_f(x['v3'], '.2f')} | "
+            f"{_f(x['v4'], '.2f')} |"
+        )
+    return lines
+
+
+def _cross_case_lines(out: dict[str, Any]) -> list[str]:
+    first = next(iter(out.values()))["arms"]
+    arms = [a for a in first if all(a in c["arms"] for c in out.values())]
+    if not arms:
+        return []
+    lines = [
+        "| arm | case | best fit | alpha_a | b0 | sigma_nu(80) | max abs z | V3 | V4 | "
+        "max D_fn dB | A1 | A1c |",
+        "|---|---|---|--:|--:|--:|--:|--:|--:|---|---|---|",
+    ]
+    for arm in arms:
+        for case, c in out.items():
+            by_opt = c["arms"][arm]
+            _, x = _best_restart(by_opt)
+            dfn = ", ".join(
+                f"{o} {_f(g['compact']['max_d_fn_db'], '.2f')}" for o, g in by_opt.items()
+            )
+            lines.append(
+                f"| {arm} | {case} | {_short(x['uid'])} | {_f(x['alpha_aero'])} | "
+                f"{_f(x['b0'])} | {_f(x['sigma_nu_80'])} | "
+                f"{max(abs(z) for z in x['prior_z'].values()):.1f} | {_f(x['v3'], '.2f')} | "
+                f"{_f(x['v4'], '.2f')} | {dfn} | "
+                + ", ".join(f"{o} {_a1(g)}" for o, g in by_opt.items())
+                + " | "
+                + ", ".join(f"{o} {_a1c(g)}" for o, g in by_opt.items())
+                + " |"
+            )
+    return lines
+
+
+def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str, Any]]) -> int:
+    """``summary.md`` (compact, prior-distance, floor-check, design and cross tables)
+    and ``summary_detail.md`` (the per-restart tables); returns the summary's line count."""
+    pri = _law_priors()
+    prior_txt = "; ".join(f"{k} N({c:.4g}, {s:.4g})" for k, (c, s) in pri.items())
+    lines = [
+        "# Fits: compact readouts (spec § Readouts; per-restart tables in summary_detail.md)",
+        "",
+        "**Verdict table**: one row per (arm, optimiser). obj range = max - min final "
+        "objective over restarts (nats); max D_fn = largest held-out D_fn of a restart against "
+        "the group's best restart; law cells = median [max - min] over restarts (sigma_nu(80) "
+        "in rad/s); max abs z = median over restarts of the largest |z| over the seven laws of "
+        "the prior table; law caps = hits of the alpha_m cap, the b edges (b < 0.01 at 30 Hz or "
+        "7.9 kHz), the log s / log sigma_nu boxes (+-flight_v4.LOG_BOX) and the log nu / log "
+        "sigma_c boxes, summed over restarts (the SL level hyperparameters live on log / logit "
+        "coordinates without a box); ped caps = median per restart of the orders with sigma2_phi "
+        "or W_phi at its cap; V1/V3/V4 = medians over restarts; A1 = restarts within 0.5 dB "
+        "D_fn of the best and passing S1-S5 (pre-registered); A1c = within 0.5 dB, no law cap "
+        "or edge, S2 and S5 (pedestal caps, S3 and S4 not counted).",
+        "",
+        "**Prior distance**: values per restart r0/r1/..., then z = (value - prior centre) / "
+        "prior sd per restart, then Δ = (max - min over restarts) / prior sd. Priors as "
+        f"FlightV4Model.log_prior reads them: {prior_txt} (v4_priors.ALPHA_AERO, ALPHA_MOTOR, "
+        "B0, B1, FLIGHT_A_SIGMA, FLIGHT_SIGMA_NU_LN on ln sigma_ref in rad/s at f_ref = 80 "
+        "rev/s, flight_v4.STATIC_SHARE_LN on ln static_rel).",
+        "",
+        "**Floor check** at each arm's best restart: model floor minus the robust gap-minimum "
+        "estimate per spline control frequency (dB, columns in Hz; - = no gap cell). * marks the "
+        "clean control frequencies S3c reads: below 0.75 x blades x the minimum frame rotor "
+        "speed (under the lowest blade-pass line) or above the top visible order x the maximum "
+        "carrier speed. S3 = max |error| over all control frequencies (pre-registered), S3c over "
+        "the clean ones; each passes at <= 6 dB.",
+        "",
+        "**Design**: per fit window the mean rotor speed (over rotors and time) and the sd of ln "
+        "f within the window (rms over rotors of the sd over time); between = sd over windows of "
+        "the window-mean ln f. Read from the staged fit inputs; cases whose inputs are not cached "
+        "locally are left out.",
+        "",
+    ]
+    detail = ["# Fits: per-restart readouts (spec § Readouts)", ""]
     for case, c in out.items():
         units = [(arm, opt, g) for arm, by_opt in c["arms"].items() for opt, g in by_opt.items()]
+        lines += [f"## {case}", "", *_compact_lines(c), "", *_prior_lines(c), ""]
+        lines += [*_floor_lines(c), "", *_design_lines(c["design"])]
         lines += [
+            f"Cross-arm: best fit of each arm against the best O0 fit "
+            f"({c['v4_visible_orders_from']}; fit frames: "
+            f"{c['fit_frame_o0_ref'] or 'none with fit spectra'}); adam vs lbfgs = held-out "
+            "D_fn between the two optimisers' best fits.",
+            "",
+            *_cross_arm_lines(c),
+            "",
+        ]
+        detail += [
             f"## {case}",
             "",
             f"V4 orders: visible at {c['v4_visible_orders_from']} ({len(c['v4_visible_orders'])} "
             "orders). Per-restart values are r0/r1/...; D_fn r-r0 is each later restart against "
-            "the first (held-out / fit frames); lines = median |diff| of the visible line levels, "
-            "ctrl = floor control values (median/max |diff|; max-min beyond two restarts); "
-            "caps = coordinates within 1 % of a cap or box; A1 = restarts within 0.5 dB of the "
-            "best and passing S1-S5.",
+            "the first restart carrying that spectrum (held-out / fit frames; 'vs rN' when that "
+            "is not the group's first restart). n/a: the unit has no fit-frame spectrum (units "
+            "written before fit saved fit_db; `lr_fit.py spectra` adds it), so the row compares "
+            "held-out frames only. lines = median |diff| of the visible line levels, ctrl = floor "
+            "control values (median/max |diff|; max-min beyond two restarts); caps = coordinates "
+            "within 1 % of a cap or box; A1 = restarts within 0.5 dB of the best and passing "
+            "S1-S5.",
             "",
             "| arm | opt | n | conv | termination | it med | ev med | final objective | "
             "D_fn r-r0 held / fit dB | lines dB | ctrl dB | caps | failed flags | A1 |",
@@ -1174,107 +1599,165 @@ def _write_fits_md(fits: Path, out: dict[str, Any]) -> None:
         ]
         for arm, opt, g in units:
             rs, sp = g["restarts"], g["spreads"]
-            later = rs[1:]
             ctrl = sp["floor_ctrl_db"] or {}
-            lines.append(
+            detail.append(
                 f"| {arm} | {opt} | {g['n_fits']} | {g['n_converged']} | "
-                f"{'/'.join(g['terminations'])} | {f(g['iterations_median'], '.0f')} | "
-                f"{f(g['evaluations_median'], '.0f')} | {per(rs, 'final_objective', '.7g')} | "
-                f"{per(later, 'd_fn_vs_first_heldout_db', '.2f')} / "
-                f"{per(later, 'd_fn_vs_first_fit_db', '.2f')} | "
-                f"{f((sp['visible_line_db'] or {}).get('median'), '.2f')} | "
-                f"{f(ctrl.get('median'), '.2f')}/{f(ctrl.get('max'), '.2f')} | "
+                f"{'/'.join(g['terminations'])} | {_f(g['iterations_median'], '.0f')} | "
+                f"{_f(g['evaluations_median'], '.0f')} | "
+                f"{'/'.join(_f(x['final_objective'], '.7g') for x in rs)} | "
+                f"{_dfn_vs_first(g, 'heldout')} / {_dfn_vs_first(g, 'fit')} | "
+                f"{_f((sp['visible_line_db'] or {}).get('median'), '.2f')} | "
+                f"{_f(ctrl.get('median'), '.2f')}/{_f(ctrl.get('max'), '.2f')} | "
                 f"{'/'.join(str(x['sense']['n_capped']) for x in rs)} | "
-                f"{'; '.join(fails(x) for x in rs)} | {g['restarts_within_0p5db_and_sensible']} |"
+                f"{'; '.join(_fails(x) for x in rs)} | {g['restarts_within_0p5db_and_sensible']} |"
             )
+        detail += _detail_tables(units)
+    cc = _cross_case_lines(out) if len(out) > 1 else []
+    if cc:
         lines += [
+            "## Across cases",
             "",
-            "Laws and held-out validity per restart (r0/r1/...): sigma_nu at 80 rev/s (rad/s), "
-            "log s = log static_rel; V1 cell Whittle, V2 the arm's grouped data term (per cell), "
-            "V3 third-octave |error| dB, V4 visible-order rms dB.",
+            "Arms fitted on every case, at each (arm, case)'s best fit; max D_fn, A1 and A1c "
+            "per optimiser.",
             "",
-            "| arm | opt | alpha_a | alpha_m | b0 | b1 | sigma_nu(80) | a_sigma | log s | "
-            "V1 | V2 | V3 | V4 | s/eval |",
-            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+            *cc,
+            "",
         ]
-        for arm, opt, g in units:
-            rs = g["restarts"]
-            lines.append(
-                f"| {arm} | {opt} | {per(rs, 'alpha_aero')} | {per(rs, 'alpha_motor')} | "
-                f"{per(rs, 'b0')} | {per(rs, 'b1')} | {per(rs, 'sigma_nu_80')} | "
-                f"{per(rs, 'a_sigma')} | {per(rs, 'log_s')} | {per(rs, 'v1', '.5g')} | "
-                f"{per(rs, 'v2', '.5g')} | {per(rs, 'v3', '.2f')} | {per(rs, 'v4', '.2f')} | "
-                f"{per(rs, 's_per_eval', '.2f')} |"
-            )
+    if cross_flight:
         lines += [
+            "## Cross-flight (nov22 - nov18, best fit of each)",
             "",
-            f"Cross-arm: best fit of each arm (lowest objective over optimisers and restarts) "
-            f"against the best O0 fit ({c['v4_visible_orders_from']}); adam vs lbfgs = D_fn "
-            "(held-out) between the two optimisers' best fits.",
-            "",
-            "| arm | best fit | D_fn vs O0 held dB | D_fn vs O0 fit dB | adam vs lbfgs dB | "
-            "V3 dB | V4 dB |",
-            "|---|---|--:|--:|--:|--:|--:|",
+            "| arm | " + " | ".join(f"Δ{k}" for k in LAW_KEYS) + " | pbar_a rms dB | orders |",
+            "|---|" + "--:|" * (len(LAW_KEYS) + 2),
         ]
-        for x in c["cross_arm"]:
+        for x in cross_flight:
             lines.append(
-                f"| {x['arm']} | {x['best_uid'].split('__', 2)[-1]} | "
-                f"{f(x['d_fn_vs_o0_heldout_db'], '.2f')} | {f(x['d_fn_vs_o0_fit_db'], '.2f')} | "
-                f"{f(x['optimisers_best_d_fn_db'], '.2f')} | {f(x['v3'], '.2f')} | "
-                f"{f(x['v4'], '.2f')} |"
+                f"| {x['arm']} | "
+                + " | ".join(_f(x["law_diff"][k]) for k in LAW_KEYS)
+                + f" | {_f(x['pbar_a_rms_db'], '.2f')} | {x['n_orders']} |"
             )
         lines.append("")
-        cw = [(a, o, x) for a, o, g in units for x in g["restarts"] if x["nu"] is not None]
-        if cw:
-            lines += [
-                f"Dispersions nu per class ({', '.join(cw[0][2]['nu_classes'])}); "
-                "sigma_c (line, gap) for CW2.",
-                "",
-                "| arm | opt | r | nu per class | sigma_c |",
-                "|---|---|--:|---|---|",
-            ]
-            for a, o, x in cw:
-                lines.append(
-                    f"| {a} | {o} | {x['restart']} | {vec(x['nu'])} | {vec(x['sigma_c'])} |"
-                )
-            lines.append("")
-        sl = [(a, o, x) for a, o, g in units for x in g["restarts"] if x["sl"]]
-        if sl:
-            s0 = sl[0][2]["sl"]
-            lines += [
-                f"SL level hyperparameters per class ({', '.join(s0['all_classes'])}); "
-                "v_c, rho_c per kind (line, gap) for SL2/SL2u.",
-                "",
-                "| arm | opt | r | v | rho | phi | v_c | rho_c |",
-                "|---|---|--:|---|---|---|---|---|",
-            ]
-            for a, o, x in sl:
-                s, cm = x["sl"], x["sl"].get("common") or {}
-                lines.append(
-                    f"| {a} | {o} | {x['restart']} | {vec(s['v_all'])} | {vec(s['rho_all'])} | "
-                    f"{vec(s['phi'])} | {vec(cm.get('v_c'))} | {vec(cm.get('rho_c'))} |"
-                )
-            held = s0["wander_held"]
-            lines += [
-                "",
-                f"SL amplitude process per line class ({', '.join(s0['classes'])}): "
-                "sigma2_A = v / (4 sum_r w_r^2), gamma_A = -ln rho / (2 pi hop); last row the "
-                "wander-held pedestal.",
-                "",
-                "| arm | opt | r | sum w^2 | sigma2_A | gamma_A Hz |",
-                "|---|---|--:|---|---|---|",
-            ]
-            for a, o, x in sl:
-                s = x["sl"]
-                lines.append(
-                    f"| {a} | {o} | {x['restart']} | {vec(s['sum_w2'])} | {vec(s['sigma2_A'])} | "
-                    f"{vec(s['gamma_A_hz'])} |"
-                )
-            lines += [
-                f"| wander-held | | | | {vec(held['sigma2_amp'])} | {vec(held['gamma_amp_hz'])} |",
-                "",
-            ]
     (fits / "summary.md").write_text("\n".join(lines) + "\n")
+    (fits / "summary_detail.md").write_text("\n".join(detail) + "\n")
+    return len(lines)
+
+
+def _dfn_vs_first(g: dict[str, Any], key: str) -> str:
+    r0 = g["first_restart_with"][key]
+    if r0 is None:
+        return "n/a"
+    rs = [x for x in g["restarts"] if x["restart"] != r0]
+    if not rs:
+        return "1 restart"
+    vals = "/".join(_f(x[f"d_fn_vs_first_{key}_db"], ".2f", "n/a") for x in rs)
+    return vals if r0 == g["restarts"][0]["restart"] else f"vs r{r0}: {vals}"
+
+
+def _fails(x: dict[str, Any]) -> str:
+    s = x["sense"]
+    bad = [
+        k
+        + (f"[{', '.join(s['s1_hits'])}]" if k == "S1" else "")
+        + (f"[{s['s3_max_abs_db']:.1f} dB]" if k == "S3" and s["s3_max_abs_db"] else "")
+        for k in ("S1", "S2", "S3", "S4", "S5")
+        if not s[k]
+    ]
+    return ",".join(bad) or "ok"
+
+
+def _detail_tables(units: list[tuple[str, str, dict[str, Any]]]) -> list[str]:
+    def per(rs: list[dict[str, Any]], key: str, fmt: str = ".3g") -> str:
+        return "/".join(_f(x[key], fmt) for x in rs) or "-"
+
+    lines = [
+        "",
+        "Laws and held-out validity per restart (r0/r1/...): sigma_nu at 80 rev/s (rad/s), "
+        "log s = log static_rel; V1 cell Whittle, V2 the arm's grouped data term (per cell), "
+        "V3 third-octave |error| dB, V4 visible-order rms dB.",
+        "",
+        "| arm | opt | alpha_a | alpha_m | b0 | b1 | sigma_nu(80) | a_sigma | log s | "
+        "V1 | V2 | V3 | V4 | s/eval |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for arm, opt, g in units:
+        rs = g["restarts"]
+        lines.append(
+            f"| {arm} | {opt} | {per(rs, 'alpha_aero')} | {per(rs, 'alpha_motor')} | "
+            f"{per(rs, 'b0')} | {per(rs, 'b1')} | {per(rs, 'sigma_nu_80')} | "
+            f"{per(rs, 'a_sigma')} | {per(rs, 'log_s')} | {per(rs, 'v1', '.5g')} | "
+            f"{per(rs, 'v2', '.5g')} | {per(rs, 'v3', '.2f')} | {per(rs, 'v4', '.2f')} | "
+            f"{per(rs, 's_per_eval', '.2f')} |"
+        )
+    lines += [
+        "",
+        "Caps split and floor checks per restart: law caps and edges (kind count), pedestal "
+        "caps (orders at the sigma2_phi / W_phi cap), S3 / S3c max |error| dB, held-out / fit "
+        "D_fn against the group's best restart (n/a: no fit-frame spectrum).",
+        "",
+        "| arm | opt | r | law caps | sigma2_phi caps | W_phi caps | S3 dB | S3c dB | "
+        "D_fn best held / fit dB |",
+        "|---|---|--:|---|--:|--:|--:|--:|---|",
+    ]
+    for arm, opt, g in units:
+        for x in g["restarts"]:
+            s = x["sense"]
+            law = ", ".join(f"{k} {n}" for k, n in s["law_hits"].items()) or "-"
+            lines.append(
+                f"| {arm} | {opt} | {x['restart']} | {law} | "
+                f"{s['pedestal_caps']['sigma2_phi']} | {s['pedestal_caps']['W_phi']} | "
+                f"{_f(s['s3_max_abs_db'], '.1f')} | {_f(s['s3c_max_abs_db'], '.1f')} | "
+                f"{_f(x['d_fn_db'], '.2f', 'n/a')} / {_f(x['d_fn_fit_db'], '.2f', 'n/a')} |"
+            )
+    lines.append("")
+    cw = [(a, o, x) for a, o, g in units for x in g["restarts"] if x["nu"] is not None]
+    if cw:
+        lines += [
+            f"Dispersions nu per class ({', '.join(cw[0][2]['nu_classes'])}); "
+            "sigma_c (line, gap) for CW2.",
+            "",
+            "| arm | opt | r | nu per class | sigma_c |",
+            "|---|---|--:|---|---|",
+        ]
+        for a, o, x in cw:
+            lines.append(f"| {a} | {o} | {x['restart']} | {_vec(x['nu'])} | {_vec(x['sigma_c'])} |")
+        lines.append("")
+    sl = [(a, o, x) for a, o, g in units for x in g["restarts"] if x["sl"]]
+    if sl:
+        s0 = sl[0][2]["sl"]
+        lines += [
+            f"SL level hyperparameters per class ({', '.join(s0['all_classes'])}); "
+            "v_c, rho_c per kind (line, gap) for SL2/SL2u.",
+            "",
+            "| arm | opt | r | v | rho | phi | v_c | rho_c |",
+            "|---|---|--:|---|---|---|---|---|",
+        ]
+        for a, o, x in sl:
+            s, cm = x["sl"], x["sl"].get("common") or {}
+            lines.append(
+                f"| {a} | {o} | {x['restart']} | {_vec(s['v_all'])} | {_vec(s['rho_all'])} | "
+                f"{_vec(s['phi'])} | {_vec(cm.get('v_c'))} | {_vec(cm.get('rho_c'))} |"
+            )
+        held = s0["wander_held"]
+        lines += [
+            "",
+            f"SL amplitude process per line class ({', '.join(s0['classes'])}): "
+            "sigma2_A = v / (4 sum_r w_r^2), gamma_A = -ln rho / (2 pi hop); last row the "
+            "wander-held pedestal.",
+            "",
+            "| arm | opt | r | sum w^2 | sigma2_A | gamma_A Hz |",
+            "|---|---|--:|---|---|---|",
+        ]
+        for a, o, x in sl:
+            s = x["sl"]
+            lines.append(
+                f"| {a} | {o} | {x['restart']} | {_vec(s['sum_w2'])} | {_vec(s['sigma2_A'])} | "
+                f"{_vec(s['gamma_A_hz'])} |"
+            )
+        lines += [
+            f"| wander-held | | | | {_vec(held['sigma2_amp'])} | {_vec(held['gamma_amp_hz'])} |",
+            "",
+        ]
+    return lines
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────
