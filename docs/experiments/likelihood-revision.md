@@ -913,6 +913,16 @@ Reproduction: sum `gp.loss_traces` over task chunks; compute
 under `native_report`. The MD2 cruise trace is the `lee2026_gp__cruise.json`
 fit receipt of `genpaper-r7-regimes-cpu-170b8a` (SHA-256 `4bbbc33bb786…`).
 
+In the original publications, [Yang et al., §II](https://doi.org/10.23919/EUSIPCO63237.2025.11226465)
+describe a synthesis recipe; their localisation networks are trained, not
+a 48-point target-calibration search. That search belongs to our adapter.
+[Lee et al., §III.C, Eq. 17](https://doi.org/10.1121/10.0043469) train a
+sparse variational waveform GP by maximising predictive log likelihood.
+The approximately 1% diminishing improvement in §IV.A concerns **adding
+microphone locations** (12 selected), not stopping hyperparameter updates.
+The paper does not supply the late loss and parameter histories needed
+here. Its original GP is **unscored**, not a failed fit.
+
 ### First strict convergence: bounded `QSLpw` on D3SET hover
 
 On the April hover, both independent starts of the amendment-18 procedure
