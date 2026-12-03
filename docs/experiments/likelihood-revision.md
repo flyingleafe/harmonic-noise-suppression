@@ -434,6 +434,27 @@ Each is dated and states what it changes; nothing above was edited.
     A line-search failure, a physical-gradient residual without agreement,
     or worse held-out sound is not a success. Do not promote solely on the
     synthetic curvature or on a smaller gradient in transformed coordinates.
+20. **Is a passing bounded fit a local minimum on its free coordinates?**
+    At the first data-driven bounded endpoint that passes stationarity on
+    each case (r0; no selection by held-out score), replay the actual
+    training data, frozen class weights and physical phase variances.
+    Compute the Hessian in reduced coordinates using the gradient of the
+    observed objective, not the matched metric. Separate coordinates on
+    their true bounds and report their KKT signs and multipliers. Report
+    the free Hessian spectrum and the numerical resolution of small or
+    negative eigenvalues. A positive free Hessian is not a global
+    optimality certificate; a nearly zero multiplier also requires
+    considering directions into the feasible region. Use the original
+    time-block score covariance for sandwich standard errors on regular
+    free coordinates. Do not assign two-sided errors to active bounds or
+    held speed laws. Retain the digest of the exact endpoint for A4.
+21. **Sensitivity to the unfinished dispersion pilot.** With no refitting,
+    compute `φ` on each case's calibration frames at the data-driven `O0p`
+    start and the four archived `O0p` L-BFGS endpoints. Compare each with
+    the r0 weights used in `QSLpw`; report class degrees of freedom and
+    distinguish pooled values from independent estimates. This checks
+    sensitivity of the weights only. It does not show that the final
+    optimizer is insensitive or that the pilot can be dropped.
 
 ## Results
 
