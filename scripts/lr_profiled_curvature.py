@@ -87,10 +87,14 @@ def _block_scores(prof: Any) -> tuple[Any, Any]:
 
 
 def _max_abs(a: Any, b: Any) -> float:
+    """Max ``|a - b|`` of two arrays of the SAME shape (no broadcasting); two
+    matching empty arrays (a case without motor lines) differ by 0."""
     import numpy as np
 
-    d = np.abs(np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64))
-    return float(d.max()) if d.size else 0.0  # an empty family (no motor lines) differs by 0
+    x, y = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    if x.shape != y.shape:
+        raise ValueError(f"replay shape mismatch: {x.shape} vs {y.shape}")
+    return float(np.abs(x - y).max()) if x.size else 0.0
 
 
 def _worker(unit: Unit) -> dict[str, Any]:
