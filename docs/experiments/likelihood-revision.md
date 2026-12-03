@@ -1109,7 +1109,7 @@ All four D3SET hover bounded starts subsequently passed stationarity and
 the amended per-start checks with the **same** metric fingerprint and
 bitwise-identical dispersion weights. They did not all reach the same
 parameters: r2 finished 0.164 nats below r0/r1/r3. The largest held-out
-spectral distance is 0.069 dB; the maximum difference at a visible line
+spectral distance is 0.0687 dB; the maximum difference at a visible line
 is 0.215 dB. The largest overall per-rotor level difference is 22.28 dB
 at rotor index 2, order 47: the centre is above the 3.594 kHz band for
 about 60% of the fit time, and this order is not on the visible list.
@@ -1123,6 +1123,18 @@ V3/V4 change by +0.270/−0.086 dB. The amended physical flags pass, while
 ten phase variances reach their cap and the original floor flag fails.
 This single start is not a restart-consistency result. `profiled-verdict/`
 holds the reduction against the original O0 order sets and reference fits.
+
+**MD2 four-start cohort (GH200).** All four bounded starts of a separate,
+complete MD2 cohort meet strict stationarity, in 1,155, 1,080, 1,047 and
+1,028 accepted iterations, and all four pass the amended per-start checks.
+The largest held-out distance to the best start is 0.0594 dB and the
+objectives span 2.0 nats. The selected fit is r0, at +0.26983/−0.08616 dB
+(V3/V4) against the best `O0`, inside both A2 margins. Ten phase variances
+still reach their cap on every start, so original A1 is 0/4. The four starts
+share one metric fingerprint and the same physical pilot payload as the
+A100 run (`54c13887…`), but the earlier A100 r0 had a different raw-start
+hash. The two runs are therefore not pooled into one cohort. Source:
+`profiled-cohort-md2-verdict/summary.md`.
 
 At the exact MD2 r0 endpoint, all ten active variances have the correct
 upper-bound gradient sign. One (order 25) has a weak multiplier. The
@@ -1154,6 +1166,13 @@ carry 1.01%, 10.16% and 0.055% of the fitted aerodynamic source power
 among orders with in-band centres at operating speed, respectively. These
 are source powers, not measured errors. Repeated-start and FLY022 checks
 remain separate.
+
+**FLY018 four-start cohort.** r2 and r3, run with the identical metric
+(`47ed54d7726c`), also meet strict stationarity, in 1,832 and 1,746 accepted
+iterations. Over r0–r3 all four are strict, the largest held-out distance to
+the best start (r0) is 0.0000311 dB, and the objectives span 2.71×10⁻⁶
+nats. A2 is unchanged. Source: `profiled-verdict/summary.json`, job
+`lr-prof-nov18-r23-b11621`.
 
 In the forward-only pilot audit, all 16 archived `O0p` pilots hit 2,000
 iterations. Nevertheless, switching among their starts changed the final
@@ -1199,6 +1218,15 @@ This trades a good acoustic endpoint for no numerical certificate; it
 does not earn the conditional r1 promotion. The visible November profiles
 still differ by 7.37 dB on 96 orders. Source: `profiled-o1pw-verdict/`.
 
+**Limited curvature memory is not the obstacle (amendment 27).** One
+registered FLY018 control repeats `O1pw` r0 with 128 instead of 20 L-BFGS-B
+correction pairs. It uses the same start and the byte-identical metric. It
+also stops at 2,000 iterations: the last-window relative objective change is
+3.51×10⁻⁸ and the late floor movement 0.474 dB, against 1.25×10⁻⁷ and
+0.470 dB at memory 20. Held-out V3/V4 change by −0.01374/−0.01119 dB against
+`O0`, so A2 passes, but nothing is promoted. Source:
+`profiled-o1pw-h128-verdict/summary.md`.
+
 The complete **original-coordinate** `QSLpw` grid has four Adam and four
 L-BFGS starts on every recording. All four recordings pass overall A1c;
 none of the 32 fits passes stationarity or original A1. The two
@@ -1207,6 +1235,9 @@ on D3SET hover, MD2, FLY018 and FLY022. D3SET and FLY018 pass A2; MD2
 passes narrowly (+0.2977/−0.0313 dB); FLY022 fails on V3
 (+0.3678/+0.2791 dB). These finite-budget November endpoints differ by
 5.57 dB on 30 commonly visible orders. Source: `verdict/verdict.json`.
+Over the whole ordinary-coordinate grid, all 164 intended units and their
+spectra are present, and **0 of 286 fit units** meet strict stationarity
+(`verdict/verdict.md`).
 
 **Independent November replication, 14:57 UTC.** FLY022 r0 and r1 both
 passed stationarity in 1,326 and 1,670 accepted L-BFGS-B iterations. Their
@@ -1284,25 +1315,63 @@ of every class on this draw were below one, so the rule legitimately set
 all 13 weights to one; the real FLY018 weights do not describe this draw.
 The results do not establish coverage from a single draw. Source:
 `bounded-recovery/{d3hover,md2,nov18}/s0/{summary,receipt}.json`.
+On the same synthetic FLY018 draw, the coupled matched metric
+(amendment 19) also failed: both starts stopped at 2,000 iterations
+(0/2 strict). Source: `bounded-recovery-matched/nov18/s0/summary.json`.
+
+**The pilot-free procedure on the same draws (`QSLrelpw`).** Using the same
+seed-0 truth files (identical SHA per case) and no pilot, r0/r1 are strict on
+D3SET hover (2/2) and MD2 (2/2) but not on FLY018 (0/2, both 2,000
+iterations). Held-out distances to truth are 0.6095/0.6095, 0.3584/0.3584
+and 0.2024/0.2031 dB, close to the pilot-QSLpw values. The same false caps
+reappear: order 5 on D3SET and order 22 on MD2, where the true variance is 2.
+FLY018 has no false cap, but its late floor still moves 0.314 and 2.574 dB
+although its two spectra agree within 0.0093 dB. The largest visible per-rotor
+level error at r0 is 4.59, 13.05 and 12.92 dB. Without the pilot, the
+convergence pattern and the false caps are unchanged and the errors similar.
+One draw per case does not establish A3. Source:
+`bounded-recovery-relative/{d3hover,md2,nov18}/s0/summary.json`.
 
 ## Conclusion
 
-**Interim decision: numerical success, no production cutover.** The same
-conditional data-driven solve passed stationarity on all four recordings.
-All four D3SET starts give similar spectra, and both starts agree closely
-on each November flight. But FLY022 misses a held-out margin, the
-independently fitted November profiles fail A4, and the source components
-are not thereby identified.
+**Interim decision: numerical success on the measured recordings, no
+production cutover.** Strict stationarity is reached only by the bounded,
+profiled solves with dispersion-based level weights (`QSLpw`, `QSLrelpw`).
+The original-coordinate optimizers do not reach it. Nor does the same
+bounded solve with unit weights (`O1pw`).
 
-The candidate in the expanded test is `QSLpw`: count a group's mean power
-according to its measured dispersion, fix the unsupported speed laws, and
-import the phase width from the bench prior. It passes the held-out margins
-and the per-start part of amended A1c from the first two L-BFGS starts on
-all three primary supports; **none of those six starts converged**. The
-2,000-iteration `O0p` pilot is also part of the current procedure—it is not
-a fit with no preprocessing. The first two **bounded** solves on D3SET
-hover did converge. That is conditional on the labels, AM measurement and
-held widths and laws; it does not show that cruise audio identified them.
+- **Pilot-free single solve (`QSLrelpw`, strongest so far).** The class
+  weights come once from normalised dispersions at the unfitted `O0p` start:
+  one training forward and no pilot optimization. Both starts are strict and
+  pass the amended per-start checks and both A2 margins on D3SET hover, MD2
+  and FLY018. On FLY022, r0 is strict but fails V3 (+0.3819 dB against
+  +0.30; V4 +0.2829 dB), so its r1 was not run. The November visible profiles
+  differ by 6.66 dB on 91 orders, above A4's 2 dB. These weights are not
+  calibrated, and stable weights do not show recovery.
+- **Fitted pilot (`QSLpw`, bounded).** Four starts are strict on each
+  primary recording: D3SET hover, MD2 (GH200 cohort) and FLY018. FLY022 has
+  two strict starts. Across four starts the held-out spectra agree within
+  0.0687, 0.0594 and 0.0000311 dB respectively. The 0.00002 dB agreement on
+  D3SET held for its first pair only. FLY022 misses V3 by 0.012 dB. At the
+  exactly matched November r0 curvature pair, the shaft-scale law passes
+  (1.76 SE), but the visible profile fails (6.69 dB), so A4 fails. That law
+  comparison belongs to these pilot-QSLpw endpoints. It is not
+  interchangeable with any pilot-free comparison.
+- **What does not converge.** 0 of 286 ordinary-coordinate fit units are
+  strict. `O1pw` stops at 2,000 iterations on all four recordings, and still
+  does with 128 correction pairs on FLY018. The coupled matched metric failed
+  on the synthetic FLY018 draw (0/2).
+- **Real convergence is not recovery.** On one interior synthetic draw per
+  case, both weightings converge on D3SET and MD2 but not on FLY018. Both
+  falsely cap one phase variance on D3SET and on MD2. Both miss visible
+  per-rotor levels by up to 4.6 dB on D3SET and 12.4–13.2 dB on MD2 and
+  FLY018. Strict convergence on real recordings does not imply convergence on
+  every synthetic draw, parameter recovery or cross-flight agreement.
+
+Per-start A1c passes are not original A1: variances still sit at the
+original cap. They are not A3 either: the twins are not finished. None of
+this shows that cruise audio identified the held speed laws, the bench phase
+widths or the November profile.
 
 For the hypothesis audit, distinguish three tests: held-out sound against
 real recordings, numerical stationarity at the same objective, and parameter
