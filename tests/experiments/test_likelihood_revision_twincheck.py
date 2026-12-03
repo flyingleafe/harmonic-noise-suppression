@@ -62,6 +62,22 @@ def rig():
         mp.undo()
 
 
+def test_forward_transfer_is_the_forwards_render_transfer() -> None:
+    from experiments.stochastic_fit.stage2 import render_transfer_power
+
+    sr, n = D.SR, 4 * D.SR
+    x = np.random.default_rng(0).standard_normal((8, n))
+    y = TW.forward_transfer(x, sr)
+    f = np.fft.rfftfreq(n, 1.0 / sr)
+    ratio = np.mean(np.abs(np.fft.rfft(y)) ** 2, axis=0) / np.mean(
+        np.abs(np.fft.rfft(x)) ** 2, axis=0
+    )
+    t = render_transfer_power(f, sample_rate_work=32000, sample_rate_out=sr)
+    for lo, hi in ((100.0, 4000.0), (4000.0, 7000.0), (7000.0, 7500.0), (7500.0, 7898.0)):
+        m = (f >= lo) & (f < hi)
+        assert 10 * np.log10(ratio[m].mean() / t[m].mean()) == pytest.approx(0.0, abs=0.05)
+
+
 def test_planted_floor_is_the_rendered_floor(rig) -> None:
     cc = D.build_case("d3set", "fit", device="cpu", twin=TW.TwinSpec("A", 0))
     planted = TW.planted_payload(rig, cc)
