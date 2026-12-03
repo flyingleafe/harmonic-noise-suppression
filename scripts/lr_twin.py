@@ -156,6 +156,45 @@ def _np(x: Any) -> list[float]:
     return to_numpy(x).astype(float).ravel().tolist()
 
 
+def _lbfgs_midpoint(OP: Any, fit: Any, deadline_s: float) -> tuple[dict[str, Any], Any, int]:
+    """``OP.run_lbfgs`` plus the iterate at half its iterations.
+
+    ``optim._Run.log`` calls ``optim.snapshot(fit)`` right after each accepted
+    iterate, at every iteration below 100 and every 10th after (and ``finish``
+    once more); wrapping that module global records the flat vector at those
+    calls without touching the optimiser. Call ``c`` is iteration ``c`` for
+    ``c < 100`` and ``100 + 10 (c - 100)`` after."""
+    flats: list[Any] = []
+    orig = OP.snapshot
+
+    def snap(f: Any) -> Any:
+        flats.append(f.get_flat())
+        return orig(f)
+
+    OP.snapshot = snap
+    try:
+        rec = OP.run_lbfgs(fit, deadline_s=deadline_s)
+    finally:
+        OP.snapshot = orig
+    logged = flats[:-1]  # the last call is finish()'s
+    its = [c if c < 100 else 100 + 10 * (c - 100) for c in range(len(logged))]
+    target = int(rec["iterations"]) // 2
+    k = min(range(len(its)), key=lambda i: abs(its[i] - target))
+    return rec, logged[k], its[k]
+
+
+def _spectrum_rms_db(fit: Any, xa: Any, xb: Any) -> float:
+    """rms over the fit frames and band bins of ``10 log10`` of the mic-mean
+    expected spectrum at ``xa`` over that at ``xb``; the fit is left at ``xb``."""
+    import torch
+
+    fit.set_flat(xa)
+    la = fit.expected_mic_mean().index_select(-1, fit.band_idx)
+    fit.set_flat(xb)
+    lb = fit.expected_mic_mean().index_select(-1, fit.band_idx)
+    return float(torch.sqrt(torch.mean((10.0 * torch.log10(la / lb)) ** 2)))
+
+
 # ── fit ──────────────────────────────────────────────────────────────────────
 
 
@@ -184,12 +223,20 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
     nat_truth, units = C.natural_vector(truth.payload(), names, x_truth)
     fit = truth if restart == 0 else O.Fit(cc, arm, init=OP.restart_init(cc, arm, restart))
     t1 = time.perf_counter()
-    rec = OP.run_lbfgs(fit, deadline_s=OP.DEADLINE_S[case])
+    rec, x_mid, it_mid = _lbfgs_midpoint(OP, fit, OP.DEADLINE_S[case])
     fit.record = {k: v for k, v in rec.items() if k != "trace"}
     t_fit = time.perf_counter() - t1
     pay = fit.payload()
     x = fit.get_flat()
     nat, _ = C.natural_vector(pay, names, x)
+    mid = dict(
+        iteration=it_mid,
+        flat=_np(x_mid),
+        spectrum_rms_db=_spectrum_rms_db(fit, x_mid, x),
+        group_max_abs_change={
+            g: float((x[sl] - x_mid[sl]).abs().max()) for g, sl in C.group_slices(names).items()
+        },
+    )
     return dict(
         uid=unit.uid,
         case=case,
@@ -210,6 +257,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
         termination=rec["termination"],
         optimiser={k: v for k, v in rec.items() if k != "trace"},
         trace=rec["trace"],
+        midpoint=mid,
         payload=pay,
         timings=dict(build_s=t_build, fit_s=t_fit, wall_s=time.perf_counter() - t0),
         device=str(dev),
