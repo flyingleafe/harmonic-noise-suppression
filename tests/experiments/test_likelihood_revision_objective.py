@@ -250,7 +250,7 @@ def test_sl2p_is_sl2_restricted_to_the_free_coordinates(tiny_case, monkeypatch) 
 
 
 def test_pinned_payload_carries_the_pinned_laws(tiny_case) -> None:
-    for arm in ("O0p", "SL2up"):
+    for arm in ("O0p", "SL2up", "SL2zp"):
         fit = OB.Fit(tiny_case, arm)
         fit.set_flat(fit.get_flat() + 0.1)
         pay = fit.payload()
@@ -263,6 +263,7 @@ def test_pinned_payload_carries_the_pinned_laws(tiny_case) -> None:
         assert got == pytest.approx(_PRIOR_CENTRES, rel=1e-12, abs=1e-15)
         assert pay["arm"] == arm and pay["pinned"]["coords"] == list(OB.PINNED_KEYS)
         assert pay["pinned"]["laws"] == pytest.approx(_PRIOR_CENTRES, rel=1e-15)
+        assert (pay["sl"] or {}).get("centre") == {"SL2up": "mean", "SL2zp": "median"}.get(arm)
         back = OB.Fit.from_payload(tiny_case, arm, pay)
         assert back.value() == pytest.approx(fit.value(), rel=1e-8)
 

@@ -9,10 +9,10 @@ eps_g``, ``eps_g ~ N(0, phi psi'(K_g))`` (:func:`level_nll`).
 Chains: per support window every ``(kind, index)`` with a group in at least
 one frame of the window; a frame without the chain's group is a missing
 observation. Without the common factor each chain is a stationary AR(1) log
-gain (variance ``v``, lag-one correlation ``rho``, mean ``-v/2``; ``v``, ``rho``
-from the chain's class, ``phi`` from each group's class). SL2 (``common=True``)
-adds one AR(1) log gain ``c`` per (window, kind), ``y_i = g_i + c_kind(i) +
-eps``.
+gain (variance ``v``, lag-one correlation ``rho``, mean ``-v/2``, or 0 with
+``centre="median"``; ``v``, ``rho`` from the chain's class, ``phi`` from each
+group's class). SL2 (``common=True``) adds one AR(1) log gain ``c`` per
+(window, kind), ``y_i = g_i + c_kind(i) + eps``, centred the same way.
 
 Choices:
 
@@ -190,12 +190,23 @@ def _ar1_precision(v: Tensor, rho: Tensor, n: int) -> Tensor:
 
 
 def level_nll(
-    S: Tensor, K: Tensor, layout: LevelLayout, hyper: dict[str, Tensor], *, common: bool
+    S: Tensor,
+    K: Tensor,
+    layout: LevelLayout,
+    hyper: dict[str, Tensor],
+    *,
+    common: bool,
+    centre: str = "mean",
 ) -> tuple[Tensor, Tensor]:
     """Gaussian NLL of the log group totals under the AR(1) chains (plus the
     per-(window, kind) common gain if ``common``): ``(total, per-frame terms
     (n_frames,))``, the per-frame terms ``-log p(y_q | earlier frames of the
-    window)`` summing to the total."""
+    window)`` summing to the total. ``centre``: ``"mean"`` gives every AR(1)
+    log gain mean ``-v/2`` (gains of mean one); ``"median"`` mean 0 (gains of
+    median one)."""
+    if centre not in ("mean", "median"):
+        raise ValueError(f"centre must be 'mean' or 'median', got {centre!r}")
+    shift = 0.5 if centre == "mean" else 0.0
     dev, dt = S.device, S.dtype
     L = layout.on(dev)
     obs, safe = L["obs"], L["safe"]
@@ -204,14 +215,14 @@ def level_nll(
     r_g = torch.exp(hyper["sl_log_phi"])[L["group_cls"]] * torch.polygamma(1, K)
     v = torch.exp(hyper["sl_log_v"])[L["chain_cls"]]  # (B, G)
     rho = torch.sigmoid(hyper["sl_logit_rho"])[L["chain_cls"]]
-    y = y_g[safe] + (0.5 * v)[..., None]  # centred on the chain mean
+    y = y_g[safe] + (shift * v)[..., None]  # centred on the chain mean
     r = torch.where(obs, r_g[safe], torch.ones((), dtype=dt, device=dev))
     n_batch, n_chain, n_step = obs.shape
     if common:
         sc = hyper["sl_common"]
         vc = torch.exp(sc[0::2])[L["kind"]]  # (B,)
         rc = torch.sigmoid(sc[1::2])[L["kind"]]
-        y = y + (0.5 * vc)[:, None, None]
+        y = y + (shift * vc)[:, None, None]
         log_vc, log_qc = torch.log(vc), torch.log(vc * (1.0 - rc**2))
         b = y.new_zeros(n_batch, n_chain, 0)  # path coefficients of the predicted mean
         A = y.new_zeros(n_batch, 0, 0)

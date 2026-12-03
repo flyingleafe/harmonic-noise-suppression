@@ -21,7 +21,9 @@ their prior centres (:data:`PINNED_LAWS`: ``alpha_a``, ``alpha_m``, ``b0``,
 ``b1``, ``a_sigma``, ``s``), their coordinates (:data:`PINNED_KEYS`) out of
 the flat vector, so never moved and their prior terms constant; ``b0``/``b1``
 are set in :meth:`PinnedV4Model.values` (the low-edge exponent ``b0 + b1
-log2(30/2000) < 0`` has no softplus edge coordinate).
+log2(30/2000) < 0`` has no softplus edge coordinate). ``SL2zp`` is ``SL2p``
+with every level AR(1) log gain centred at 0 (median-one gains, level
+``centre="median"``) instead of ``-v/2``.
 
 ``log nu`` per class (:data:`.groups.CLASS_NAMES`) and ``log sigma_c`` per
 kind are extra parameters in box coordinates ``lo + (hi - lo) sigmoid(v)``
@@ -72,10 +74,14 @@ __all__ = [
     "pinned_coords",
 ]
 
-ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u", "O0p", "SL2p", "SL2up")
+ARMS = (
+    "O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u", "O0p", "SL2p", "SL2up",
+    "SL2zp",
+)  # fmt: skip
 _BASE = dict(
-    weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False, pinned=False
-)
+    weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False,
+    pinned=False, centre="mean",
+)  # fmt: skip
 ARM_SPEC: dict[str, dict[str, Any]] = {
     "O0": dict(_BASE, weight="a"),
     "O0u": dict(_BASE, weight="a", uncapped=True),
@@ -90,6 +96,7 @@ ARM_SPEC: dict[str, dict[str, Any]] = {
     "O0p": dict(_BASE, weight="a", pinned=True),
     "SL2p": dict(_BASE, sl=True, common=True, pinned=True),
     "SL2up": dict(_BASE, sl=True, common=True, uncapped=True, pinned=True),
+    "SL2zp": dict(_BASE, sl=True, common=True, pinned=True, centre="median"),
 }
 #: The pinned arms' speed laws: the prior centres (natural values).
 PINNED_LAWS = dict(
@@ -519,7 +526,8 @@ class Fit:
     def _sl_level(self, s: Tensor) -> tuple[Tensor, Tensor]:
         from . import level as LV
 
-        return LV.level_nll(s, self.k_fg, self.layout, self.sl_hyper(), common=self.spec["common"])
+        return LV.level_nll(s, self.k_fg, self.layout, self.sl_hyper(),
+                            common=self.spec["common"], centre=self.spec["centre"])  # fmt: skip
 
     def _sl_data(self) -> tuple[float, Tensor, Tensor]:
         """``(shape + level, S_g, per-frame level terms)`` without gradient."""
@@ -911,7 +919,9 @@ class Fit:
             if "log_sigma_c" in self.extra
             else None
         )
-        pay["sl"] = self.sl_amplitude() if self.spec["sl"] else None
+        pay["sl"] = (
+            dict(self.sl_amplitude(), centre=self.spec["centre"]) if self.spec["sl"] else None
+        )
         return pay
 
     @classmethod

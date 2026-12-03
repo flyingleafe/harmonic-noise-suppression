@@ -49,8 +49,9 @@ def _hyper(common: bool) -> dict[str, torch.Tensor]:
     return {k: torch.tensor(v, dtype=torch.float64) for k, v in h.items()}
 
 
-def _dense(kind, index, frame, cls, frame_window, K, S, hyper, common):
+def _dense(kind, index, frame, cls, frame_window, K, S, hyper, common, centre="mean"):
     """Per-frame ``-log p(y_q | earlier frames)`` from explicit covariances."""
+    half = 0.5 if centre == "mean" else 0.0
     hp = {k: v.numpy() for k, v in hyper.items()}
     v = np.exp(hp["sl_log_v"])
     rho = 1.0 / (1.0 + np.exp(-hp["sl_logit_rho"]))
@@ -71,11 +72,11 @@ def _dense(kind, index, frame, cls, frame_window, K, S, hyper, common):
             same = index[g][:, None] == index[g][None, :]
             vg, rg = v[cls[g]], rho[cls[g]]
             C = same * vg[:, None] * rg[:, None] ** lag + np.diag(r[g])
-            mu = -0.5 * vg
+            mu = -half * vg
             if common:
                 vc, rc = np.exp(COMMON[2 * kd]), 1.0 / (1.0 + np.exp(-COMMON[2 * kd + 1]))
                 C = C + vc * rc**lag
-                mu = mu - 0.5 * vc
+                mu = mu - half * vc
             e = y[g] - mu
             prev = 0.0
             for s in range(int(t.max()) + 1 if t.size else 0):
@@ -106,6 +107,30 @@ def test_kalman_matches_dense_mvn(common: bool) -> None:
     np.testing.assert_allclose(float(tot), ref.sum(), rtol=1e-9)
     np.testing.assert_allclose(per.numpy(), ref, rtol=1e-9, atol=1e-9 * abs(ref.sum()))
     assert float(tot) == pytest.approx(float(per.sum()), rel=1e-14)
+
+
+@pytest.mark.parametrize("common", [False, True])
+def test_median_centre(common: bool) -> None:
+    """``centre="median"``: the dense MVN with zero mean, and the mean-centred
+    NLL of ``y`` shifted by each group's mean ``-v/2 (- v_c/2)``."""
+    kind, index, frame, cls, fw, K, S = _tiny()
+    lay = LV.build_layout(kind, index, frame, cls, fw, 2)
+    hyper = _hyper(common)
+    tot, per = LV.level_nll(
+        torch.tensor(S), torch.tensor(K), lay, hyper, common=common, centre="median"
+    )
+    ref = _dense(kind, index, frame, cls, fw, K, S, hyper, common, centre="median")
+    np.testing.assert_allclose(per.numpy(), ref, rtol=1e-9, atol=1e-9 * abs(ref.sum()))
+    mean = -0.5 * np.exp(hyper["sl_log_v"].numpy())[cls]
+    if common:
+        mean = mean - 0.5 * np.exp(np.array(COMMON)[0::2])[kind]
+    tot_m, per_m = LV.level_nll(
+        torch.tensor(S * np.exp(mean)), torch.tensor(K), lay, hyper, common=common
+    )
+    assert float(tot) == pytest.approx(float(tot_m), rel=1e-12)
+    np.testing.assert_allclose(per.numpy(), per_m.numpy(), rtol=1e-10, atol=1e-12)
+    with pytest.raises(ValueError):
+        LV.level_nll(torch.tensor(S), torch.tensor(K), lay, hyper, common=common, centre="x")
 
 
 @pytest.mark.parametrize("common", [False, True])
