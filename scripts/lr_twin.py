@@ -569,7 +569,8 @@ def summarize(out: Path) -> dict[str, Any]:
         if arm in ("SL2", "SL2u"):
             sl = C.group_slices(names).get("sl_common")
             if sl is not None:
-                vc = np.exp(np.array([r["natural"] for r in f0])[:, sl][:, :2])
+                # level.py order: [log v_c line, logit rho_c line, log v_c gap, logit rho_c gap]
+                vc = np.exp(np.array([r["natural"] for r in f0])[:, sl][:, [0, 2]])
                 cell["common_v"] = dict(
                     per_kind_median=np.median(vc, axis=0).tolist(),
                     per_kind_min=vc.min(axis=0).tolist(),
