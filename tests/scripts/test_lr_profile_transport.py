@@ -227,3 +227,24 @@ def test_run_end_to_end_on_stub_receipts(tmp_path, monkeypatch) -> None:
         t22["native"]["order_err_db_a4"]
     )
     assert np.all(e18 < 0) and np.all(e22 > 0)  # obs/exp in dB: exp up -> error down
+
+
+def test_partition_shifts_are_disjoint_and_add_in_native_linear_power(tiny_prof) -> None:
+    x, nat, hier = tiny_prof.get_x(), tiny_prof.natural(), tiny_prof.hierarchy()
+    fit = tiny_prof.fit
+    native = fit.expected_mic_mean().cpu().numpy()[:, fit.groups.band_idx]
+    # Order 3 (overlapping motor) is exactly at the threshold on one flight.
+    sets = LPT._partition([1, 2, 3], {"nov18": [2.9, 4.0, 0.0], "nov22": [1.0, 1.0, 3.0]})
+    assert sets == {"double_weak": [1], "other": [2, 3], "all": [1, 2, 3]}
+    base = nat["pbar_a"]
+    power, shifts = LPT._partition_power(
+        tiny_prof, x, hier, nat, base, base + np.array([-6.0, 2.0, 4.0, 9.0]), sets
+    )
+    np.testing.assert_allclose(shifts["double_weak"], [-6.0, 0.0, 0.0, 0.0])
+    np.testing.assert_allclose(shifts["other"], [0.0, 2.0, 4.0, 0.0])
+    np.testing.assert_array_equal(shifts["double_weak"] + shifts["other"], shifts["all"])
+    assert np.all(power["double_weak"] < native) and np.all(power["other"] > native)
+    np.testing.assert_allclose(
+        power["double_weak"] + power["other"] - native, power["all"], rtol=LPT.SUM_RTOL, atol=0
+    )
+    np.testing.assert_array_equal(tiny_prof.get_x(), x)

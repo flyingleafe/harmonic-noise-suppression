@@ -47,6 +47,10 @@ Sources (both checked by file sha256 before anything else):
 
 Out (``--out``, default ``results/likelihood_revision/profile-transport``):
 ``summary.json``, ``summary.md`` and ``spectra/<target>__{native,from_<donor>}.npz``.
+
+Use ``--partition-from results/likelihood_revision/profile-transport`` to
+replay the authenticated analysis and swap the disjoint training-defined
+groups separately. Writes ``profile-transport-partition`` by default.
 """
 
 from __future__ import annotations
@@ -498,7 +502,7 @@ def replay(row: dict[str, Any], src: Path, device: str) -> dict[str, Any]:
     if bad:
         raise RuntimeError(f"{case}: replay does not match the receipt ({bad}): {LF._finite(rec)}")
     return dict(prof=prof, fh=fh, ch=ch, x=x, exp_k=exp_k, heldout=ho, held_db=held_db,
-                f_band=f_band, record=rec)  # fmt: skip
+                held_power=exp_b, f_band=f_band, record=rec)  # fmt: skip
 
 
 def _inputs(case: str) -> dict[str, Any]:
@@ -515,6 +519,225 @@ def _direct_orders(orders: Any, motor: Any) -> list[int]:
     ks = sorted(int(k) for k in orders)
     over = [k for k in ks if k in set(int(m) for m in motor)]
     return sorted({ks[0], ks[-1], *over[:1]})
+
+
+PARTITION_OUT = ROOT / "profile-transport-partition"
+PARTITION_RECEIPT_SHA = "1fcc4dbd0aa15a7ff2b1ad7f1650a23e503fb0538089fb63c279709b38cba134"
+PARTITION_SPECTRA_SHA = {
+    "nov18__native": "9e9f36cbf1618596678fe1b1e79beed1cd022024af23e0c6a5df4c50e684f48f",
+    "nov18__from_nov22": "fa7229908d4733ca756ecdfe7b85fc9597b8239b426908ab35f44f21b32dde9f",
+    "nov22__native": "df5b2c1a3566f8e6633ffb41fdda8a104390a0f43d55bdd221f76eb64044c51a",
+    "nov22__from_nov18": "e8d23994de929d169506f9b04119720c97d81e3f47dc6c4ca4dcbcd03f1cf9b8",
+}
+
+
+def _partition(orders: list[int], drops: dict[str, Any]) -> dict[str, list[int]]:
+    """Freeze the disjoint groups using only the original training removal drops."""
+    import numpy as np
+
+    ks = np.asarray(orders)
+    db = np.asarray([drops[c] for c in CASES], dtype=np.float64)
+    if db.shape != (len(CASES), ks.size) or not np.isfinite(db).all():
+        raise RuntimeError("missing training drops for the A4 orders")
+    weak = (db < STRONG_DB).all(axis=0)
+    return dict(double_weak=ks[weak].tolist(), other=ks[~weak].tolist(), all=orders)
+
+
+def _partition_power(
+    heldout: Any,
+    x: Any,
+    hierarchy: dict[str, Any],
+    nat: dict[str, Any],
+    target_pbar: Any,
+    donor_pbar: Any,
+    sets: dict[str, list[int]],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Run each disjoint subset and their union through the same native model."""
+    power, shifts = {}, {}
+    try:
+        for label, orders in sets.items():
+            p, shifts[label] = translate_levels(nat["p_a_db"], target_pbar, donor_pbar, orders)
+            heldout.set_x(_with_levels(x, nat, p), hierarchy=hierarchy)
+            fit = heldout.fit
+            power[label] = fit.expected_mic_mean().cpu().numpy()[:, fit.groups.band_idx]
+    finally:
+        heldout.set_x(x, hierarchy=hierarchy)
+    return power, shifts
+
+
+def _run_partition(
+    args: argparse.Namespace,
+    rows: dict[str, Any],
+    sources: dict[str, Any],
+    refs: dict[str, Any],
+    a4: dict[str, Any],
+    t_start: float,
+) -> int:
+    import numpy as np
+
+    from experiments.likelihood_revision.groups import LINE
+
+    archive = args.partition_from
+    blob = (archive / "summary.json").read_bytes()
+    sha = _sha_bytes(blob)
+    if sha != PARTITION_RECEIPT_SHA:
+        raise RuntimeError(f"{archive}: not the authenticated original transport receipt ({sha})")
+    receipt = json.loads(blob)
+    removal = receipt["removal"]["a4_orders"]
+    if removal["orders"] != a4["orders"] or removal["threshold_db"] != STRONG_DB:
+        raise RuntimeError("the archived training removal is not on the registered A4 orders")
+    for c in CASES:
+        for seen, archived, keys in (
+            (sources[c], receipt["sources"][c], ("raw_sha256", "spectra_sha256", "x_sha256")),
+            (
+                refs[c],
+                receipt["references"][c],
+                ("uid", "raw_sha256", "spectra_sha256", "v4_orders"),
+            ),
+        ):
+            if any(seen[k] != archived[k] for k in keys):
+                raise RuntimeError(
+                    f"{c}: source or O0 reference differs from the original transport"
+                )
+    sets = _partition(a4["orders"], removal["drop_db"])
+    counts = {k: len(v) for k, v in sets.items()}
+    d2 = np.square(removal["d_pbar_db"])
+    weak_fraction = float(d2[np.isin(a4["orders"], sets["double_weak"])].sum() / d2.sum())
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    results = {}
+    note = (
+        "The frozen training groups do not replace A4. Individually weak orders can still "
+        "affect held-out sound indirectly through other frequency masks or collectively. "
+        "Additivity refers to expected linear power, not dB or errors."
+    )
+    md = [
+        "# November profile transport: training-defined partition",
+        "",
+        f"A4 unchanged: {a4['n_orders']} orders, {a4['rms_db']:.5f} dB RMS, {a4['check']}.",
+        f"Double-weak accounts for {100 * weak_fraction:.4f}% of squared profile discrepancy.",
+        "",
+    ]
+    for label, ks in sets.items():
+        md.append(f"- {label} ({len(ks)}): {', '.join(map(str, ks))}")
+    md += [
+        "",
+        "| Target ← donor | Shift | V3 | V4 (target O0) | ΔV3 | ΔV4 | D_fn vs native |",
+        "|---|---|--:|--:|--:|--:|--:|",
+    ]
+    for tgt, don in (("nov18", "nov22"), ("nov22", "nov18")):
+        r = replay(rows[tgt], args.source, args.device)
+        p, shifts = _partition_power(
+            r["fh"],
+            r["x"],
+            r["prof"].hierarchy(),
+            rows[tgt]["payload"]["profiled"]["natural"],
+            rows[tgt]["payload"]["hierarchy"]["pbar_aero_db"],
+            rows[don]["payload"]["hierarchy"]["pbar_aero_db"],
+            sets,
+        )
+        p = {"native": r["held_power"], **p}
+        residual = p["double_weak"] + p["other"] - p["native"] - p["all"]
+        additivity = dict(
+            max_abs=float(np.abs(residual).max()),
+            max_rel_to_all=float(np.max(np.abs(residual) / p["all"])),
+            n_cells=int(residual.size),
+            tolerance_rel=SUM_RTOL,
+        )
+        if not (
+            all(e.dtype == np.float64 for e in p.values())
+            and additivity["max_rel_to_all"] <= SUM_RTOL
+        ):
+            raise RuntimeError(f"{tgt}: pointwise linear-power additivity failed: {additivity}")
+        fit = r["fh"].fit
+        obs = r["ch"].batch.power.mean(dim=0).cpu().numpy()[:, fit.groups.band_idx]
+        obs_orders = r["heldout"]["order_obs"]
+        gm = fit.groups
+        line = gm.group_kind[gm.cell_group] == LINE
+        idx = gm.group_index[gm.cell_group[line]]
+        original = receipt["transfer"][tgt]
+        if not np.array_equal(shifts["all"], original["shift_db"]):
+            raise RuntimeError(f"{tgt}: all-order shift differs from original transport")
+        readouts: dict[str, dict[str, Any]] = {}
+        for label, e in p.items():
+            _, err = LF._third_octave_err(r["f_band"], obs, e)
+            exp_orders = np.bincount(idx, weights=e[line], minlength=len(obs_orders) + 1)[1:]
+            v3 = float(np.mean(np.abs(err)))
+            v4 = _v4(obs_orders, exp_orders, refs[tgt]["v4_orders"])
+            if v4 is None:
+                raise RuntimeError(f"{tgt}: no held-out O0 orders to score")
+            replay_db = 10.0 * np.log10(e)
+            readouts[label] = dict(
+                v3=v3, v4_o0_orders=v4, d_fn_vs_native_db=_dfn(replay_db, r["held_db"])
+            )
+            readouts[label].update(
+                delta_v3_db=v3 - readouts["native"]["v3"],
+                delta_v4_db=v4 - readouts["native"]["v4_o0_orders"],
+            )
+            if label in ("native", "all"):
+                side = "native" if label == "native" else "counterfactual"
+                path = archive / "spectra" / Path(original["spectra"][side]).name
+                sp_sha = _sha_file(path)
+                if sp_sha != PARTITION_SPECTRA_SHA[path.stem]:
+                    raise RuntimeError(f"{path}: spectrum is not the original published artifact")
+                with np.load(path) as z:
+                    if not np.array_equal(z["freqs_hz"], r["f_band"]):
+                        raise RuntimeError(f"{path}: frequency grid differs")
+                    spec_error = (
+                        float(np.abs(replay_db - z["heldout_db"]).max())
+                        if replay_db.shape == z["heldout_db"].shape
+                        else math.inf
+                    )
+                prior = original[side]
+                checks: dict[str, Any] = dict(
+                    spectra_sha256=sp_sha,
+                    max_abs_spectra_db=spec_error,
+                    v3_diff_db=v3 - prior["v3"],
+                    v4_diff_db=v4 - prior["v4_o0_orders"],
+                )
+                if not (
+                    spec_error <= SPEC_ATOL_DB
+                    and max(abs(checks["v3_diff_db"]), abs(checks["v4_diff_db"])) <= SUM_RTOL
+                ):
+                    raise RuntimeError(f"{tgt}/{label}: original transport mismatch: {checks}")
+                readouts[label]["original_transport_replay"] = checks
+            m = readouts[label]
+            md.append(
+                f"| {tgt} ← {don} | {label} | {v3:.6f} | {v4:.6f} | "
+                f"{m['delta_v3_db']:+.6f} | {m['delta_v4_db']:+.6f} | "
+                f"{m['d_fn_vs_native_db']:.6f} |"
+            )
+        np.savez_compressed(out / f"{tgt}_power.npz", freqs_hz=r["f_band"], **p)
+        results[tgt] = dict(
+            target_uid=rows[tgt]["uid"],
+            donor_uid=rows[don]["uid"],
+            v4_orders=refs[tgt]["v4_orders"],
+            replay=r["record"],
+            shift_db={k: v.tolist() for k, v in shifts.items()},
+            linear_power_additivity=additivity,
+            readouts=readouts,
+        )
+        print(f"{tgt}: partition and original transport replay verified", flush=True)
+    md += ["", note, "", "Full-precision power arrays and replay checks accompany this table."]
+    summary = dict(
+        git=LF._git(),
+        device=args.device,
+        original_receipt_sha256=sha,
+        sources=sources,
+        inputs={c: _inputs(c) for c in CASES},
+        a4=a4,
+        training_masks=receipt["masks"],
+        order_sets=sets,
+        counts=counts,
+        threshold_db=STRONG_DB,
+        fraction_squared_discrepancy_double_weak=weak_fraction,
+        targets=results,
+        note=note,
+        wall_s=time.time() - t_start,
+    )
+    (out / "summary.json").write_text(json.dumps(summary, indent=1, allow_nan=False) + "\n")
+    (out / "summary.md").write_text("\n".join(md) + "\n")
+    return 0
 
 
 def run(args: argparse.Namespace) -> int:
@@ -552,6 +775,9 @@ def run(args: argparse.Namespace) -> int:
         refs[c] = dict(uid=uid, raw_sha256=_sha_file(rp), spectra_sha256=_sha_file(sp),
                        v3=rh["v3"], v4=_v4(rh["order_obs"], rh["order_exp"], vis_o0),
                        v4_orders=vis_o0.tolist(), heldout_db=ref_db)  # fmt: skip
+
+    if args.partition_from is not None:
+        return _run_partition(args, rows, sources, refs, a4, t_start)
 
     # replay, visibility on the stored and replayed training sums, removal
     rep, removal, direct, masks = {}, {}, {}, {}
@@ -816,14 +1042,27 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     ap.add_argument("--source", type=Path, default=SOURCE, help="bounded units (raw/, spectra/)")
     ap.add_argument("--fits", type=Path, default=FITS, help="original fits (raw/, spectra/)")
-    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument(
+        "--partition-from",
+        type=Path,
+        help="use the authenticated original profile-transport directory to freeze "
+        "the training groups, then run the partitioned transfer",
+    )
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--refs", type=json.loads, default=dict(REFS), help="JSON {case: O0 uid}")
     ap.add_argument("--a4-rms", type=float, default=A4_RMS_DB)
     ap.add_argument("--a4-n", type=int, default=A4_N_ORDERS)
     ap.add_argument("--direct", type=int, nargs="*", default=None, help="direct-removal orders")
-    return run(ap.parse_args(argv))
+    args = ap.parse_args(argv)
+    args.out = args.out or (PARTITION_OUT if args.partition_from is not None else OUT)
+    if args.partition_from is not None and args.out.resolve() in {
+        OUT.resolve(),
+        args.partition_from.resolve(),
+    }:
+        ap.error("partition output must not overwrite the original analysis")
+    return run(args)
 
 
 if __name__ == "__main__":
