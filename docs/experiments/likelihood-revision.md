@@ -469,6 +469,27 @@ Each is dated and states what it changes; nothing above was edited.
     Compare held-out error and flags, not raw objective values across
     different losses. This is an ablation of empirical level weighting,
     not a claim that the observations have become independent.
+23. **Does the bounded solver recover an interior generating state?** The
+    same data-driven start now passes the numerical test on all three
+    primary real supports. Before interpreting that as recovery, use the
+    bounded `QSLpw` r0 physical payload on each of D3SET hover, MD2 and
+    FLY018 as a separate source world. Keep its absolute floor, profiles,
+    shaft, width and AM; replace only `σ²_φ,k` by `min(σ²_φ,k, 2)` and
+    recompute `γ_φ,k = W_φ,k(1−exp(−σ²_φ,k))/σ²_φ,k`. Thus a fitted
+    variance at 3 is a false cap hit on this challenge. Retain hashes of the
+    original and transformed truth. Use the corrected render/transfer and
+    original fit/held-out trajectories, with independent fit and held-out
+    window seeds. Run seed 0, starts r0 and r1, on each case. Remeasure the
+    auxiliaries from synthetic fit audio, run the **ordinary 2,000-step
+    O0p pilot on that draw**, estimate its weights, then use the same
+    profiled diagonal L-BFGS-B procedure as on real data. Neither the
+    generator truth nor the real fit's weights initialize the fit.
+    Report strict stationarity, restart agreement, visible per-rotor
+    level errors, absolute floor controls, shaft scale, log phase variance,
+    false cap hits and held-out spectrum against the known generator,
+    distinguishing remeasured AM from generating AM. Width and speed laws
+    are held, not recovered. This first paired-start challenge tests a
+    failure mode; one draw per case is **not** an A3 calibration test.
 
 ## Results
 
@@ -904,6 +925,18 @@ Weighted `O0` excess was −0.0004 nats per mic-cell at the planted nuisance
 values versus +0.0306 with nuisance values remeasured from each draw.
 Source: `twinsP/check-md2/summary.md`.
 
+The April D3SET P bootstrap is complete for all three **free-width**
+objectives (33 fits, 33 polish records and six Hessians; single source
+payload `70d3b508a6d1…`). None of the three passes A3. On the regular
+coordinates the empirical-to-curvature ratios for `O0p` / `SL2p` / `QSLp`
+are **1.94 / 1.01 / 0.95** for individual aerodynamic levels, but
+**0.208 / 0.061 / 0.078** for floor shape. For phase variance they are
+4.76 / 1.33 / 0.76, based on only 6 / 2 / 3 eligible coordinates after
+removing cap hits. The apparent improvement for line levels is real on
+these eight draws, not evidence of calibrated errors for the whole model.
+All 33 plain fits missed stationarity. This is not a bootstrap of the
+later **held-width, bounded** solver.
+
 ### External baselines under the same numerical question
 
 The Yang pulse adapter solves the equalizer by linear least squares for
@@ -978,6 +1011,17 @@ ten phase variances reach their cap and the original floor flag fails.
 This single start is not a restart-consistency result. `profiled-verdict/`
 holds the reduction against the original O0 order sets and reference fits.
 
+The same r0 procedure then passed on FLY018 in 1,567 iterations.
+Relative objective change was 1.00×10⁻¹¹ and the largest late floor
+change was 0.00713 dB. Held-out V3/V4 moved +0.0361/+0.0853 dB relative
+to `O0`. Thus **all three primary data-driven starts** meet the numerical,
+amended per-start physical and held-out checks. They still hit the original
+variance cap (7, 10 and 4 orders on D3SET, MD2 and FLY018). Those orders
+carry 1.01%, 10.16% and 0.055% of the fitted aerodynamic source power
+among orders with in-band centres at operating speed, respectively. These
+are source powers, not measured errors. Repeated-start and FLY022 checks
+remain separate.
+
 In the forward-only pilot audit, all 16 archived `O0p` pilots hit 2,000
 iterations. Nevertheless, switching among their starts changed the final
 line-class dispersion `φ` by at most 3.5% relative to r0 on any case.
@@ -987,6 +1031,16 @@ on D3SET hover, 0.048–0.45 on MD2, 0.051–0.26 on FLY018 and 0.026–0.17
 on FLY022. Thus the pilot's converged parameters are not needed to get
 similar **line weights across the tested endpoints**; dropping its fit is
 not the same procedure. Source: `pilot-sensitivity/summary.md`.
+
+At 14:27 the complete FLY018 `QSLpw` grid in the **original**
+coordinates passed the two-optimizer A1c test: 4/4 Adam and 4/4 L-BFGS
+starts passed; their best spectra differed by 0.077 dB. It also passed
+A2 (+0.0325/+0.0677 dB). Original A1 was 0/4 for each optimizer and none
+of the eight fits passed stationarity. At the then-available FLY022
+endpoint, +0.32975 dB missed the +0.30 dB V3 cutoff; +0.29969 dB
+narrowly passed V4. The November visible reference-speed profiles differed
+by 5.51 dB over 25 orders, not within 2 dB. Those FLY022 and A4 readouts
+are provisional pending its other starts; the eight FLY018 results are not.
 
 ## Conclusion
 
