@@ -707,6 +707,17 @@ the best L-BFGS endpoint, yet its held-out V3 is 2.28 vs 1.88 dB. This
 demonstrates a better training value, **not** two proven local minima:
 neither endpoint meets the stationarity checks.
 
+How much of the Adam discrepancy is just overall level? On **32/32**
+mean-centred `SL2` and `SL2p` endpoints, moving every source and floor
+level by a common dB shift gives a quadratic in that shift on the actual
+**training** objective. On FLY018 `SL2` the best Adam/L-BFGS disagreement
+falls from 2.31 to 0.27 dB after each takes its own optimal shift (2.80
+to 0.48 dB for the *within-Adam* spread on `SL2p`). On MD2 `SL2` the
+between-optimizer distance falls from 0.84 to 0.36 dB, but within-Adam
+spread is still 1.64 dB. Thus a common level accounts for much, not all,
+of the apparent optimizer disagreement. These are diagnostic replays,
+not new stationary fits. Source: `gain-profile-v2/summary.md`.
+
 An extra 600 L-BFGS iterations on FLY018 `O0p` lowered the objective
 without solving the problem (job `lr-condition-9f577a`). From the same r0
 endpoint, identity scaling gained 125 nats and the fixed pilot-Hessian
@@ -871,6 +882,13 @@ width (0.0029, 32/36). Nineteen negative Hessian modes were discarded;
 the shaft-size coordinate has no positive local sampling reference.
 These are conditional diagnostics, **not** a replacement pass for A3.
 Sources: `twinsP/{manifest,fit,hess,polish}`, MD2 `QSLp` slice only.
+The separate four-render MD2 forward check at this truth has mean line
+power within 0.17 dB of the forward in all eight measured octaves and
+agrees on the floor control level (+0.00 dB). The 250–500 Hz gap band is
+−0.65 ± 0.50 dB (seed standard error), not within the 0.5 dB screen.
+Weighted `O0` excess was −0.0004 nats per mic-cell at the planted nuisance
+values versus +0.0306 with nuisance values remeasured from each draw.
+Source: `twinsP/check-md2/summary.md`.
 
 ### External baselines under the same numerical question
 
@@ -927,6 +945,14 @@ Sources: `profiled/raw/` and `profiled/spectra/`, job `lr-prof-d3hover-5c91f8`.
 Complete r2/r3 for a case after both screen starts meet stationarity,
 per-start A1c, and the A2 margins. A two-start success is not the full
 two-optimizer test or evidence of cross-dataset success.
+
+The first MD2 bounded start also passes stationarity: 1,112 accepted
+iterations, relative change 3.46×10⁻¹², maximum late floor movement
+0.00134 dB, natural projected gradient 0.00330. Against the best `O0`,
+V3/V4 change by +0.270/−0.086 dB. The amended physical flags pass, while
+ten phase variances reach their cap and the original floor flag fails.
+This single start is not a restart-consistency result. `profiled-verdict/`
+holds the reduction against the original O0 order sets and reference fits.
 
 ## Conclusion
 
