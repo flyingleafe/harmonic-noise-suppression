@@ -530,13 +530,18 @@ def _score_one(result: dict, pair: Any, j: int) -> dict:
     a, p = (float(x) for x in pair)
     f, total = a / (a + p), a + p
     estimate, estimated_total = d["fraction"][j], d["total"][j]
-    available = estimate is not None and estimated_total is not None
+    if estimate is None or estimated_total is None:
+        fraction_error, total_error, correct_side = None, None, False
+    else:
+        fraction_error = abs(estimate - f)
+        total_error = abs(math.log(estimated_total / total))
+        correct_side = (estimate - 0.5) * (f - 0.5) > 0.0
     return dict(
         truth=dict(a=a, p=p, fraction=f, total=total),
-        available=available,
-        absolute_fraction_error=abs(estimate - f) if available else None,
-        correct_side=available and (estimate - 0.5) * (f - 0.5) > 0.0,
-        absolute_log_total_error=abs(math.log(estimated_total / total)) if available else None,
+        available=fraction_error is not None,
+        absolute_fraction_error=fraction_error,
+        correct_side=correct_side,
+        absolute_log_total_error=total_error,
         informed=d["informed"][j],
         start_compatible=d.get("start_compatible", [None] * 3)[j],
     )

@@ -32,6 +32,14 @@ A small gradient, a particular minimum or the earlier last-10% stationarity
 test is **not** required. The earlier A1–A4 results remain as recorded; no
 stopped convergence or calibration job is part of this study.
 
+**Verdict.** Fixed-budget Adam finds compatible answers from opposite
+starts. It does not generally measure how much of the noise is amplitude
+versus phase: on blind mixtures both component variances were within a
+factor of two of truth in 23/64 measurable fits. On real recordings, none
+of the five class estimates eligible for use repeated on independent
+halves of the training windows. Keep the ordinary fit as reference;
+do not use these splits as measured generator parameters.
+
 ### Joint AM/PM window likelihood — registered before this screen
 
 - **Question.** Can we infer both log-amplitude variance `a` and angular
@@ -163,6 +171,15 @@ fit chose the correct dominant component on 52/64 draws, against
 50/64 using log-power covariance alone. Both methods passed the joint
 fraction, direction and total-variance criteria in **3/9** recording/class
 cells; D3SET orders 1–3 had no training-visible observations.
+The same-data restart result does not carry over to new windows: only
+24/64 met the separate even/odd-window compatibility check, and 11/64
+were both data-informed and compatible across halves. The median
+absolute half-split difference in AM fraction was .124 (maximum .578).
+In physical units, AM variance fell within a factor of two of truth in
+55/64 fits, PM variance in 30/64, and both in 23/64. For a true AM
+fraction of .2 or .8, the median fitted fractions were .348 and .587:
+the fit distinguishes the extremes less sharply than the point
+classification count alone suggests.
 
 | Recording | Full polar: classes passing | Radial only: classes passing | Data-informed / measurable full fits |
 |---|---|---|---:|
@@ -192,10 +209,93 @@ single-window SDs, across the eight measurable class/cases. None of
 the 22 measurable angular-feature changes exceeded 0.23 SD. These
 contrasts reverse several classes together; they measure sensitivity
 of the observations, not isolated per-order effects.
+The *total* variance was within a factor of two of truth in 55/64
+(median multiplicative error 1.30); it agreed across halves within a
+factor of two in 41/64. Recovering the total is easier than assigning it.
 
 Evidence: `joint-modulation/matched/<case>/{summary.json,calibration.npz}`
 (`lr-polar-matched-dd21cc`, fit code `a608b723`) and
 `joint-modulation/balance/matched/<case>.json` (`scripts/lr_joint_balance.py`).
+
+### Real recordings: same starts agree, different windows do not
+
+Each row fits eight windows from one recording, keeping its ordinary
+4,000-step Adam reference fixed except for the six modulation variances.
+`f = a/(a+p)` below is the **raw** neutral-prior MAP fraction, not a
+deployed value, an interval, or ground truth. “Eligible” requires support
+from the data, compatible estimates from opposing starts and admissible
+physical parameters; an ineligible class retains its reference value in
+the held-out comparison. The half-window check is independent of eligibility.
+
+| Recording | AM fractions: orders 1–3 / 4–8 / 9–20 | Eligible orders | Orders compatible on alternating halves |
+|---|---|---|---|
+| D3SET hover | .772 / .023 / .428 | 4–8, 9–20 | 1–3 |
+| MD2 | .293 / .449 / .352 | 9–20 | 4–8 |
+| November FLY018 | .336 / .897 / .100 | 4–8 | 1–3, 9–20 |
+| November FLY022 | .757 / .179 / .049 | 4–8 | none |
+
+All twelve class estimates agreed from three starts on the same windows.
+Four agreed between alternating halves (AM fraction difference ≤.20
+**and** each variance within 2×), but **none of the five eligible classes
+did**. On the same November rig, orders 4–8 went from .897 AM to .179 AM;
+the two fitted AM variances differed by 4.52× and the PM variances by
+8.81×. This does not establish that the source changed. Sound, level,
+speed and propagation can differ between recordings, and the fit is
+conditional on one nuisance estimate per recording. The two numerical
+posterior integrations did not resolve usable intervals on the real fits.
+
+Is the discrepancy between training halves just the common prior?
+Swapping the two halves' six fitted parameters and rescoring on both
+original data terms raises their summed negative log likelihood by 19.94
+(D3SET hover), 175.83 (MD2), 6.49 (FLY018) and 36.05 (FLY022). The two
+prior terms cancel exactly in this exchange: the data summaries themselves
+prefer different points. This post-fit contrast is descriptive, not a
+likelihood-ratio test (`joint-modulation/balance/half-exchange.json`).
+
+With the prior centre fixed, changing the likelihood power from .5 to 2
+moved the real fitted AM fractions by a median .014 and a maximum .061.
+This robustness to the weight on *one set of windows* did not translate
+into robustness to using different windows.
+
+**Held-out sound.** Two windows per recording, not used to fit or choose
+the prior. Errors below are changes against that recording's ordinary
+Adam reference after substituting only eligible classes; positive means
+worse. All four comparisons stayed inside the pre-specified +.30 dB
+margin on both spectral errors.
+
+| Recording | Third-octave error ΔV3 (dB) | Visible-order error ΔV4 (dB) | Held-out angular mismatch, reference → updated |
+|---|---:|---:|---:|
+| D3SET hover | −.006 | +.052 | 1.42 → 2.06 |
+| MD2 | +.003 | +.044 | .79 → 1.10 |
+| November FLY018 | −.012 | +.002 | 11.52 → 11.14 |
+| November FLY022 | +.011 | +.007 | 7.71 → 7.12 |
+
+The last column is the median absolute discrepancy between observed and
+predicted angular statistics across the updated classes on both windows,
+in units of the **same reference-render SD** before and after substitution.
+Each prediction uses eight fresh simulation seeds per window; these are
+descriptive errors, not significance tests. The update worsens that error
+on two recordings; both November flights remain far from their simulated
+phase statistics despite the very small spectral changes.
+
+Evidence: `joint-modulation/real/<case>/{summary.json,heldout.npz}` and
+`joint-modulation/balance/real/<case>.json`. Original generation:
+`lr-polar-real-82d5b4`, `a608b723`. D3SET and FLY022 held-out readout:
+`lr-polar-real-readout-3d80b3`, `3d47bd3f`, reusing the original frozen
+calibrations. One of fourteen log-spaced floor knots differed by a single
+binary64 rounding step in the archived reference; only the axis replay
+check changed, not the fit, its physical limits or any acoustic threshold.
+
+**Next measurement, not another optimiser.** Test radial and tangential
+fluctuations on individual high-SNR, resolved harmonic lines before pooling
+orders. Estimate the shared shaft phase from *other* lines, so subtracting
+it does not erase the very phase noise being tested. On independent
+equal-spectrum draws, check that increasing `p` changes the residual phase
+statistic while increasing `a` at fixed `p` does not, including at the
+realistic noise floor. Then repeat the unknown-total Adam fit and the
+opposing-prior and disjoint-window checks. Until those pass, retain the
+reference split where a separation is needed by the renderer; label it
+an assumption rather than a measurement.
 
 ## Setup (pre-registered 2026-12-02, before any run)
 
@@ -1809,6 +1909,10 @@ just 0.0169% of summed expected power on the fit frames (bins assigned
 to the nearest control in log frequency), not a 9.7 dB error in total sound.
 
 ## Conclusion
+
+For the current physical-fit decision see [the joint AM/PM study](#current-decision-physical-fit-with-adam-2026-12-03).
+The conclusions below describe the preceding convergence campaign and
+retain its original criteria; they are not requirements for the Adam fit.
 
 **Interim decision: numerical success on the measured recordings, no
 production cutover.** Strict stationarity is reached only by the bounded,
