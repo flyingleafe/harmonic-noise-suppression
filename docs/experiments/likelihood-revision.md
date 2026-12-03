@@ -490,6 +490,24 @@ Each is dated and states what it changes; nothing above was edited.
     distinguishing remeasured AM from generating AM. Width and speed laws
     are held, not recovered. This first paired-start challenge tests a
     failure mode; one draw per case is **not** an A3 calibration test.
+24. **Do the disagreeing November profile coordinates drive the measured
+    sound?** A4 calls order `k` visible from *all* predicted line power
+    over the floor in its frequency mask. Neighbouring lines, motor tones
+    and their skirts can meet that condition without the aerodynamic
+    `k`th order itself being strong. On each bounded November r0 endpoint
+    remove just that aerodynamic order across all rotors in the exact
+    forward (zero power, no refit). Report the drop in summed expected
+    power inside its original training mask. On the original 91-order
+    intersection, show how many orders reduce power by at least 3 dB on
+    **both** flights and their reference-speed profile discrepancy. Leave
+    the registered 91-order A4 result unchanged.
+    As a separate transfer check, translate the target's per-rotor dB
+    levels by `pbar_donor,k − pbar_target,k` on the 91 common orders,
+    holding within-order contrasts, other orders, motors, shaft, pedestal,
+    floor, receiver and target speeds fixed. Evaluate both directions on
+    held-out audio. Report native versus translated V3, V4 on the target
+    O0 orders, and distance between predictions. This checks the acoustic
+    consequence of exchanging those levels, not a jointly fitted rig model.
 
 ## Results
 
