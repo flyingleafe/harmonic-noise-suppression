@@ -362,6 +362,65 @@ def test_qsl_record_payload_and_pilot(tiny_case) -> None:
     assert back.value() == pytest.approx(fit.value(), rel=1e-10)
 
 
+def test_qslpw_is_qslp_at_the_held_widths(tiny_case) -> None:
+    """QSLpw equals QSLp at common natural values (QSLp's ``u_W`` at the held
+    widths): objective, and gradient / block gradients restricted to QSLpw's
+    free coordinates (``u_W`` and the pinned laws out)."""
+    q = OB.Fit(tiny_case, "QSLpw", qsl=_QSL)
+    x = _perturbed(q)
+    q.set_flat(x)
+    ref = OB.Fit(tiny_case, "QSLp", qsl=_QSL)
+    names_q = [k for k, _ in q.names()]
+    assert "u_W" not in names_q and "u_s2P" in names_q and "log_sigma_nu" in names_q
+    assert names_q == [k for k, _ in ref.names() if k != "u_W"]
+    free_x, i = {}, 0
+    for k, n in q.names():
+        free_x[k], i = x[i : i + n], i + n
+    u_w = q.model.params["u_W"].detach().reshape(-1)
+    ref.set_flat(torch.cat([free_x.get(k, u_w) for k, _ in ref.names()]))
+    k_max = int(tiny_case.data.k_max)
+    assert torch.allclose(ref.model.width_phase(), T(OB.held_width(k_max)), rtol=1e-13)
+    free = torch.cat([torch.full((n,), k != "u_W", dtype=torch.bool) for k, n in ref.names()])
+    f_q, g_q = q.value_and_grad()
+    f_r, g_r = ref.value_and_grad()
+    assert f_q == pytest.approx(f_r, rel=1e-10)
+    assert torch.allclose(g_q, g_r[free], rtol=1e-8, atol=1e-9 * float(g_r.abs().max()))
+    b_r = ref.block_grads()[:, free]
+    assert torch.allclose(q.block_grads(), b_r, rtol=1e-8, atol=1e-9 * float(b_r.abs().max()))
+
+
+def test_qslpw_held_width_invariant(tiny_case) -> None:
+    """The actual ``W_phi`` stays at the held values through a step, the payload
+    round trip and the restarts (whose variances are QSLp's draws)."""
+    from experiments.likelihood_revision import optim as OP
+
+    k_max = int(tiny_case.data.k_max)
+    held = OB.held_width(k_max)
+    assert held == pytest.approx(np.full(k_max, 6.94 * 0.6744897501960817), rel=1e-15)
+    fit = OB.Fit(tiny_case, "QSLpw", qsl=_QSL)
+    np.testing.assert_array_equal(fit.model.width_phase().detach().numpy(), held)
+    fit.set_flat(_perturbed(fit))
+    fit.value_and_grad()
+    np.testing.assert_array_equal(fit.model.width_phase().detach().numpy(), held)
+    pay = fit.payload()
+    np.testing.assert_array_equal(pay["params"]["pedestal"]["width_phase_hz"], held)
+    hw = pay["held_width"]
+    assert hw["width_phase_hz"] == held.tolist() and hw["measured"] is False
+    assert hw["rule"] == OB.HELD_WIDTH_RULE and "u_W" in pay["pinned"]["coords"]
+    assert OB.Fit(tiny_case, "QSLp", qsl=_QSL).payload()["held_width"] is None
+    back = OB.Fit.from_payload(tiny_case, "QSLpw", pay)
+    np.testing.assert_array_equal(back.model.width_phase().detach().numpy(), held)
+    assert back.value() == pytest.approx(fit.value(), rel=1e-12)
+    for r in (1, 2):
+        init = OP.restart_init(tiny_case, "QSLpw", r)
+        f_r = OB.Fit(tiny_case, "QSLpw", init=init, qsl=_QSL)
+        np.testing.assert_array_equal(f_r.model.width_phase().detach().numpy(), held)
+        base = OP.restart_init(tiny_case, "QSLp", r)
+        assert base is not None and init is not None
+        np.testing.assert_array_equal(init["u_s2P"], base["u_s2P"])
+        assert not np.allclose(base["u_W"], init["u_W"])
+
+
 @pytest.mark.parametrize("eta", [1.0, 0.1, 0.01])
 def test_qsl_free_scale_is_stationary_at_whittle_level(eta: float) -> None:
     """One group, one free scale u (L -> u L): the QSL objective is stationary

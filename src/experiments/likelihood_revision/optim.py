@@ -24,7 +24,9 @@ coordinates (``z`` and ``log_s``, prior units), draws ``alpha_a``, ``alpha_m``,
 ``b0``, ``b1``, ``log sigma_nu``, ``a_sigma`` from their priors and the phase
 pedestal per order from its prior (truncated at the CAPPED bounds for every
 arm, so all arms share one start), ``log nu ~ U(log 2, log 200)``;
-``log sigma_c`` stays at its prior centre (the spec is silent).
+``log sigma_c`` stays at its prior centre (the spec is silent). The
+``held_width`` arms (``QSLpw``) draw no widths: their ``W_phi`` stays at
+:func:`.objective.held_width` (the variances are drawn as for every arm).
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ from experiments.noise_model import flight_v4 as FV
 from experiments.noise_model import v4_priors as V4
 
 from . import groups as GR
-from .objective import ARM_SPEC, Fit, coords_from_natural, natural_start
+from .objective import ARM_SPEC, Fit, coords_from_natural, held_width, natural_start
 
 __all__ = [
     "DEADLINE_S",
@@ -361,7 +363,11 @@ def restart_init(case: Any, arm: str, restart: int) -> dict[str, Any] | None:
     nat["s2P"] = _truncated(
         lambda: math.exp(r_ped.normal(*V4.PHASE_SIGMA2_LN)), V4.PHASE_SIGMA2_MAX, k
     )
-    nat["W"] = _truncated(lambda: abs(r_ped.normal(0.0, V4.C_W)), V4.W_MAX_HZ, k)
+    nat["W"] = (
+        held_width(k)
+        if ARM_SPEC[arm]["held_width"]
+        else _truncated(lambda: abs(r_ped.normal(0.0, V4.C_W)), V4.W_MAX_HZ, k)
+    )
     out = coords_from_natural(nat, arm)
     out["log_nu"] = r_nu.uniform(math.log(2.0), math.log(200.0), len(GR.CLASS_NAMES))
     if ARM_SPEC[arm]["sl"]:

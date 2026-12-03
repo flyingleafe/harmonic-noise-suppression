@@ -175,3 +175,25 @@ def test_a1c_amendment_8(lr_fit) -> None:
         overall_A1c="fail (adam 2/4, adam-lbfgs D_fn 0.70)",
     )
     assert acc({"lbfgs": grp(4, 4, 4)}, None)["overall_A1c"] == "incomplete (adam n=0)"
+
+
+def test_held_width_labelled(lr_fit) -> None:
+    """A ``held_width`` unit: S4 still read (on the held value), the sense row
+    and the case summary say the widths are held, with their provenance."""
+    from experiments.likelihood_revision import objective as OB
+
+    held = _unit(0, -1000.0, b0=4.0, b1=0.5, s2_cap_orders=0)
+    held["arm"] = "QSLpw"
+    w = OB.held_width(K).tolist()
+    held["payload"]["params"]["pedestal"]["width_phase_hz"] = w
+    held["payload"]["held_width"] = dict(width_phase_hz=w, rule=OB.HELD_WIDTH_RULE)
+    free = _unit(1, -999.0, b0=4.0, b1=0.5, s2_cap_orders=0)
+    s_h = lr_fit._sense(held, np.arange(1, K + 1))
+    assert s_h["held_width"] and s_h["S4"]  # 4.68 Hz <= 0.5 x 60 rev/s
+    assert not lr_fit._sense(free, np.arange(1, K + 1))["held_width"]
+    rec = lr_fit._held_width_summary([held, free])
+    assert rec["arms"] == ["QSLpw"] and rec["measured"] is False
+    assert rec["width_phase_hz"] == [round(w[0], 6)] and rec["rule"] == OB.HELD_WIDTH_RULE
+    assert lr_fit._held_width_summary([free]) is None
+    line = lr_fit._held_width_lines(dict(held_width=rec))[0]
+    assert "4.681 Hz" in line and "not a measured width" in line

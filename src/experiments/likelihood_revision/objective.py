@@ -52,6 +52,15 @@ group (each band bin of a frame is a line or a gap cell), so no cell keeps a
 plain counted Whittle term. A QSL :class:`Fit` needs ``qsl`` (``phi`` per
 class); its payload records it under ``qsl``.
 
+``QSLpw`` (the conditional screen after D3hover ``QSLp``): ``QSLp`` with every
+phase-pedestal width ``W_phi,k`` HELD at the prior median of the independent
+bench half-normal, ``V4.width_scale(k) x HALFNORMAL_MEDIAN`` (~4.68 Hz,
+:func:`held_width`), not a measured width: ``u_W`` is out of the flat vector
+(so out of restarts and calibration groups) and :class:`HeldWidthPinnedV4Model`
+returns the held values exactly; the shaft size, both line families, the
+floor and every phase VARIANCE ``sigma2_phi,k`` stay free. The payload records
+the held widths and their provenance under ``held_width``.
+
 ``log nu`` per class (:data:`.groups.CLASS_NAMES`) and ``log sigma_c`` per
 kind are extra parameters in box coordinates ``lo + (hi - lo) sigmoid(v)``
 (choice: a smooth box, the analogue of flight_v4's capped coordinates; MAP in
@@ -87,15 +96,18 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ARMS",
+    "HELD_WIDTH_RULE",
     "PINNED_KEYS",
     "PINNED_LAWS",
     "Fit",
+    "HeldWidthPinnedV4Model",
     "PinnedUncappedV4Model",
     "PinnedV4Model",
     "UncappedV4Model",
     "coords_from_natural",
     "cw_group_term",
     "cw2_block_term",
+    "held_width",
     "measure_qsl",
     "natural_from_payload",
     "natural_start",
@@ -106,11 +118,11 @@ __all__ = [
 
 ARMS = (
     "O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u", "O0p", "SL2p", "SL2up",
-    "SL2zp", "QSL", "QSLp",
+    "SL2zp", "QSL", "QSLp", "QSLpw",
 )  # fmt: skip
 _BASE = dict(
     weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False,
-    pinned=False, centre="mean", qsl=False,
+    pinned=False, centre="mean", qsl=False, held_width=False,
 )  # fmt: skip
 ARM_SPEC: dict[str, dict[str, Any]] = {
     "O0": dict(_BASE, weight="a"),
@@ -129,6 +141,7 @@ ARM_SPEC: dict[str, dict[str, Any]] = {
     "SL2zp": dict(_BASE, sl=True, common=True, pinned=True, centre="median"),
     "QSL": dict(_BASE, qsl=True),
     "QSLp": dict(_BASE, qsl=True, pinned=True),
+    "QSLpw": dict(_BASE, qsl=True, pinned=True, held_width=True),
 }
 #: The pinned arms' speed laws: the prior centres (natural values).
 PINNED_LAWS = dict(
@@ -137,6 +150,12 @@ PINNED_LAWS = dict(
 )  # fmt: skip
 #: The model coordinates the pinned arms hold out of the flat vector.
 PINNED_KEYS = ("alpha_a", "u_alpha_m", "u_blo", "u_bhi", "a_sigma", "log_s")
+#: Provenance of the held phase-pedestal widths of the ``held_width`` arms (``QSLpw``).
+HELD_WIDTH_RULE = (
+    "W_phi,k held at the prior median of the independent bench half-normal, "
+    "v4_priors.width_scale(k) x flight_v4.HALFNORMAL_MEDIAN (C_W x 0.6745); a prior value, "
+    "not a measured width"
+)
 #: Flat-vector groups of the SL level hyperparameters (:mod:`.level`), in order.
 SL_KEYS = ("sl_log_v", "sl_logit_rho", "sl_log_phi", "sl_common")
 LOG_NU_PRIOR = (math.log(10.0), 2.0)
@@ -245,6 +264,26 @@ class PinnedV4Model(_PinnedFloor, FV.FlightV4Model):
 
 class PinnedUncappedV4Model(_PinnedFloor, UncappedV4Model):
     """:class:`UncappedV4Model` with ``b0``, ``b1`` at the prior centres."""
+
+
+def held_width(k_max: int) -> np.ndarray:
+    """``(k_max,)`` held ``W_phi,k`` (Hz) of the ``held_width`` arms: the bench
+    half-normal's prior median ``V4.width_scale(k) x HALFNORMAL_MEDIAN``
+    (:data:`HELD_WIDTH_RULE`)."""
+    return V4.width_scale(np.arange(1, int(k_max) + 1)) * FV.HALFNORMAL_MEDIAN
+
+
+class HeldWidthPinnedV4Model(PinnedV4Model):
+    """:class:`PinnedV4Model` with every ``W_phi,k`` at :func:`held_width` exactly
+    (``u_W`` is ignored by the forward and the prior; :class:`Fit` holds it out
+    of the flat vector at the held values' coordinates)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.held_width_hz = self.k_a.new_tensor(held_width(int(self.k_a.numel())))
+
+    def width_phase(self) -> Tensor:
+        return self.held_width_hz
 
 
 # ── coordinates ─────────────────────────────────────────────────────────────
@@ -359,9 +398,17 @@ class Fit:
             cls = PinnedUncappedV4Model if self.spec["uncapped"] else PinnedV4Model
         else:
             cls = UncappedV4Model if self.spec["uncapped"] else FV.FlightV4Model
+        held: tuple[str, ...] = ()
+        if self.spec["held_width"]:
+            if not self.spec["pinned"] or self.spec["uncapped"]:
+                raise ValueError(f"arm {arm}: held widths are defined for capped pinned arms only")
+            w = held_width(int(case.data.k_max))
+            start["u_W"] = _uncapped(_under(w, V4.W_MAX_HZ), V4.W_MAX_HZ)
+            cls, held = HeldWidthPinnedV4Model, ("u_W",)
         self.model = cls(case.data, case.measured, kappa=0.0, init=start, free_phase_pedestal=True)
-        #: Model coordinates held out of the flat vector (never moved).
-        self.pinned = PINNED_KEYS if self.spec["pinned"] else ()
+        #: Model coordinates held out of the flat vector (never moved): the pinned
+        #: laws and, for the ``held_width`` arms, ``u_W``.
+        self.pinned = (PINNED_KEYS if self.spec["pinned"] else ()) + held
         for k in self.pinned:
             self.model.params[k].requires_grad_(False)
         batch = case.batch
@@ -1068,6 +1115,18 @@ class Fit:
             sl["mean_power_offsets_db"] = self.mean_power_offsets_db()
         pay["sl"] = sl
         pay["qsl"] = None if self.qsl is None else dict(self.qsl)
+        pay["held_width"] = (
+            dict(
+                width_phase_hz=held_width(int(self.case.data.k_max)).tolist(),
+                coord="u_W",
+                rule=HELD_WIDTH_RULE,
+                c_w_hz=float(V4.C_W),
+                halfnormal_median=FV.HALFNORMAL_MEDIAN,
+                measured=False,
+            )
+            if self.spec["held_width"]
+            else None
+        )
         return pay
 
     @classmethod

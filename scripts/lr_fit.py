@@ -1167,6 +1167,7 @@ def _sense(row: dict[str, Any], vis: Any) -> dict[str, Any]:
         S3c=s3c is not None and s3c <= S3_TOL_DB,
         law_ok=not law,
         pinned_laws=sorted(pinned),
+        held_width=bool(pay.get("held_width")),
         s1_hits=hits,
         law_hits=law,
         n_law_caps=sum(law.values()),
@@ -1692,6 +1693,7 @@ def cmd_summarize(args: argparse.Namespace) -> int:
             cross_arm=cross,
             cross_arm_op=_cross_arm_op(groups, ref["uid"]),
             qsl=_qsl_summary(cr),
+            held_width=_held_width_summary(cr),
         )
     cross_flight = _cross_flight(out)
     summary = dict(cases=out, cross_flight=cross_flight, law_priors=_law_priors())
@@ -1801,6 +1803,35 @@ def _qsl_summary(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     rec = dict(q[0]["payload"]["qsl"])
     rec["pilots"] = sorted({r["payload"]["qsl"]["pilot_unit"] for r in q})
     return rec
+
+
+def _held_width_summary(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The held ``W_phi`` of a case's ``held_width`` units (``payload.held_width``):
+    the arms, the distinct held values and their provenance; ``None`` without any."""
+    h = [r for r in rows if r["payload"].get("held_width")]
+    if not h:
+        return None
+    rec = h[0]["payload"]["held_width"]
+    return dict(
+        arms=sorted({r["arm"] for r in h}),
+        width_phase_hz=sorted({round(float(w), 6) for r in h
+                               for w in r["payload"]["held_width"]["width_phase_hz"]}),
+        rule=rec["rule"],
+        measured=False,
+    )  # fmt: skip
+
+
+def _held_width_lines(c: dict[str, Any]) -> list[str]:
+    h = c.get("held_width")
+    if not h:
+        return []
+    ws = ", ".join(f"{w:.3f}" for w in h["width_phase_hz"])
+    return [
+        f"Held phase widths ({', '.join(h['arms'])}): W_phi = {ws} Hz for every order, "
+        f"{h['rule']}. Their W_phi spreads are zero by construction, their W_phi caps "
+        "cannot be hit, and S4 reads the held value, not a measured width.",
+        "",
+    ]
 
 
 def _qsl_lines(c: dict[str, Any]) -> list[str]:
@@ -2070,6 +2101,7 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
         units = [(arm, opt, g) for arm, by_opt in c["arms"].items() for opt, g in by_opt.items()]
         lines += [f"## {case}", "", *_design_lines(c["design"]), *_compact_lines(c), ""]
         lines += _qsl_lines(c)
+        lines += _held_width_lines(c)
         lines += [*_prior_lines(c), "", *_floor_lines(c), ""]
         lines += [
             "Operating point, each arm's best L-BFGS restart minus the best O0 fit "
