@@ -1,0 +1,387 @@
+/*-- scss:defaults --*/
+$font-family-sans-serif: system-ui, -apple-system, "Segoe UI", sans-serif;
+$font-size-base: 1.02rem;
+$line-height-base: 1.5;
+$primary: #1864ab;
+
+/*-- scss:rules --*/
+#title-block-header .title {
+  font-weight: 750;
+}
+#title-block-header {
+  margin-block-end: 0.6rem;
+}
+h2 {
+  margin-top: 2.2rem;
+}
+table {
+  font-variant-numeric: tabular-nums;
+}
+main table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+// ---- status lead ---------------------------------------------------------
+.status-lead {
+  border-inline-start: 5px solid #c92a2a;
+  background: #fff5f5;
+  border-radius: 0.5rem;
+  padding: 0.7rem 1rem;
+  margin-block: 0.2rem 0.8rem;
+}
+.status-lead p {
+  margin: 0;
+}
+.status-lead p + p {
+  margin-top: 0.35rem;
+  font-size: 0.95rem;
+}
+
+// ---- tree ------------------------------------------------------------------
+$line: #868e96;
+$gap: 1.1rem;   // horizontal gap between branch columns
+$drop: 1.4rem;  // height of the connector between tiers
+$tick: 1.45rem; // vertical centre of a node's first summary line
+
+.tree-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin-block: 0.4rem 0.7rem;
+  font-size: 0.88rem;
+}
+.tree-tools button {
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid #adb5bd;
+  border-radius: 0.4rem;
+  background: #fff;
+  padding: 0.2rem 0.7rem;
+  cursor: pointer;
+}
+.tree-tools button:focus-visible {
+  outline: 3px solid $primary;
+  outline-offset: 2px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.idea-tree {
+  --line: #{$line};
+  margin-block: 0.3rem 1rem;
+}
+.idea-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+// tier 0 and 1: root and campaign question, centred, joined by a drop
+.tier {
+  display: flex;
+  justify-content: center;
+  position: relative;
+  padding-bottom: $drop;
+}
+.tier > .node {
+  width: min(44rem, 100%);
+}
+.tier::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: $drop;
+  border-left: 2px solid var(--line);
+}
+
+// tier 2: three question branches with a bracket above them
+.branches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: $gap;
+  padding-top: $drop !important;
+  position: relative;
+}
+.branch {
+  position: relative;
+  min-width: 0;
+}
+.branch::before {
+  content: "";
+  position: absolute;
+  top: -$drop;
+  left: -$gap * 0.5;
+  right: -$gap * 0.5;
+  border-top: 2px solid var(--line);
+}
+.branch:first-child::before {
+  left: 50%;
+}
+.branch:last-child::before {
+  right: 50%;
+}
+.branch::after {
+  content: "";
+  position: absolute;
+  top: -$drop;
+  left: 50%;
+  height: $drop;
+  border-left: 2px solid var(--line);
+}
+
+// children inside a branch: indented outline with elbows
+.kids {
+  margin-left: 0.85rem !important;
+}
+.kids > li {
+  position: relative;
+  padding: 0.45rem 0 0 1.05rem;
+}
+.kids > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid var(--line);
+}
+.kids > li:last-child::before {
+  bottom: auto;
+  height: 0.45rem + $tick;
+}
+.kids > li::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.45rem + $tick;
+  width: 0.95rem;
+  border-top: 2px solid var(--line);
+}
+
+// ---- nodes -----------------------------------------------------------------
+.node {
+  --accent: #495057;
+  --tint: #f8f9fa;
+  border: 1px solid #ced4da;
+  border-inline-start: 5px solid var(--accent);
+  border-radius: 0.45rem;
+  background: var(--tint);
+}
+.node > summary {
+  display: block;
+  list-style: none;
+  cursor: pointer;
+  padding: 0.4rem 0.6rem 0.45rem 0.55rem;
+  border-radius: 0.4rem;
+}
+.node > summary::-webkit-details-marker {
+  display: none;
+}
+.node > summary:hover {
+  background: rgba(0, 0, 0, 0.035);
+}
+.node > summary:focus-visible {
+  outline: 3px solid $primary;
+  outline-offset: 2px;
+}
+.node .head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+.node .chev {
+  flex: none;
+  display: inline-block;
+  width: 0.8em;
+  color: #495057;
+  transition: transform 0.12s;
+}
+.node[open] > summary .chev {
+  transform: rotate(90deg);
+}
+.node .title {
+  font-weight: 650;
+  line-height: 1.3;
+}
+.node .gist {
+  display: block;
+  margin: 0.15rem 0 0 1.2em;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: #343a40;
+}
+.node .badge-row {
+  display: block;
+  margin: 0.2rem 0 0 1.2em;
+}
+.node .body {
+  padding: 0.1rem 0.75rem 0.6rem 1.75rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.node .body p {
+  margin: 0.35rem 0;
+}
+.node .body table {
+  font-size: 0.82rem;
+  margin: 0.4rem 0;
+}
+.node .body th,
+.node .body td {
+  padding: 0.1rem 0.45rem;
+}
+.node .more {
+  font-size: 0.85rem;
+}
+
+.root {
+  --accent: #1864ab;
+  --tint: #e7f1fb;
+}
+.root .title {
+  font-size: 1.08rem;
+}
+.trunk,
+.question {
+  --accent: #212529;
+  --tint: #ffffff;
+}
+.question .title {
+  font-size: 1rem;
+}
+
+// status badges: glyph + word, colour is only a second cue
+.st {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+  border-radius: 0.3rem;
+  padding: 0 0.35rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  background: #fff;
+}
+.st::before {
+  margin-right: 0.25rem;
+}
+.st-paper { color: #1864ab; }
+.st-paper::before { content: "◆"; }
+.st-question { color: #212529; }
+.st-question::before { content: "?"; }
+.st-supported { color: #2b8a3e; }
+.st-supported::before { content: "✓"; }
+.st-partial { color: #8a5a00; }
+.st-partial::before { content: "◐"; }
+.st-short { color: #c92a2a; }
+.st-short::before { content: "✕"; }
+.st-testing { color: #5f3dc4; }
+.st-testing::before { content: "⧗"; }
+.st-proposed { color: #495057; border-style: dashed; }
+.st-proposed::before { content: "○"; }
+
+.node.s-supported { --accent: #2b8a3e; --tint: #ebfbee; }
+.node.s-partial { --accent: #e8a200; --tint: #fff9db; }
+.node.s-short { --accent: #c92a2a; --tint: #fff5f5; }
+.node.s-testing { --accent: #7048e8; --tint: #f3f0ff; }
+.node.s-proposed { --accent: #868e96; --tint: #ffffff; border-style: dashed; }
+
+// branch outcome under each column
+.outcome {
+  margin: 0.7rem 0 0 0.85rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px dashed #868e96;
+  border-radius: 0.4rem;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  background: #fff;
+}
+.outcome strong {
+  display: block;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #495057;
+}
+
+// target highlight when following a link to a node
+.node:target {
+  box-shadow: 0 0 0 3px rgba(24, 100, 171, 0.45);
+}
+
+// ---- narrow: branches stack on a left spine ------------------------------------
+@media (max-width: 991.98px) {
+  main :is(code, a), .node .title {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  main :not(pre) > code, .node .st {
+    white-space: normal;
+  }
+  .kids {
+    margin-left: 0.45rem !important;
+  }
+  .kids > li {
+    padding-inline-start: 0.72rem;
+  }
+  .kids > li::after {
+    width: 0.65rem;
+  }
+  .tier {
+    justify-content: flex-start;
+  }
+  .tier::after {
+    left: 0.9rem;
+  }
+  .branches {
+    display: block;
+    padding-top: 0 !important;
+    padding-left: 1.9rem !important;
+  }
+  .branch {
+    padding-top: 0.6rem;
+  }
+  .branch::before {
+    top: 0;
+    bottom: 0;
+    left: -1rem;
+    right: auto;
+    border-top: none;
+    border-left: 2px solid var(--line);
+  }
+  .branch:first-child::before {
+    top: 0;
+    left: -1rem;
+  }
+  .branch:last-child::before {
+    right: auto;
+    bottom: auto;
+    height: 0.6rem + $tick;
+  }
+  .branch::after {
+    top: 0.6rem + $tick;
+    left: -1rem;
+    height: 0;
+    width: 1rem;
+    border-left: none;
+    border-top: 2px solid var(--line);
+  }
+  .branches > .branch:first-child {
+    padding-top: 0;
+  }
+  .branches > .branch:first-child::after {
+    top: $tick;
+  }
+}
