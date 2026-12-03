@@ -218,6 +218,60 @@ def test_variance_ratio_excludes_capped_and_a3_splits() -> None:
     assert "g3 1/1, g4 1/3" in md
 
 
+def test_p_only_summary_renders_calibration_without_amplitude_panel() -> None:
+    vr = {"p_a": dict(ratio=0.25, n_identified=4)}
+    summary = dict(
+        truths={"d3hover": dict(unit=UNIT, sha256="ab" * 32)},
+        verdicts=dict(
+            P1c=C.p1c_verdict({}, {}) | {"applicable": False},
+            P1d_twin=C.verdict_of({}) | {"applicable": False},
+            P1e={"status": "unscored", "applicable": False, "pass": False, "amplitude": {}},
+            A3={"SL2p": C.a3_verdict({"d3hover": vr})},
+        ),
+        cells={
+            "d3hover": {
+                "SL2p": dict(
+                    groups={
+                        "p_a": dict(
+                            unit="dB",
+                            n_identified=4,
+                            n_coords=8,
+                            variance_ratio=0.25,
+                            vr_lo=0.12,
+                            vr_hi=0.42,
+                            sandwich_median_ratio_identified=0.50,
+                            sandwich_trace_ratio=0.75,
+                            recovery_truth_median=1.25,
+                        )
+                    },  # fmt: skip
+                    trace=dict(
+                        movement_last10_median={},
+                        terminations={"rtol": 8},
+                        iterations_median=150,
+                        gmax_stop_median=0.02,
+                        mid_spectrum_rms_db_median=0.1,
+                        n_midpoint=8,
+                        mid_flat_change_median={},
+                    ),  # fmt: skip
+                    restarts={"1": dict(objective_gap=1.25, max_group_se=0.5)},
+                )
+            }
+        },
+        caveats=[],
+        basin_left=[],
+        prior_dominated_cw_data_o0=[],
+    )
+    md = lr_twin.summary_md(summary)
+    assert f"d3hover `{UNIT}`" in md
+    assert "**A3 (identified groups not at a cap)** SL2p: FAIL" in md
+    assert "conservative < 1/3: p_a 0.25" in md
+    assert "| p_a | dB | 4/8 · 0.25 [0.12–0.42] · 0.50/0.75 · 1.25 |" in md
+    assert "d3hover SL2p restarts" in md
+    assert "**P1c, P1d (twin half), P1e**: not applicable" in md
+    assert "**P1d (twin half)**" not in md and "**P1e**" not in md
+    assert "## SL level hyperparameters" not in md
+
+
 def _spd(p: int, seed: int) -> np.ndarray:
     a = np.random.default_rng(seed).standard_normal((p, p))
     return a @ a.T + p * np.eye(p)

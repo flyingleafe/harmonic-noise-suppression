@@ -1569,29 +1569,30 @@ def summary_md(s: dict[str, Any]) -> str:
                 f"({t['n_midpoint']}) | {_shares(t['mid_flat_change_median'])} | {pol[0]} | "
                 f"{pol[1]} | {pol[2]} |"
             )
-    L += ["", "## SL level hyperparameters, seed 0, twins A and B (line classes)", "",
-          "| case · twin | classes | v | ρ | φ | σ²_A fitted / planted | γ_A Hz fitted / planted"
-          " | P1e |", "|---|---|---|---|---|---|---|---|"]  # fmt: skip
-    for case, c in p1e["amplitude"].items():
-        for variant, a in c["amplitude"].items():
-            idx = a["classes"]
+    if not p_only:
+        L += ["", "## SL level hyperparameters, seed 0, twins A and B (line classes)", "",
+              "| case · twin | classes | v | ρ | φ | σ²_A fitted / planted | γ_A Hz fitted / planted"
+              " | P1e |", "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+        for case, c in p1e["amplitude"].items():
+            for variant, a in c["amplitude"].items():
+                idx = a["classes"]
 
-            def col(xs: list[Any], ix: list[int] = idx) -> str:
-                return " ".join(_f(float(xs[i]), 2) for i in ix)
+                def col(xs: list[Any], ix: list[int] = idx) -> str:
+                    return " ".join(_f(float(xs[i]), 2) for i in ix)
 
-            fp = " ".join(
-                f"{_f(a['sigma2_amp']['fitted'][i], 2)}/{_f(a['sigma2_amp']['planted'][i], 2)}"
-                for i in idx
-            )
-            fg = " ".join(
-                f"{_f(a['gamma_amp_hz']['fitted'][i], 2)}/{_f(a['gamma_amp_hz']['planted'][i], 2)}"
-                for i in idx
-            )
-            L.append(
-                f"| {case} · {variant}{'' if a['polished'] else ' (unpolished)'} | "
-                f"{' '.join(a['class_names'][i].removeprefix('line_') for i in idx)} | "
-                f"{col(a['v'])} | {col(a['rho'])} | {col(a['phi'])} | {fp} | {fg} | {_pf(a)} |"
-            )
+                fp = " ".join(
+                    f"{_f(a['sigma2_amp']['fitted'][i], 2)}/{_f(a['sigma2_amp']['planted'][i], 2)}"
+                    for i in idx
+                )
+                fg = " ".join(
+                    f"{_f(a['gamma_amp_hz']['fitted'][i], 2)}/{_f(a['gamma_amp_hz']['planted'][i], 2)}"
+                    for i in idx
+                )
+                L.append(
+                    f"| {case} · {variant}{'' if a['polished'] else ' (unpolished)'} | "
+                    f"{' '.join(a['class_names'][i].removeprefix('line_') for i in idx)} | "
+                    f"{col(a['v'])} | {col(a['rho'])} | {col(a['phi'])} | {fp} | {fg} | {_pf(a)} |"
+                )
     if s.get("recovery"):
         L += ["", "## Recovery of a sensible truth (twin S, seed 0)", "",
               "Per restart r0/r1/r2/r3 (r0 = the real fits' data-driven start), then (spread "
