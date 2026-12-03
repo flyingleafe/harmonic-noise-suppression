@@ -539,6 +539,15 @@ Each is dated and states what it changes; nothing above was edited.
     four recordings. No heavy fit follows a failed screen; matching weights
     alone does not demonstrate convergence, recovery or fidelity.
 
+The interior-draw screen (amendment 23) produced a numerical miss on
+FLY018 despite a close held-out spectrum. Apply the matched numerical
+metric of amendment 19 to **that same synthetic recording only**, at the
+same two independent starts. Reuse the authenticated synthetic pilot and
+its exact frozen `φ`, not the generating truth as a fit start or a source
+of weights. Retain the original iteration limit, score and movement gate.
+Charge curvature setup separately. This is a post-screen numerical
+control; it does not retroactively convert the two misses into successes.
+
 ## Results
 
 Interim results, 2026-12-03. The four-start L-BFGS comparison of likelihood
@@ -1109,6 +1118,16 @@ on D3SET hover, 0.048–0.45 on MD2, 0.051–0.26 on FLY018 and 0.026–0.17
 on FLY022. Thus the pilot's converged parameters are not needed to get
 similar **line weights across the tested endpoints**; dropping its fit is
 not the same procedure. Source: `pilot-sensitivity/summary.md`.
+The level-invariant estimator (amendment 26) **passed the training-only
+screen on every recording**. The largest start/r0 factor across line
+classes and gap classes respectively was 1.58/1.06 (D3SET), 1.09/1.60
+(MD2), 1.46/1.55 (FLY018) and 1.37/1.30 (FLY022), all below 2. At the
+same inputs the legacy estimator failed on every recording. This promotes
+`QSLrelpw`: compute the normalised class weights once at the measured
+start, then perform one bounded solve with no pilot optimization. Screen
+r0 on each case, then r1 only if stationarity, amended per-start checks
+and both A2 margins pass. Weight stability is not evidence that the new
+fits pass. Source: `pilot-relative/summary.json`.
 
 For the complete **original-coordinate** `QSLpw` grids on MD2, FLY018
 and FLY022, every Adam and L-BFGS start passes per-start A1c and each
@@ -1139,6 +1158,52 @@ order-selection effect. The two fitted shaft scales are 5.65 and 6.26 rad/s
 at reference speed; whether that log difference of 0.102 exceeds three
 sandwich standard errors awaits curvature on these exact endpoints.
 Source: `profiled-verdict/summary.json`, `lr-prof-nov22-r01-7d9264`.
+
+### Which November profile differences affect sound?
+
+At the two converged r0 fits, removing an order's own aerodynamic line
+reduces power in its order mask by at least 3 dB on **both** flights for
+only 9 of the 91 orders in A4. On those nine the fitted profiles differ
+by 2.54 dB RMS. Another 11 orders pass the removal test on one flight
+only (2.84 dB RMS difference). The remaining 71 pass on neither flight
+(7.43 dB RMS), accounting for **96.4% of the original squared discrepancy**.
+Calling a cluster visible above the broadband floor does not establish
+that its own aerodynamic line produced that power. At orders 17 and 23,
+for example, large differences in fitted level coexist with less than a
+0.06 dB removal effect on either flight.
+
+Yet the profiles are not interchangeable. Translating the 91 aerodynamic
+levels by the other flight's fitted order-mean offsets, with its motors,
+floor, phase, within-order rotor contrasts and receiver all left at the
+target's values, worsens held-out V3/V4 on FLY018 from 1.02/0.73 to
+2.16/2.13 dB and on FLY022 from 2.20/2.00 to 2.91/3.27 dB. Weak
+individual contributions are compatible with a measurable spectral
+effect when **all** order levels are exchanged. This forward-only
+diagnostic neither reconciles the profiles nor replaces A4. Source:
+`profile-transport/summary.json`, `lr-prof-transport-095651`.
+
+### Recovery when every planted phase variance is interior
+
+One new synthetic draw per primary case with `σ²_φ ≤ 2` throughout.
+Fit the complete pipeline, including the draw's own 2,000-step `O0p`
+pilot, from both starts. Errors below refer to the known source and
+held-out oracle, **not agreement between restarts**. For the r0 parameter
+errors, “visible” uses the original line-over-floor definition at truth.
+
+| Case | Converged r0/r1 | Spectrum versus held-out truth, r0/r1 (dB RMS) | Visible per-rotor level error, r0 (median / max dB) | In-band floor error, r0 (median / max dB) | False phase caps at either start |
+|---|---|---|---|---|---|
+| D3SET hover | 2/2 | 0.605 / 0.605 | 1.29 / 4.61 | 0.13 / 0.49 | 1 (order 5) |
+| MD2 | 2/2 | 0.359 / 0.359 | 1.33 / 13.22 | 0.85 / 3.45 | 1 (order 22) |
+| FLY018 | 0/2 | 0.201 / 0.202 | 0.71 / 12.36 | 2.18 / 6.12 | 0 |
+
+All six pass the amended *per-start* sense/agreement checks. That neither
+guarantees stationarity nor eliminates false cap hits. On the FLY018 draw
+the two predicted spectra agree within 0.0092 dB RMS, yet late floor
+movement is 0.328 and 3.40 dB. The measured block and window dispersions
+of every class on this draw were below one, so the rule legitimately set
+all 13 weights to one; the real FLY018 weights do not describe this draw.
+The results do not establish coverage from a single draw. Source:
+`bounded-recovery/{d3hover,md2,nov18}/s0/{summary,receipt}.json`.
 
 ## Conclusion
 
