@@ -228,7 +228,9 @@ def test_lbfgsb_on_the_tiny_case(tiny_case) -> None:
     scale, met = PR.diag_metric(prof, x0)
     assert np.all(np.isfinite(scale)) and met["evaluations"] == 24
     np.testing.assert_array_equal(prof.get_x(), x0)
-    rec = PR.run_lbfgsb(prof, scale, maxiter=12)
+    rec = PR.run_lbfgsb(prof, PR.DiagonalCoordinates(scale), maxiter=12)
+    assert rec["settings"]["coordinates"] == "diagonal"
+    assert rec["settings"]["gtol_coordinates"] == "scaled y = x / scale (projected gradient)"
     lo, hi = prof.bounds()
     x = rec["x"]
     assert np.all((x >= lo) & (x <= hi))

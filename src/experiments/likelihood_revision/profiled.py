@@ -36,7 +36,10 @@ NaN so any accidental use of the old coordinate poisons the objective.
 :func:`diag_metric` is an optimisation-only diagonal scaling (not a Hessian
 estimate for uncertainty): Rademacher probes of central differences of the
 analytic gradient give each Hessian row's norm; coordinates are scaled by its
-inverse square root, clipped to :data:`ROW_NORM_CLIP`.
+inverse square root, clipped to :data:`ROW_NORM_CLIP`
+(:class:`DiagonalCoordinates`). :func:`run_lbfgsb` runs the solver in any
+affine coordinates of that interface; the coupled alternative of amendment 19
+is :class:`.coupled_metric.MatchedCoordinates`.
 """
 
 from __future__ import annotations
@@ -66,6 +69,7 @@ __all__ = [
     "LBFGSB",
     "OPTIMISER",
     "REDUCED",
+    "DiagonalCoordinates",
     "NaturalPhaseModel",
     "Profiled",
     "diag_metric",
@@ -339,39 +343,70 @@ def diag_metric(prof: Profiled, x_ref: np.ndarray) -> tuple[np.ndarray, dict[str
     return scale, rec
 
 
+class DiagonalCoordinates:
+    """``x = scale * y`` (the :func:`diag_metric` scale). The interface of
+    :func:`run_lbfgsb`'s coordinates: ``to_x``, ``to_y``, ``grad_y`` (``A^T g``,
+    ``A = dx/dy``), ``bounds_y``, ``kind``, ``gtol_coordinates``."""
+
+    kind = "diagonal"
+    gtol_coordinates = "scaled y = x / scale (projected gradient)"
+
+    def __init__(self, scale: np.ndarray) -> None:
+        self.scale = np.asarray(scale, dtype=np.float64)
+
+    def to_x(self, y: np.ndarray) -> np.ndarray:
+        return y * self.scale
+
+    def to_y(self, x: np.ndarray) -> np.ndarray:
+        return x / self.scale
+
+    def grad_y(self, g: np.ndarray) -> np.ndarray:
+        return g * self.scale
+
+    def bounds_y(self, lo: np.ndarray, hi: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return lo / self.scale, hi / self.scale
+
+
 def run_lbfgsb(
     prof: Profiled,
-    scale: np.ndarray,
+    coords: Any,
     *,
     deadline_s: float | None = None,
     **options: Any,
 ) -> dict[str, Any]:
-    """Stock L-BFGS-B on ``y = x / scale`` from ``prof``'s current state. Records
-    every accepted iterate (the callback), the original last-10 % convergence
-    test (:func:`.optim.converged`) on them, and the projected gradients."""
+    """Stock L-BFGS-B on ``y = coords.to_y(x)`` (:class:`DiagonalCoordinates` or
+    :class:`.coupled_metric.MatchedCoordinates`) from ``prof``'s current state:
+    the same objective and analytic gradient, chained by ``coords.grad_y``.
+    Records every accepted iterate (the callback), the original last-10 %
+    convergence test (:func:`.optim.converged`) on them, and the projected
+    gradients in the solver's (``pg_scaled``) and natural (``pg_natural``)
+    coordinates."""
     opts = dict(LBFGSB, **options)
     lo, hi = prof.bounds()
     x0 = prof.get_x()
-    y_lo, y_hi = lo / scale, hi / scale
+    y_lo, y_hi = coords.bounds_y(lo, hi)
     t0 = time.time()
     st: dict[str, Any] = dict(evals=0, eval_s=0.0, y=None, f=None, g=None, mismatch=0,
                               deadline=False)  # fmt: skip
 
     def fun(y: np.ndarray) -> tuple[float, np.ndarray]:
         t = time.time()
-        f, g = prof.value_and_grad(y * scale)
+        f, g = prof.value_and_grad(coords.to_x(y))
         if prof.fit.device.type == "cuda":
             torch.cuda.synchronize(prof.fit.device)
         st.update(evals=st["evals"] + 1, eval_s=st["eval_s"] + time.time() - t,
                   y=y.copy(), f=f, g=g)  # fmt: skip
-        return f, g * scale
+        return f, coords.grad_y(g)
 
-    f0, g0 = fun(x0 / scale)
+    y0 = coords.to_y(x0)
+    f0, gy0 = fun(y0)
     start_snap = OP.snapshot(prof.fit)
     f_hist = [f0]
     snaps = [(0, start_snap)]
-    pg0 = float(np.abs(projected_grad(x0 / scale, g0 * scale, y_lo, y_hi)).max())
-    trace: list[dict[str, float | None]] = [dict(it=0, f=f0, pg_scaled=pg0, t=0.0)]
+    # ``fun`` already returns the solver-coordinate gradient (no second chaining)
+    pg0 = float(np.abs(projected_grad(y0, gy0, y_lo, y_hi)).max())
+    pgn0 = float(np.abs(projected_grad(coords.to_x(y0), st["g"], lo, hi)).max())
+    trace: list[dict[str, float | None]] = [dict(it=0, f=f0, pg_scaled=pg0, pg_natural=pgn0, t=0.0)]
     last = dict(t=time.time())
 
     def callback(intermediate_result: scipy.optimize.OptimizeResult) -> None:
@@ -381,13 +416,15 @@ def run_lbfgsb(
         same = st["y"] is not None and np.array_equal(y, st["y"])
         if not same:
             st["mismatch"] += 1
-            prof.set_x(y * scale)
+            prof.set_x(coords.to_x(y))
         f_hist.append(f)
         if it < 100 or it % OP.TRACE_EVERY == 0:
             snaps.append((it, OP.snapshot(prof.fit)))
         if it % OP.TRACE_EVERY == 0:
-            pg = projected_grad(y, st["g"] * scale, y_lo, y_hi) if same else None
+            pg = projected_grad(y, coords.grad_y(st["g"]), y_lo, y_hi) if same else None
+            pgn = projected_grad(coords.to_x(y), st["g"], lo, hi) if same else None
             trace.append(dict(it=it, f=f, pg_scaled=None if pg is None else float(np.abs(pg).max()),
+                              pg_natural=None if pgn is None else float(np.abs(pgn).max()),
                               t=time.time() - t0))  # fmt: skip
         per_it = time.time() - last["t"]
         last["t"] = time.time()
@@ -395,11 +432,11 @@ def run_lbfgsb(
             st["deadline"] = True
             raise StopIteration
 
-    res = scipy.optimize.minimize(fun, x0 / scale, jac=True, method="L-BFGS-B",
+    res = scipy.optimize.minimize(fun, y0, jac=True, method="L-BFGS-B",
                                   bounds=list(zip(y_lo, y_hi, strict=True)), callback=callback,
                                   options=opts)  # fmt: skip
     y = np.asarray(res.x)
-    x = y * scale
+    x = coords.to_x(y)
     if st["y"] is None or not np.array_equal(y, st["y"]):
         f, g = prof.value_and_grad(x)
         st["evals"] += 1
@@ -408,7 +445,7 @@ def run_lbfgsb(
         prof.set_x(x)
     final_snap = OP.snapshot(prof.fit)
     pg_nat = projected_grad(x, g, lo, hi)
-    pg_sc = projected_grad(y, g * scale, y_lo, y_hi)
+    pg_sc = projected_grad(y, coords.grad_y(g), y_lo, y_hi)
     at_lo, at_hi = x <= lo, x >= hi
     names = prof.names()
     bound_hits, i = {}, 0
@@ -432,14 +469,16 @@ def run_lbfgsb(
               ("ABNORMAL", "abnormal_line_search"))  # fmt: skip
     stop = "deadline" if st["deadline"] else next((v for k, v in labels if k in msg.upper()), msg)
     if not trace or trace[-1]["it"] != n_it:
-        trace.append(dict(it=n_it, f=f, pg_scaled=float(np.abs(pg_sc).max()), t=time.time() - t0))
+        trace.append(dict(it=n_it, f=f, pg_scaled=float(np.abs(pg_sc).max()),
+                          pg_natural=float(np.abs(pg_nat).max()), t=time.time() - t0))  # fmt: skip
     return dict(
         optimiser=OPTIMISER,
         solver="scipy.optimize.minimize(method='L-BFGS-B')",
         scipy=scipy.__version__,
         settings=dict(
             opts,
-            gtol_coordinates="scaled y = x / scale (projected gradient)",
+            gtol_coordinates=coords.gtol_coordinates,
+            coordinates=coords.kind,
             deadline_s=deadline_s,
             bounds={k: list(v) for k, v in BOUNDS.items()},
         ),
