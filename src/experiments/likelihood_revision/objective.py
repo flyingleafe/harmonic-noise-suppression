@@ -1,0 +1,530 @@
+"""The objectives of the campaign (spec § Objectives) on top of
+:meth:`experiments.noise_model.flight_v4.FlightV4Model.forward`.
+
+Arms (cells ``c = (m, q, f)``, ``I`` the periodogram after the array response,
+``L`` the forward, ``a_q`` the exposure weight, ``kappa`` :func:`.groups.kappa`):
+
+* ``O0``  ``sum_c a_q [I/L + log L] - log p``; ``O0u`` the same uncapped;
+* ``O1``  ``sum_c kappa_c [I/L + log L] - log p``;
+* ``CW``  compound Whittle, per group ``g``: ``sum_c kappa log L + (nu + K)
+  log(nu + S) - nu log nu - lgamma(nu + K) + lgamma(nu)`` with
+  ``S = sum kappa I / L``, ``K = sum kappa``, ``- log p - log p(nu)``;
+  ``CWu`` uncapped; ``CWm`` with ``M_eff(f)`` measured;
+* ``CW2`` CW plus a common gain ``c`` per (time block, kind),
+  ``log c ~ N(-s^2/2, s^2)``, integrated by 16-node Gauss-Hermite.
+
+UNCAPPED (``O0u``, ``CWu``): ``alpha_m = u`` (no tanh), ``sigma2_phi`` capped
+at 30 instead of 3, ``W_phi = e^u`` (no cap); priors unchanged.
+
+``log nu`` per class (:data:`.groups.CLASS_NAMES`) and ``log sigma_c`` per
+kind are extra parameters in box coordinates ``lo + (hi - lo) sigmoid(v)``
+(choice: a smooth box, the analogue of flight_v4's capped coordinates; MAP in
+``v`` without Jacobian), priors ``log nu ~ N(log 10, 2^2)`` on
+``[log 0.5, log 1e5]`` and ``log sigma_c ~ N(log 0.2, 1)`` on
+``[log 1e-3, log 2]``.
+
+The data term is summed over CHUNKS OF WHOLE TIME BLOCKS (a group never spans
+blocks), each chunk's graph freed after its backward, so memory is one
+chunk's; :meth:`Fit.block_grads` gives each block's data-term gradient.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import torch
+from torch import Tensor
+
+from experiments.noise_model import flight_v4 as FV
+from experiments.noise_model import v4_priors as V4
+from experiments.noise_model.bench_v4 import _capped, _uncapped, _under
+
+from . import groups as GR
+
+if TYPE_CHECKING:
+    from experiments.noise_model import model as MD
+
+    from .data import CruiseCase
+
+__all__ = [
+    "ARMS",
+    "Fit",
+    "UncappedV4Model",
+    "coords_from_natural",
+    "cw_group_term",
+    "cw2_block_term",
+    "natural_from_payload",
+    "natural_start",
+]
+
+ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2")
+ARM_SPEC: dict[str, dict[str, Any]] = {
+    "O0": dict(weight="a", cw=False, uncapped=False, two_level=False),
+    "O0u": dict(weight="a", cw=False, uncapped=True, two_level=False),
+    "O1": dict(weight="kappa", cw=False, uncapped=False, two_level=False),
+    "CW": dict(weight="kappa", cw=True, uncapped=False, two_level=False),
+    "CWu": dict(weight="kappa", cw=True, uncapped=True, two_level=False),
+    "CWm": dict(weight="kappa_m", cw=True, uncapped=False, two_level=False),
+    "CW2": dict(weight="kappa", cw=True, uncapped=False, two_level=True),
+}
+LOG_NU_PRIOR = (math.log(10.0), 2.0)
+LOG_NU_BOX = (math.log(0.5), math.log(1e5))
+LOG_SIGMA_C_PRIOR = (math.log(0.2), 1.0)
+LOG_SIGMA_C_BOX = (math.log(1e-3), math.log(2.0))
+GH_NODES = 16
+UNCAPPED_S2P_MAX = 30.0
+#: Whole time blocks per chunk of the data term (2 x 8 = the incumbent's 16 frames).
+CHUNK_BLOCKS = 2
+MODEL_KEYS = (
+    "p_a", "pbar_a", "c_a", "p_m", "pbar_m", "c_m", "alpha_a", "u_alpha_m", "u_blo", "u_bhi",
+    "z", "log_s", "log_sigma_nu", "a_sigma", "u_s2P", "u_W",
+)  # fmt: skip
+
+
+# ── closed forms ────────────────────────────────────────────────────────────
+
+
+def cw_group_term(s: Tensor, k: Tensor, log_nu: Tensor) -> Tensor:
+    """``(nu + K) log(nu + S) - nu log nu - lgamma(nu + K) + lgamma(nu)`` per
+    group, in the stable form ``K log nu + (nu + K) log1p(S / nu) - [lgamma(nu + K)
+    - lgamma(nu)]`` (``nu -> inf`` gives ``S``)."""
+    nu = torch.exp(log_nu)
+    return k * log_nu + (nu + k) * torch.log1p(s / nu) - (torch.lgamma(nu + k) - torch.lgamma(nu))
+
+
+def _gh(dtype: torch.dtype, device: Any) -> tuple[Tensor, Tensor]:
+    x, w = np.polynomial.hermite.hermgauss(GH_NODES)
+    return (
+        torch.as_tensor(x, dtype=dtype, device=device),
+        torch.as_tensor(np.log(w / math.sqrt(math.pi)), dtype=dtype, device=device),
+    )
+
+
+def cw2_block_term(
+    s: Tensor, k: Tensor, log_nu: Tensor, bk: Tensor, n_bk: int, log_sigma: Tensor
+) -> Tensor:
+    """``(n_bk,)`` the gain-dependent part of CW2 per (block, kind) ``bk``:
+    ``-log sum_i w_i/sqrt(pi) exp(-sum_{g in bk} [K log c_i + K log nu
+    + (nu + K) log1p(S / (c_i nu))])``, ``log c_i = -s^2/2 + sqrt(2) s x_i``,
+    ``s = exp(log_sigma[kind])`` per group (``log_sigma`` ``(n_bk,)`` per bk).
+    Adding ``- lgamma(nu + K) + lgamma(nu)`` and ``sum kappa log L`` per group gives
+    the block-kind marginal; ``s -> 0`` gives the CW term."""
+    x, lw = _gh(s.dtype, s.device)
+    sig = torch.exp(log_sigma)  # (n_bk,)
+    log_c = -0.5 * sig[:, None] ** 2 + math.sqrt(2.0) * sig[:, None] * x[None, :]  # (n_bk, n)
+    lc = log_c[bk]  # (G, n)
+    nu = torch.exp(log_nu)[:, None]
+    t = k[:, None] * (lc + log_nu[:, None]) + (nu + k[:, None]) * torch.log1p(
+        s[:, None] * torch.exp(-lc) / nu
+    )
+    tot = torch.zeros(n_bk, x.numel(), dtype=s.dtype, device=s.device).index_add(0, bk, t)
+    return -torch.logsumexp(lw[None, :] - tot, dim=1)
+
+
+def _box(v: Tensor, box: tuple[float, float]) -> Tensor:
+    lo, hi = box
+    return lo + (hi - lo) * torch.sigmoid(v)
+
+
+def _unbox(x: np.ndarray, box: tuple[float, float]) -> np.ndarray:
+    lo, hi = box
+    p = np.clip((np.asarray(x, dtype=np.float64) - lo) / (hi - lo), 1e-9, 1.0 - 1e-9)
+    return np.log(p) - np.log1p(-p)
+
+
+# ── the uncapped model ──────────────────────────────────────────────────────
+
+
+class UncappedV4Model(FV.FlightV4Model):
+    """``alpha_m = u``, ``sigma2_phi`` capped at :data:`UNCAPPED_S2P_MAX`, ``W_phi = e^u``."""
+
+    def values(self) -> dict[str, Tensor]:
+        v = super().values()
+        v["alpha_m"] = self.params["u_alpha_m"]
+        return v
+
+    def s2P(self) -> Tensor:
+        return _capped(self.params["u_s2P"], math.log(UNCAPPED_S2P_MAX))
+
+    def width_phase(self) -> Tensor:
+        return torch.exp(self.params["u_W"])
+
+
+# ── coordinates ─────────────────────────────────────────────────────────────
+
+
+def natural_start(case: CruiseCase) -> dict[str, np.ndarray]:
+    """Restart 0, the incumbent data-driven start (:meth:`FlightV4Model`'s own:
+    ``measured.init``, the phase pedestal at ``data.pedestal``), as NATURAL values:
+    the model coordinates except ``alpha_m``, ``s2P``, ``W`` in place of
+    ``u_alpha_m``, ``u_s2P``, ``u_W``."""
+    init = {k: np.array(v, copy=True) for k, v in case.measured.init.items()}
+    ped = case.data.pedestal
+    s2p = np.asarray(ped["sigma2_phase"], dtype=np.float64)
+    nat = {k: v for k, v in init.items() if k != "u_alpha_m"}
+    nat.update(
+        alpha_m=np.asarray(
+            V4.ALPHA_MOTOR_MAX * math.tanh(float(init["u_alpha_m"]) / V4.ALPHA_MOTOR_MAX)
+        ),
+        s2P=s2p,
+        W=V4.pedestal_width(np.asarray(ped["gamma_phase_hz"], dtype=np.float64), s2p),
+    )
+    return nat
+
+
+def natural_from_payload(pay: dict[str, Any]) -> dict[str, np.ndarray]:
+    """Natural values of a ``noise-v4-fit/3`` flight payload (with its ``nu`` /
+    ``sigma_c`` blocks when present)."""
+    raw = FV.init_from_payload(pay)
+    ped = pay["params"]["pedestal"]
+    nat = {k: v for k, v in raw.items() if k not in ("u_alpha_m", "u_s2P", "u_W")}
+    nat.update(
+        alpha_m=np.asarray(float(pay["params"]["alpha_motor"])),
+        s2P=np.asarray(ped["sigma2_phase"], dtype=np.float64),
+        W=np.asarray(ped["width_phase_hz"], dtype=np.float64),
+    )
+    if pay.get("nu"):
+        nat["log_nu"] = np.asarray(pay["nu"]["log_nu"], dtype=np.float64)
+    if pay.get("sigma_c"):
+        nat["log_sigma_c"] = np.asarray(pay["sigma_c"]["log_sigma_c"], dtype=np.float64)
+    return nat
+
+
+def coords_from_natural(nat: dict[str, Any], arm: str) -> dict[str, np.ndarray]:
+    """The arm's model coordinates of natural values (``log_nu``/``log_sigma_c``
+    stay natural; :class:`Fit` boxes them)."""
+    unc = ARM_SPEC[arm]["uncapped"]
+    out = {
+        k: np.asarray(v, dtype=np.float64)
+        for k, v in nat.items()
+        if k not in ("alpha_m", "s2P", "W")
+    }
+    a = float(nat["alpha_m"])
+    s2 = np.asarray(nat["s2P"], dtype=np.float64)
+    w = np.asarray(nat["W"], dtype=np.float64)
+    if unc:
+        out["u_alpha_m"] = np.asarray(a)
+        out["u_s2P"] = _uncapped(_under(s2, UNCAPPED_S2P_MAX), UNCAPPED_S2P_MAX)
+        out["u_W"] = np.log(np.maximum(w, 1e-12))
+    else:
+        out["u_alpha_m"] = FV.alpha_m_coord(a)
+        out["u_s2P"] = _uncapped(_under(s2, V4.PHASE_SIGMA2_MAX), V4.PHASE_SIGMA2_MAX)
+        out["u_W"] = _uncapped(_under(w, V4.W_MAX_HZ), V4.W_MAX_HZ)
+    return out
+
+
+# ── the fit wrapper ─────────────────────────────────────────────────────────
+
+
+class Fit:
+    """:class:`FlightV4Model` + one arm on one :class:`.data.CruiseCase`.
+
+    ``init``: the arm's model coordinates (:func:`coords_from_natural`) plus
+    optional natural ``log_nu`` ``(n_classes,)`` / ``log_sigma_c`` ``(2,)``;
+    ``None`` is restart 0 (:func:`natural_start`, ``log nu = log 10``,
+    ``log sigma_c = log 0.2``)."""
+
+    def __init__(self, case: CruiseCase, arm: str, *, init: dict[str, Any] | None = None):
+        if arm not in ARMS:
+            raise ValueError(f"arm must be one of {ARMS}, got {arm!r}")
+        self.case, self.arm = case, arm
+        self.spec = ARM_SPEC[arm]
+        start = coords_from_natural(natural_start(case), arm) if init is None else dict(init)
+        cls = UncappedV4Model if self.spec["uncapped"] else FV.FlightV4Model
+        self.model = cls(case.data, case.measured, kappa=0.0, init=start, free_phase_pedestal=True)
+        batch = case.batch
+        dev, dt = batch.power.device, torch.float64
+        self.device = dev
+        self.groups = GR.build_groups(
+            case.frame_window, case.frame_rps, batch.grid.freqs_hz, np.asarray(batch.band.cpu())
+        )
+        gm = self.groups
+        self.band_idx = torch.as_tensor(gm.band_idx, device=dev)
+        a = np.asarray(batch.weights.detach().cpu(), dtype=np.float64)
+        m = int(batch.n_mics)
+        if self.spec["weight"] == "a":
+            w = np.broadcast_to(a[:, None], (a.size, gm.band_idx.size))
+        elif self.spec["weight"] == "kappa":
+            w = np.broadcast_to(GR.kappa(a, m), (a.size, gm.band_idx.size))
+        else:
+            w = GR.kappa(a, m, np.asarray(case.m_eff)[gm.band_idx])
+        self.w_cell = torch.as_tensor(np.ascontiguousarray(w), dtype=dt, device=dev)  # (n_c, Fb)
+        self.extra: dict[str, Tensor] = {}
+        if self.spec["cw"]:
+            ln = np.full(gm.n_classes, LOG_NU_PRIOR[0]) if init is None or "log_nu" not in init \
+                else np.asarray(init["log_nu"], dtype=np.float64)  # fmt: skip
+            self.extra["log_nu"] = torch.tensor(_unbox(ln, LOG_NU_BOX), dtype=dt, device=dev)
+            k_g = np.bincount(gm.cell_group.ravel(), weights=w.ravel(), minlength=gm.n_groups) * m
+            self.k_g = torch.as_tensor(k_g, dtype=dt, device=dev)
+            self.g_class = torch.as_tensor(gm.group_class, device=dev)
+        if self.spec["two_level"]:
+            ls = np.full(2, LOG_SIGMA_C_PRIOR[0]) if init is None or "log_sigma_c" not in init \
+                else np.asarray(init["log_sigma_c"], dtype=np.float64)  # fmt: skip
+            self.extra["log_sigma_c"] = torch.tensor(
+                _unbox(ls, LOG_SIGMA_C_BOX), dtype=dt, device=dev
+            )
+        for t in self.extra.values():
+            t.requires_grad_(True)
+        self.blocks = self._block_slices()
+        self.record: dict[str, Any] = {}
+
+    # ── parameters ──
+    def _leaves(self) -> list[tuple[str, Tensor]]:
+        return list(self.model.params.items()) + list(self.extra.items())
+
+    def names(self) -> list[tuple[str, int]]:
+        return [(k, int(t.numel())) for k, t in self._leaves()]
+
+    def get_flat(self) -> Tensor:
+        return torch.cat([t.detach().reshape(-1) for _, t in self._leaves()]).clone()
+
+    def set_flat(self, x: Tensor) -> None:
+        x = torch.as_tensor(x, dtype=torch.float64, device=self.device)
+        i = 0
+        with torch.no_grad():
+            for _, t in self._leaves():
+                n = t.numel()
+                t.copy_(x[i : i + n].reshape(t.shape))
+                i += n
+        if i != x.numel():
+            raise ValueError(f"flat vector of {x.numel()} for {i} parameters")
+
+    def log_nu(self) -> Tensor:
+        return _box(self.extra["log_nu"], LOG_NU_BOX)
+
+    def log_sigma_c(self) -> Tensor:
+        return _box(self.extra["log_sigma_c"], LOG_SIGMA_C_BOX)
+
+    def neg_log_prior(self) -> Tensor:
+        lp, _ = self.model.log_prior()
+        out = -lp
+        if "log_nu" in self.extra:
+            out = out + (0.5 * ((self.log_nu() - LOG_NU_PRIOR[0]) / LOG_NU_PRIOR[1]) ** 2).sum()
+        if "log_sigma_c" in self.extra:
+            mu, sd = LOG_SIGMA_C_PRIOR
+            out = out + (0.5 * ((self.log_sigma_c() - mu) / sd) ** 2).sum()
+        return out
+
+    # ── blocks and chunks ──
+    def _block_slices(self) -> list[slice]:
+        fb = self.groups.frame_block
+        edges = np.flatnonzero(np.diff(fb)) + 1
+        starts = np.concatenate([[0], edges])
+        stops = np.concatenate([edges, [fb.size]])
+        return [slice(int(a), int(b)) for a, b in zip(starts, stops, strict=True)]
+
+    def block_ids(self) -> np.ndarray:
+        return np.asarray(self.groups.frame_block)
+
+    def _chunks(self, per: int = CHUNK_BLOCKS) -> list[slice]:
+        b = self.blocks
+        return [slice(b[i].start, b[min(i + per, len(b)) - 1].stop) for i in range(0, len(b), per)]
+
+    def _sub(self, sl: slice, batch: MD.SupportBatch | None = None) -> MD.SupportBatch:
+        b = self.case.batch if batch is None else batch
+        assert b.rate_work is not None
+        idx = np.arange(sl.start, sl.stop)
+        return replace(
+            b,
+            power=b.power[:, sl],
+            weights=b.weights[sl],
+            rate_work=b.rate_work[:, sl],
+            frame_window=None if b.frame_window is None else b.frame_window[idx],
+            frame_time_s=None if b.frame_time_s is None else b.frame_time_s[idx],
+            frame_block=None if b.frame_block is None else b.frame_block[idx],
+            chunk_frames=None,
+        )
+
+    # ── the data term ──
+    def data_term(self, sl: slice) -> Tensor:
+        """The arm's data term (no prior) of the frames ``sl`` (whole blocks)."""
+        sub = self._sub(sl)
+        lam = self.model.forward(sub).index_select(-1, self.band_idx)  # (M, n, Fb)
+        obs = sub.power.index_select(-1, self.band_idx)
+        w = self.w_cell[sl]  # (n, Fb)
+        if not self.spec["cw"]:
+            return (w[None] * (obs / lam + torch.log(lam))).sum()
+        gid = torch.as_tensor(self.groups.cell_group[sl], device=self.device)
+        uniq, local = torch.unique(gid, return_inverse=True)
+        n_g = int(uniq.numel())
+        flat = local.reshape(-1)
+        s_g = torch.zeros(n_g, dtype=lam.dtype, device=self.device).index_add(
+            0, flat, (w * (obs / lam).sum(dim=0)).reshape(-1)
+        )
+        l_g = (w[None] * torch.log(lam)).sum()
+        k_g = self.k_g[uniq]
+        log_nu = self.log_nu()[self.g_class[uniq]]
+        if not self.spec["two_level"]:
+            return l_g + cw_group_term(s_g, k_g, log_nu).sum()
+        gm = self.groups
+        g_np = uniq.cpu().numpy()
+        bk_key = gm.group_block[g_np] * 2 + gm.group_kind[g_np]
+        bk_u, bk = np.unique(bk_key, return_inverse=True)
+        bk_t = torch.as_tensor(bk, device=self.device)
+        log_sig = self.log_sigma_c()[torch.as_tensor(bk_u % 2, device=self.device)]
+        nu = torch.exp(log_nu)
+        rest = -(torch.lgamma(nu + k_g) - torch.lgamma(nu)).sum()
+        return l_g + rest + cw2_block_term(s_g, k_g, log_nu, bk_t, int(bk_u.size), log_sig).sum()
+
+    # ── evaluation ──
+    def _zero_grad(self) -> None:
+        for _, t in self._leaves():
+            if t.grad is not None:
+                t.grad.zero_()
+
+    def _flat_grad(self) -> Tensor:
+        return torch.cat(
+            [
+                (t.grad if t.grad is not None else torch.zeros_like(t)).reshape(-1)
+                for _, t in self._leaves()
+            ]
+        ).clone()
+
+    def value(self) -> float:
+        with torch.no_grad():
+            tot = self.neg_log_prior()
+            for sl in self._chunks():
+                tot = tot + self.data_term(sl)
+        return float(tot)
+
+    def value_and_grad(self) -> tuple[float, Tensor]:
+        """Full objective (data + ``-log p``) and its gradient in :meth:`get_flat` order."""
+        self._zero_grad()
+        with torch.enable_grad():
+            nlp = self.neg_log_prior()
+            nlp.backward()
+            tot = float(nlp.detach())
+            for sl in self._chunks():
+                d = self.data_term(sl)
+                d.backward()
+                tot += float(d.detach())
+        return tot, self._flat_grad()
+
+    def prior_grad(self) -> Tensor:
+        self._zero_grad()
+        with torch.enable_grad():
+            self.neg_log_prior().backward()
+        return self._flat_grad()
+
+    def block_terms(self) -> np.ndarray:
+        """``(B,)`` each time block's data term (no prior)."""
+        with torch.no_grad():
+            return np.array([float(self.data_term(sl)) for sl in self.blocks])
+
+    def block_grads(self) -> Tensor:
+        """``(B, p)`` gradient of each time block's data term (no prior)."""
+        rows = []
+        for sl in self.blocks:
+            self._zero_grad()
+            with torch.enable_grad():
+                self.data_term(sl).backward()
+            rows.append(self._flat_grad())
+        self._zero_grad()
+        return torch.stack(rows)
+
+    def prior_var(self) -> Tensor:
+        """``(p,)`` prior variance of each flat coordinate; ``inf`` where the prior
+        is not Gaussian in that coordinate (``u_blo/u_bhi`` softplus edges, ``u_W``
+        half-normal, the boxed ``log_nu``/``log_sigma_c``). Hierarchical profiles
+        get their marginal variance; capped coordinates the variance of the
+        quantity they map to below the cap."""
+        c4, rot, line = V4.C4_SD_DB**2, V4.PROFILE_ROTOR_SD_DB**2, V4.PROFILE_LINE_SD_DB**2
+        var = dict(
+            p_a=c4 + rot + line, pbar_a=c4, c_a=rot, p_m=c4 + rot + line, pbar_m=c4, c_m=rot,
+            alpha_a=V4.ALPHA_AERO[1] ** 2, u_alpha_m=V4.ALPHA_MOTOR[1] ** 2, u_blo=math.inf,
+            u_bhi=math.inf, z=1.0, log_s=FV.STATIC_SHARE_LN[1] ** 2,
+            log_sigma_nu=V4.FLIGHT_SIGMA_NU_LN[1] ** 2, a_sigma=V4.FLIGHT_A_SIGMA[1] ** 2,
+            u_s2P=V4.PHASE_SIGMA2_LN[1] ** 2, u_W=math.inf, log_nu=math.inf,
+            log_sigma_c=math.inf,
+        )  # fmt: skip
+        return torch.cat(
+            [
+                torch.full((n,), float(var[k]), dtype=torch.float64, device=self.device)
+                for k, n in self.names()
+            ]
+        )
+
+    def expected_mic_mean(self, batch: MD.SupportBatch | None = None) -> Tensor:
+        """``(n_c, F)`` mic-mean expected spectrum of ``batch`` (default: the case's)."""
+        b = self.case.batch if batch is None else batch
+        n = int(b.power.shape[1])
+        step = CHUNK_BLOCKS * GR.BLOCK_FRAMES
+        with torch.no_grad():
+            return torch.cat(
+                [
+                    self.model.forward(self._sub(slice(i, min(i + step, n)), b)).mean(dim=0)
+                    for i in range(0, n, step)
+                ]
+            )
+
+    def floor_mic_mean(self, batch: MD.SupportBatch | None = None) -> Tensor:
+        """``(n_c, F)`` the floor-only part (one floor + static share) of the
+        mic-mean expectation (the floor carries no geometry weight)."""
+        b = self.case.batch if batch is None else batch
+        assert b.rate_work is not None
+        n = int(b.power.shape[1])
+        step = CHUNK_BLOCKS * GR.BLOCK_FRAMES
+        out = []
+        with torch.no_grad():
+            for i in range(0, n, step):
+                parts = self.model.components(b.rate_work[:, i : min(i + step, n)])
+                out.append((parts["floor"] + parts["floor_s"]) * self.model.grid.transfer_power)
+        return torch.cat(out)
+
+    # ── export ──
+    def payload(self) -> dict[str, Any]:
+        """The ``noise-v4-fit/3`` payload, the arm, ``nu`` and ``sigma_c``."""
+        m = self.model
+        with torch.no_grad():
+            nlp = float(self.neg_log_prior())
+        total = self.value()
+        record = dict(
+            objective=dict(
+                arm=self.arm,
+                total_nats=total,
+                data_nats=total - nlp,
+                neg_log_prior_nats=nlp,
+                n_cells=int(self.case.batch.n_cells),
+                total_per_cell=total / max(1, int(self.case.batch.n_cells)),
+                exposure_scale=self.case.batch.exposure_scale,
+            ),
+            optimiser=dict(self.record),
+        )
+        with torch.no_grad():
+            pay = FV.payload(m, record, channel_gains=self.case.gains)
+        cs_rig = self.case.meta.get("rig", "michaels")
+        if self.case.case == "d3set":
+            pay.update(rig=cs_rig, rotor_order=["MOTOR_1", "MOTOR_2", "MOTOR_3", "MOTOR_4"],
+                       motor_poles="unknown; no separate electromagnetic line family")  # fmt: skip
+        elif self.case.case in ("nov18", "nov22"):
+            pay.update(rig=cs_rig, rotor_order=["RFront", "LFront", "LBack", "RBack"])
+            pay["params"]["mic_response"]["geometry_rule"] = (
+                "none asserted: Delta G_rm = 0; the per-band L/R difference is array_response"
+            )
+        pay["arm"] = self.arm
+        pay["uncapped"] = bool(self.spec["uncapped"])
+        pay["nu"] = (
+            dict(
+                classes=list(GR.CLASS_NAMES),
+                log_nu=self.log_nu().detach().cpu().numpy().tolist(),
+                nu=torch.exp(self.log_nu()).detach().cpu().numpy().tolist(),
+                n_groups=np.bincount(self.groups.group_class, minlength=self.groups.n_classes)
+                .astype(int)
+                .tolist(),
+            )
+            if "log_nu" in self.extra
+            else None
+        )
+        pay["sigma_c"] = (
+            dict(kinds=["line", "gap"], log_sigma_c=self.log_sigma_c().detach().cpu().tolist())
+            if "log_sigma_c" in self.extra
+            else None
+        )
+        return pay
+
+    @classmethod
+    def from_payload(cls, case: CruiseCase, arm: str, payload: dict[str, Any]) -> Fit:
+        return cls(case, arm, init=coords_from_natural(natural_from_payload(payload), arm))

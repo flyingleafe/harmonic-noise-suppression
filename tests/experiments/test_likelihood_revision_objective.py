@@ -1,0 +1,179 @@
+"""The objectives of :mod:`experiments.likelihood_revision.objective`: closed forms
+against brute-force integrals, limits, and gradients on a tiny synthetic pool."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+import torch
+from scipy import integrate
+from scipy.special import gammaln
+
+from experiments.likelihood_revision import data as D
+from experiments.likelihood_revision import objective as OB
+
+T = lambda x: torch.as_tensor(np.asarray(x, dtype=np.float64))  # noqa: E731
+
+
+def _cw_closed(kap, lam, obs, nu):
+    s, k = float(np.sum(kap * obs / lam)), float(np.sum(kap))
+    term = float(OB.cw_group_term(T([s]), T([k]), T([math.log(nu)]))[0])
+    return float(np.sum(kap * np.log(lam))) + term
+
+
+def test_cw_matches_numeric_integral() -> None:
+    rng = np.random.default_rng(0)
+    kap = np.array([0.7, 1.3, 0.4, 2.0])
+    lam = rng.uniform(0.5, 2.0, 4)
+    obs = lam * rng.gamma(kap, 1.0 / kap) * 1.4  # a group gain of ~1.4
+    nu = 3.0
+
+    def integrand(y: float) -> float:  # y = log u
+        u = math.exp(y)
+        cells = np.sum(
+            kap * np.log(kap) - kap * np.log(u * lam) + (kap - 1) * np.log(obs)
+            - kap * obs / (u * lam) - gammaln(kap)
+        )  # fmt: skip
+        prior = nu * math.log(nu) - gammaln(nu) - (nu + 1) * y - nu / u
+        return math.exp(cells + prior + y)  # du = u dy
+
+    val, _ = integrate.quad(integrand, -12, 12, limit=400, epsabs=0, epsrel=1e-12)
+    const = np.sum(kap * np.log(kap) + (kap - 1) * np.log(obs) - gammaln(kap))
+    assert -math.log(val) == pytest.approx(_cw_closed(kap, lam, obs, nu) - const, rel=1e-9)
+
+
+def test_cw_nu_to_infinity_is_o1() -> None:
+    kap = np.array([0.5, 1.5, 0.25])
+    lam = np.array([1.0, 2.0, 0.5])
+    obs = np.array([1.3, 0.7, 0.2])
+    o1 = float(np.sum(kap * (obs / lam + np.log(lam))))
+    errs = [abs(_cw_closed(kap, lam, obs, nu) - o1) for nu in (1e4, 1e6, 1e8)]
+    assert errs[2] < 1e-7 and errs[1] < errs[0]
+
+
+def _t_g(s, k, nu, log_c):
+    return k * log_c + k * math.log(nu) + (nu + k) * math.log1p(s / (math.exp(log_c) * nu))
+
+
+def test_cw2_matches_quadrature() -> None:
+    s = np.array([3.5, 1.2, 6.0])
+    k = np.array([3.0, 2.0, 4.5])
+    nu = np.array([4.0, 4.0, 20.0])
+    sig = 0.3
+    bk = torch.tensor([0, 0, 0])
+    got = float(OB.cw2_block_term(T(s), T(k), T(np.log(nu)), bk, 1, T([math.log(sig)]))[0])
+
+    def integrand(y: float) -> float:
+        dens = math.exp(-0.5 * ((y + 0.5 * sig**2) / sig) ** 2) / (sig * math.sqrt(2 * math.pi))
+        return dens * math.exp(-sum(_t_g(a, b, c, y) for a, b, c in zip(s, k, nu, strict=True)))
+
+    val, _ = integrate.quad(integrand, -3, 3, limit=400, epsabs=0, epsrel=1e-12)
+    assert got == pytest.approx(-math.log(val), rel=1e-6)
+
+
+def test_cw2_small_sigma_is_cw() -> None:
+    rng = np.random.default_rng(1)
+    k = rng.uniform(5, 500, 40)
+    s = k * rng.uniform(0.7, 1.4, 40)
+    log_nu = np.log(rng.uniform(2, 300, 40))
+    bk = torch.as_tensor(rng.integers(0, 3, 40))
+    cw = float(OB.cw_group_term(T(s), T(k), T(log_nu)).sum())
+    cw2 = float(OB.cw2_block_term(T(s), T(k), T(log_nu), bk, 3, T([math.log(1e-3)] * 3)).sum())
+    lg = float((torch.lgamma(torch.exp(T(log_nu)) + T(k)) - torch.lgamma(torch.exp(T(log_nu))))
+               .sum())  # fmt: skip
+    # cw2_block_term leaves out -[lgamma(nu+K) - lgamma(nu)], which cw_group_term carries
+    assert cw2 - lg == pytest.approx(cw, rel=1e-6)
+
+
+# ── a tiny real pool (stub windows, 4 orders) ──
+
+
+def _stub_windows(case: str, split: str) -> list[D.Window]:
+    rng = np.random.default_rng(0 if split == "fit" else 1)
+    n = D.SR
+    starts = (10.0, 20.0) if split == "fit" else (30.0,)
+    out = []
+    for i, s in enumerate(starts):
+        rps = np.stack([np.full(n, f) for f in (70.0, 71.0, 72.5, 69.0)])
+        lines = sum(
+            0.1 / k * np.sin(2 * np.pi * k * np.cumsum(rps[r]) / D.SR + r)
+            for r in range(4)
+            for k in range(1, 5)
+        )
+        audio = np.stack([lines + 0.01 * rng.standard_normal(n) for _ in range(2)])
+        tag = "fit" if split == "fit" else "holdout"
+        name = f"FLY018_{tag}{i + 1}@{s:.3f}+1"
+        out.append(D.Window(case, split, "FLY018", s, 1.0, D.SR, audio, rps, name))
+    return out
+
+
+@pytest.fixture(scope="module")
+def tiny_case():
+    mp = pytest.MonkeyPatch()
+    mp.setattr(D, "_nov_windows", _stub_windows)
+    mp.setattr(D, "K_CAP", 4)
+    try:
+        yield D.build_case("nov18", "fit", device="cpu")
+    finally:
+        mp.undo()
+
+
+@pytest.mark.parametrize("arm", OB.ARMS)
+def test_gradient_matches_finite_differences(tiny_case, arm: str) -> None:
+    fit = OB.Fit(tiny_case, arm)
+    names = [n for n, _ in fit.names()]
+    assert ("log_nu" in names) == OB.ARM_SPEC[arm]["cw"]
+    assert ("log_sigma_c" in names) == (arm == "CW2")
+    if "log_sigma_c" in names:
+        assert names[-2:] == ["log_nu", "log_sigma_c"]
+    x0 = fit.get_flat()
+    x0 = x0 + 0.05 * torch.randn(
+        x0.shape, dtype=torch.float64, generator=torch.Generator().manual_seed(2)
+    )
+    fit.set_flat(x0)
+    f0, g = fit.value_and_grad()
+    assert f0 == pytest.approx(fit.value(), rel=1e-12)
+    rng = torch.Generator().manual_seed(3)
+    for _ in range(2):
+        d = torch.randn(x0.shape, dtype=torch.float64, generator=rng)
+        d = d / d.norm()
+        h = 1e-5
+        fit.set_flat(x0 + h * d)
+        fp = fit.value()
+        fit.set_flat(x0 - h * d)
+        fm = fit.value()
+        fd = (fp - fm) / (2 * h)
+        assert fd == pytest.approx(float(g @ d), rel=2e-4, abs=1e-6 * abs(f0))
+    fit.set_flat(x0)
+    bg = fit.block_grads()
+    assert bg.shape == (fit.groups.n_blocks, x0.numel())
+    assert torch.allclose(
+        bg.sum(0) + fit.prior_grad(), g, rtol=1e-9, atol=1e-9 * float(g.abs().max())
+    )
+    assert fit.block_ids().shape == (tiny_case.batch.power.shape[1],)
+    assert fit.prior_var().shape == x0.shape
+
+
+def test_o0_is_the_incumbent_objective(tiny_case) -> None:
+    from experiments.noise_model import flight_v4 as FV
+
+    fit = OB.Fit(tiny_case, "O0")
+    ref = FV.FlightV4Model(tiny_case.data, tiny_case.measured, free_phase_pedestal=True)
+    assert fit.value() == pytest.approx(
+        float(ref.objective(tiny_case.batch, grad=False)), rel=1e-10
+    )
+
+
+def test_payload_roundtrip(tiny_case) -> None:
+    for arm in ("CW2", "CWu"):
+        fit = OB.Fit(tiny_case, arm)
+        x = fit.get_flat() + 0.1
+        fit.set_flat(x)
+        pay = fit.payload()
+        assert pay["schema"] == "noise-v4-fit/3" and pay["arm"] == arm and pay["nu"]
+        back = OB.Fit.from_payload(tiny_case, arm, pay)
+        assert back.value() == pytest.approx(fit.value(), rel=1e-8)
+        mm = fit.expected_mic_mean()
+        assert mm.shape == tiny_case.batch.power.shape[1:]
