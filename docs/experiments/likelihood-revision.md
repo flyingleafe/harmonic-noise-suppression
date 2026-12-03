@@ -709,6 +709,26 @@ Each is dated and states what it changes; nothing above was edited.
     and the November profile RMS is ≤ 2 dB on **both** order sets. A pass
     permits the perturbed r1 and known-truth tests, not cutover, and does
     not establish original A1, A3 or law agreement.
+34. **One iteration-budget doubling on FLY018 seed 0 (registered
+    2026-12-03, before the replay).** Replay the sampled and noiseless
+    matched `QSLrelpw` cases from their original measured r0, not by
+    continuing or polishing the stalled fits. Verify the sampled training
+    signature and reuse the exact frozen weights, cached diagonal metric,
+    physical assumptions and stock L-BFGS-B settings (`maxcor = 20`,
+    `ftol`, `gtol`, `maxfun` and wall deadline unchanged). Change only
+    `maxiter` from 2,000 to 4,000: one doubling, no sweep or further
+    automatic increase. Use separate UIDs and an isolated output root.
+    At accepted step 2,000, if reached, compare the objective and projected
+    gradient with the recorded trace; agreement is not proof of bitwise
+    iterate identity. Report each final stop, last-10% objective change and
+    parameter movement, floor drift, costs, held-out spectrum against the
+    corresponding truth, discrepancy between the two endpoints, physical
+    floor error and false caps. Apply the longer budget once to the original
+    sampled perturbed r1 only if both r0 replays stop normally and pass
+    the unchanged strict rule; otherwise stop. This neither reclassifies
+    the original misses nor tests A1–A4. A longer solve can settle a biased
+    MAP estimate; it cannot undo the observed penalized objective below
+    that of the generating point.
 
 **Source qualification (a note, not a prior proposal).** The external DREGON
 static single-rotor recordings measure total low-order power on another,
@@ -1391,6 +1411,27 @@ profiles differ by 6.66 dB across 91 orders. Removing the unfinished
 optimizer pilot solves a practical problem, not physical identifiability.
 Source: `profiled-relative-verdict/summary.md`.
 
+**Fine curvature at the pilot-free endpoints (amendment 28).** At the
+actual `QSLrelpw` r0 on all four recordings, the exact training data,
+endpoint and recorded normalized weights were replayed without any pilot
+optimizer evaluations. At relative steps `2.5×10⁻⁴` and half that, the
+free curvature was positive and numerically resolved, with no negative
+modes; every active variance cap had the correct KKT sign and a strong
+multiplier. Free/active coordinate counts were 339/6 (D3SET hover), 446/10
+(MD2), 571/4 (FLY018) and 568/7 (FLY022). This supports constrained local
+minima conditional on the measured priors, weights and labels, not global
+optimality or uncertainty coverage.
+
+The pilot-free November log shaft scales are 1.7328860 and 1.8325112,
+with conditional block-sandwich SEs of 0.0333276 and 0.0502406. Their
+difference is 1.65244 combined SEs, below the three-SE threshold. This
+law pass uses the pilot-free endpoints' own scores and curvature, not the
+`QSLpw` result (1.764 combined SEs). Held laws are not scored. The profile
+still fails at 6.6631 dB on 91 orders, so overall A4 fails. Sources:
+`profiled-relative-curvature-fine/` and
+`profiled-relative-curvature-verdict/summary.md`, job `lr-rel-curv4-8c43e4`
+at `26b34b91`.
+
 Setting every class weight to one (`O1pw`) removes the fitting pilot
 entirely but does **not** by itself solve numerical convergence. All four
 data-driven starts stop at 2,000 iterations. D3SET and MD2 satisfy the
@@ -1490,6 +1531,15 @@ SEs, and they carry 83.0% of the squared mismatch. Their combined covariance
 has rank 62 from only 32 blocks per flight, and the SEs condition on fixed nuisance, `φ` and
 empirical centres. The count is not a joint p-value and claims no
 unconditional accuracy. Source: `profile-prior-response/summary.{json,md}`.
+In the same reducer's projected rows, the 15 of 91 orders with
+`|Δpbar| ≥ 10 dB` carry 86.7% of the squared discrepancy. Ranking the
+flights by fitted level separately at each of those orders, the louder
+and quieter fits have median `pbar − μ_own` of +15.57 and +0.29 dB,
+respectively, and median own-centre derivatives `S_kk` of 0.071 and
+1.062 dB/dB. The large differences typically pair a fit pulled away
+from its centre with one near and sensitive to its own centre, rather
+than two widely separated prior centres; this exploratory local
+estimator pattern does not show that the physical source switched off.
 
 An exploratory external coverage check, not preregistered, uses
 `results/static_rig/single_rotor/amplitude_jitter.json` (git blob
@@ -1542,6 +1592,44 @@ convergence pattern and the false caps are unchanged and the errors similar.
 One draw per case does not establish A3. Source:
 `bounded-recovery-relative/{d3hover,md2,nov18}/s0/summary.json`.
 
+**Noiseless matched control (amendment 30).** On GH200, replaying the same
+three authenticated working draws, weights and diagonal scales with exact
+expected training power gave a scaled data-gradient infinity norm at truth
+of at most `7.74×10⁻¹⁴`. All six endpoints increased the data term relative
+to truth. None hit a false variance cap, unlike the sampled fits on D3SET
+hover and MD2.
+
+| Case | Strict (r0 and truth start) | Held-out `D_fn` to working truth, r0 / truth start (dB) | Held-out `D_fn` between starts (dB) |
+|---|---:|---:|---:|
+| D3SET hover | 2/2 | 0.121 / 0.137 | 0.0345 |
+| MD2 | 2/2 | 0.0849 / 0.0849 | 0.0000263 |
+| FLY018 | 0/2; both at 2,000 iterations | 0.0577 / 0.0578 | 0.00249 |
+
+Relative to truth, r0 raised the data term and lowered the prior term by
+`+9.23/−27.29` nats on D3SET hover and `+28.25/−88.37` nats on MD2. Even
+with exact training power, MD2 r0's largest visible per-rotor level error
+was 10.69 dB. On FLY018 the floor still moved 0.297/0.273 dB in the late
+window, with worst in-band floor errors of 9.74/9.22 dB from r0 and the
+truth start, respectively. The FLY018 truth-start endpoint changed the
+data/prior/total terms by `+10.136/−33.507/−23.371` nats; both FLY018
+endpoints have a lower penalised objective than truth. Neither sampling
+noise nor a mismatch in fixed nuisance is necessary for the floor
+displacement or the numerical miss. The absent false caps do not separate
+the effects of sampling and nuisance mismatch, which were removed together.
+This is not A3, does not rule out caps elsewhere, and does not establish
+that either unsettled endpoint is the exact MAP. Source:
+`bounded-recovery-expected/{d3hover,md2,nov18}/s0/{summary,receipt}.json`
+(job revision `5a8881f5`).
+
+For FLY018 matched r0, the conditional prior change of −33.2854 nats
+relative to truth comes mostly from the aerodynamic hierarchy (−16.96)
+and phase variance (−13.53), not the floor's own `z` penalty (−2.02;
+motor −0.76 and shaft −0.023 nats); that accounting does not identify
+what caused the floor shift. The largest in-band floor shift is +9.736 dB
+at the 607 Hz control, where the generating oracle's broadband floor is
+just 0.0169% of summed expected power on the fit frames (bins assigned
+to the nearest control in log frequency), not a 9.7 dB error in total sound.
+
 ## Conclusion
 
 **Interim decision: numerical success on the measured recordings, no
@@ -1555,18 +1643,21 @@ bounded solve with unit weights (`O1pw`).
   one training forward and no pilot optimization. Both starts are strict and
   pass the amended per-start checks and both A2 margins on D3SET hover, MD2
   and FLY018. On FLY022, r0 is strict but fails V3 (+0.3819 dB against
-  +0.30; V4 +0.2829 dB), so its r1 was not run. The November visible profiles
-  differ by 6.66 dB on 91 orders, above A4's 2 dB. These weights are not
-  calibrated, and stable weights do not show recovery.
+  +0.30; V4 +0.2829 dB), so its r1 was not run. All four r0 endpoints
+  have resolved positive free curvature and strong, correct active KKT
+  signs. The November shaft-scale law passes at these exact pilot-free
+  endpoints (1.652 combined sandwich SEs), but the visible profile differs
+  by 6.6631 dB on 91 orders, so A4 fails. These are conditional local
+  results, not global optimality, coverage or recovery.
 - **Fitted pilot (`QSLpw`, bounded).** Four starts are strict on each
   primary recording: D3SET hover, MD2 (GH200 cohort) and FLY018. FLY022 has
   two strict starts. Across four starts the held-out spectra agree within
   0.0687, 0.0594 and 0.0000311 dB respectively. The 0.00002 dB agreement on
   D3SET held for its first pair only. FLY022 misses V3 by 0.012 dB. At the
   exactly matched November r0 curvature pair, the shaft-scale law passes
-  (1.76 SE), but the visible profile fails (6.69 dB), so A4 fails. That law
-  comparison belongs to these pilot-QSLpw endpoints. It is not
-  interchangeable with any pilot-free comparison. The local midpoint
+  (1.764 combined sandwich SEs), but the visible profile fails (6.69 dB),
+  so A4 fails. That law comparison uses the fitted-pilot endpoints, not
+  the independently matched pilot-free pair. The local midpoint
   prediction leaves 98.1% of the squared mismatch; no common-centre refit was
   warranted. Most of the mismatch sits on high odd orders that a bench check
   on another rig rarely detects.
