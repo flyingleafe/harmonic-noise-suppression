@@ -50,6 +50,7 @@ __all__ = [
     "LevelLayout",
     "build_layout",
     "derived_amplitude",
+    "group_mean_log_offset",
     "hyper_init",
     "hyper_neg_log_prior",
     "level_nll",
@@ -264,6 +265,24 @@ def level_nll(
     per_frame = y.new_zeros(layout.n_frames + 1).index_add(0, L["step_frame"], per_step.reshape(-1))
     per_frame = per_frame[: layout.n_frames]
     return per_frame.sum(), per_frame
+
+
+def group_mean_log_offset(layout: LevelLayout, hyper: dict[str, Tensor], *, common: bool) -> Tensor:
+    """``(N_groups,)`` ``(v + v_c)/2`` per frame-level group, ``v`` of its chain's
+    class and ``v_c`` of its (window, kind) common gain (``common`` only): the log
+    of the mean of a median-one log-normal gain, so a ``centre="median"`` fit's
+    expected group power times ``exp`` of it is the mean power, and
+    ``level_nll(S exp(-offset), centre="mean")`` equals ``level_nll(S,
+    centre="median")``. Uses exactly :func:`level_nll`'s chains and classes."""
+    dev = hyper["sl_log_v"].device
+    L = layout.on(dev)
+    v = torch.exp(hyper["sl_log_v"])[L["chain_cls"]]  # (B, n_chain)
+    if common:
+        v = v + torch.exp(hyper["sl_common"][0::2])[L["kind"]][:, None]
+    obs = L["obs"]
+    out = v.new_zeros(layout.n_groups)
+    out[L["safe"][obs]] = (0.5 * v)[..., None].expand_as(obs)[obs]
+    return out
 
 
 def hyper_neg_log_prior(hyper: dict[str, Tensor], *, common: bool) -> Tensor:

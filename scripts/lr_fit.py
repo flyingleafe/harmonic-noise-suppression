@@ -361,24 +361,16 @@ def _third_octave_err(f_band: Any, obs: Any, exp: Any) -> tuple[list[float], lis
     return centres, errs
 
 
-def _readouts(fit: Any, pay: dict[str, Any], args: dict[str, Any], uid: str) -> dict[str, Any]:
+def _heldout_readouts(fh: Any, ch: Any, convention: str) -> tuple[dict[str, Any], Any, Any]:
+    """V1-V4 inputs on the held-out frames in ``convention``; also the band
+    expectation and frequencies (for the spectra file)."""
     import numpy as np
 
-    from experiments.likelihood_revision.objective import ARM_SPEC, Fit
+    from experiments.likelihood_revision.objective import ARM_SPEC
 
-    cc = fit.case
-    e_fit, fl_fit = fit.expected_mic_mean(), fit.floor_mic_mean()
-    exp_k, fl_k = _order_sums(fit, e_fit, fl_fit)
-    out: dict[str, Any] = dict(
-        fit_orders=dict(exp=exp_k, floor=fl_k),
-        floor_check=_floor_check(cc, fl_fit),
-        min_rotor_rps=float(np.min(cc.frame_rps)),
-        band_hz=cc.meta["band_hz"],
-    )
-    ch = _case(cc.case, "heldout", args["device"])
-    fh = Fit.from_payload(ch, fit.arm, pay)
-    w_sum, n_cells = fh.whittle_cells()
-    e_h, fl_h = fh.expected_mic_mean(), fh.floor_mic_mean()
+    w_sum, n_cells = fh.whittle_cells(convention=convention)
+    e_h = fh.expected_mic_mean(convention=convention)
+    fl_h = fh.floor_mic_mean(convention=convention)
     o_h = ch.batch.power.mean(dim=0)
     band = fh.groups.band_idx
     f_band = np.asarray(ch.batch.grid.freqs_hz)[band]
@@ -386,13 +378,13 @@ def _readouts(fit: Any, pay: dict[str, Any], args: dict[str, Any], uid: str) -> 
     exp_b = e_h.detach().cpu().numpy()[:, band]
     centres, errs = _third_octave_err(f_band, obs_b, exp_b)
     ok, ek, fk = _order_sums(fh, o_h, e_h, fl_h)
-    out["heldout"] = dict(
+    spec = ARM_SPEC[fh.arm]
+    out = dict(
+        convention=convention,
         n_cells=n_cells,
         nyquist_ok=ch.meta["nyquist_ok"],
         v1=w_sum / n_cells,
-        v2=fh.data_value() / n_cells
-        if ARM_SPEC[fit.arm]["cw"] or ARM_SPEC[fit.arm]["sl"]
-        else None,
+        v2=fh.data_value() / n_cells if spec["cw"] or spec["sl"] else None,
         v3=float(np.mean(np.abs(errs))),
         third_octave_hz=centres,
         third_octave_err_db=errs,
@@ -400,6 +392,38 @@ def _readouts(fit: Any, pay: dict[str, Any], args: dict[str, Any], uid: str) -> 
         order_exp=ek,
         order_floor=fk,
     )
+    return out, exp_b, f_band
+
+
+def _readouts(fit: Any, pay: dict[str, Any], args: dict[str, Any], uid: str) -> dict[str, Any]:
+    """Readouts of a fit: everything compared with observed power or with another
+    arm (``fit_orders``, S3 floor check, ``heldout`` V1-V4, the spectra file for
+    ``D_fn``) in the mean-power convention; a median-centred arm also keeps its
+    forward's (median) held-out readouts under ``heldout_median``."""
+    import numpy as np
+
+    from experiments.likelihood_revision.objective import Fit
+
+    cc = fit.case
+    e_fit, fl_fit = fit.expected_mic_mean(), fit.floor_mic_mean()
+    exp_k, fl_k = _order_sums(fit, e_fit, fl_fit)
+    median = fit.spec["centre"] == "median"
+    n_off = int(cc.batch.power.shape[1]) * (
+        int(cc.batch.power.shape[-1]) - int(fit.groups.band_idx.size)
+    )
+    out: dict[str, Any] = dict(
+        convention="mean",
+        factor_one_cells=n_off if median else None,
+        fit_orders=dict(exp=exp_k, floor=fl_k),
+        floor_check=_floor_check(cc, fl_fit),
+        min_rotor_rps=float(np.min(cc.frame_rps)),
+        band_hz=cc.meta["band_hz"],
+    )
+    ch = _case(cc.case, "heldout", args["device"])
+    fh = Fit.from_payload(ch, fit.arm, pay)
+    out["heldout"], exp_b, f_band = _heldout_readouts(fh, ch, "mean")
+    if median:
+        out["heldout_median"] = _heldout_readouts(fh, ch, "median")[0]
     spec_dir = Path(args["out"]) / "spectra"
     spec_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
@@ -441,6 +465,44 @@ def cmd_spectra(args: argparse.Namespace) -> int:
         n += 1
         print(f"{p.stem}: fit_db added", flush=True)
     print(f"added fit_db to {n} spectra")
+    return 0
+
+
+def cmd_readout(args: argparse.Namespace) -> int:
+    """Recompute the readouts of existing fit units from their stored payloads (one
+    forward on the fit and held-out frames, no optimisation) and rewrite each
+    unit's ``readouts`` in place, the previous ones kept as ``readouts_v1``;
+    median-centred units also gain ``payload.sl.mean_power_offsets_db``."""
+    from experiments.likelihood_revision.objective import Fit
+
+    fits = Path(args.fits)
+    n = 0
+    for p in sorted((fits / "raw").glob("*.json")):
+        if args.only and p.stem not in args.only:
+            continue
+        row = json.loads(p.read_text())
+        if (args.case and row["case"] not in args.case) or (
+            args.arms and row["arm"] not in args.arms
+        ):
+            continue
+        t0 = time.time()
+        fit = Fit.from_payload(_case(row["case"], "fit", args.device), row["arm"], row["payload"])
+        new = _readouts(fit, row["payload"], dict(device=args.device, out=str(fits)), row["uid"])
+        row.setdefault("readouts_v1", row["readouts"])
+        row["readouts"] = new
+        if fit.spec["sl"] and fit.spec["centre"] == "median":
+            row["payload"]["sl"]["mean_power_offsets_db"] = fit.mean_power_offsets_db()
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(_finite(row)))
+        tmp.replace(p)
+        n += 1
+        print(f"{p.stem}: readouts rewritten ({time.time() - t0:.0f} s)", flush=True)
+        if args.push:
+            for path in (p, fits / "spectra" / f"{p.stem}.npz"):
+                r = subprocess.run([sys.executable, "scripts/r2sync.py", "push", str(path)])
+                if r.returncode:
+                    print(f"!! push {path} failed ({r.returncode})", flush=True)
+    print(f"rewrote the readouts of {n} units")
     return 0
 
 
@@ -1101,24 +1163,62 @@ OP_RANGE_DB = 30.0
 STATIC_OP_MIN = 1e-2
 
 
+def _mean_offsets_db(pay: dict[str, Any]) -> Any:
+    """Per class (:data:`.groups.CLASS_NAMES`) the dB a median-centred arm's level
+    adds to become the mean power, ``4.3429 (v_class + v_c(kind))``, plus the
+    line kind's ``4.3429 v_c`` as the last entry; ``None`` for mean-centred arms.
+    From ``payload.sl.mean_power_offsets_db`` or, for older units, ``payload.sl``."""
+    import numpy as np
+
+    from experiments.likelihood_revision import groups as GR
+
+    sl = pay.get("sl") or {}
+    if sl.get("centre") != "median":
+        return None
+    vc = np.asarray((sl.get("common") or {}).get("v_c") or [0.0, 0.0], dtype=np.float64)
+    if "mean_power_offsets_db" in sl:
+        db = np.asarray(sl["mean_power_offsets_db"]["db"], dtype=np.float64)
+    else:
+        v = np.asarray(sl["v_all"], dtype=np.float64)
+        kinds = np.asarray([GR.LINE if c.startswith("line") else GR.GAP for c in GR.CLASS_NAMES])
+        db = 10.0 / math.log(10.0) * 0.5 * (v + vc[kinds])
+    return np.append(db, 10.0 / math.log(10.0) * 0.5 * vc[GR.LINE])
+
+
 def _op_point(pay: dict[str, Any], f_op: float) -> dict[str, Any]:
     """The fit at rotor speed ``f_op``: ``sigma_nu(f_op)``, the order-sum aerodynamic
-    line level ``L_k`` (dB) and the floor at each control frequency (dB)."""
+    line level ``L_k`` (dB) and the floor at each control frequency (dB), in the
+    mean-power convention (median-centred arms: :func:`_mean_offsets_db` added,
+    ``L_k`` with its line class, the floor with the gap class whose octave holds
+    the control frequency or, outside the gap octaves, the line kind's ``v_c``)."""
     import numpy as np
+
+    from experiments.likelihood_revision import groups as GR
 
     pr = pay["params"]
     sh, fl = pr["shaft"], pr["floor"]
     lx = math.log10(f_op / float(sh.get("f_ref_rev_s", 80.0)))
     p = np.asarray(pr["profile_aero_db"], dtype=np.float64) + 10.0 * float(pr["alpha_aero"]) * lx
     level = 10.0 * np.log10(np.sum(10.0 ** (p / 10.0), axis=0))
-    f = np.maximum(np.asarray(fl["ctrl_hz"], dtype=np.float64), float(fl.get("b_f_lo_hz", 30.0)))
+    ctrl = np.asarray(fl["ctrl_hz"], dtype=np.float64)
+    f = np.maximum(ctrl, float(fl.get("b_f_lo_hz", 30.0)))
     b = float(fl["b0"]) + float(fl["b1"]) * np.log2(f / float(fl.get("b_f_ref_hz", 2000.0)))
     s = float(fl["static_rel"])
     gain = 10.0 * np.log10(10.0 ** (b * lx) + s) if s >= STATIC_OP_MIN else 10.0 * b * lx
+    floor = np.asarray(fl["ctrl_db"], dtype=np.float64) + gain
+    off = _mean_offsets_db(pay)
+    if off is not None:
+        level = level + off[GR._line_class(np.arange(1, level.size + 1))]
+        octave = np.floor(np.log2(ctrl / GR.OCTAVE_BASE_HZ)).astype(np.int64)
+        inside = (octave >= 0) & (octave < GR.N_OCTAVES)
+        floor = floor + np.where(
+            inside, off[len(GR.ORDER_GROUPS) + np.clip(octave, 0, GR.N_OCTAVES - 1)], off[-1]
+        )
     return dict(
         sigma_nu=float(sh["sigma_nu_rad_s"]) * 10.0 ** (float(sh["a_sigma"]) * lx),
         level_db=level.tolist(),
-        floor_db=(np.asarray(fl["ctrl_db"], dtype=np.float64) + gain).tolist(),
+        floor_db=floor.tolist(),
+        median_offsets_added=off is not None,
     )
 
 
@@ -1232,6 +1332,8 @@ def _summarize_group(
                 laws=_laws(pr),
                 prior_z=_prior_z(pr),
                 op=_op_point(r["payload"], f_op),
+                median_readouts=(r["payload"].get("sl") or {}).get("centre") == "median"
+                and r["readouts"].get("convention") != "mean",
                 nu_classes=nu.get("classes"),
                 nu=nu.get("nu"),
                 sigma_c=[math.exp(x) for x in sc["log_sigma_c"]] if sc else None,
@@ -1551,6 +1653,11 @@ def _short(uid: str) -> str:
     return uid.split("__", 2)[-1]
 
 
+def _dag(g: dict[str, Any]) -> str:
+    """``†`` when a restart's readouts are still in the median convention."""
+    return "†" if any(x["median_readouts"] for x in g["restarts"]) else ""
+
+
 def _a1(g: dict[str, Any]) -> str:
     return f"{g['restarts_within_0p5db_and_sensible']}/{g['n_fits']}"
 
@@ -1581,8 +1688,8 @@ def _compact_lines(c: dict[str, Any]) -> list[str]:
                 f"{_f(cp['op_level_spread_median_db'], '.2f')} | "
                 f"{_f(cp['max_abs_z_median'], '.1f')} | "
                 f"{cp['law_caps']}{f' ({kinds})' if kinds else ''} | "
-                f"{_f(cp['pedestal_caps_median'], '.1f')} | {_f(cp['v1_median'], '.4f')} | "
-                f"{_f(cp['v3_median'], '.2f')} | {_f(cp['v4_median'], '.2f')} | "
+                f"{_f(cp['pedestal_caps_median'], '.1f')} | {_f(cp['v1_median'], '.4f')}{_dag(g)} | "
+                f"{_f(cp['v3_median'], '.2f')}{_dag(g)} | {_f(cp['v4_median'], '.2f')}{_dag(g)} | "
                 f"{_a1(g)} | {_a1c(g)} |"
             )
     return lines
@@ -1778,7 +1885,13 @@ def _write_fits_md(fits: Path, out: dict[str, Any], cross_flight: list[dict[str,
         "best restart, the O0 reference, or both flights). Verdict columns: sigma_nu(f_op) "
         "median [max - min]; op-level spread = median pairwise |dL_k| between restarts. Pairwise "
         "restart tables in summary_detail.md. Cross-arm and cross-flight tables: clean = the "
-        "S3c-clean control frequencies of the reference (both flights).",
+        "S3c-clean control frequencies of the reference (both flights). Median-centred arms "
+        "(SL2zp) fit the median spectrum; their L_k and floor here are in the mean-power "
+        "convention: L_k + 4.3429 (v + v_c) of the order's line class and kind, the floor at a "
+        "control frequency + that of the gap class whose octave (31.25 Hz x 2^o, o = 0..7) "
+        "holds it, or + 4.3429 v_c(line) where no gap octave covers it (30 Hz, 8 kHz). "
+        "† on V1-V4: some restart's readouts are still in the median convention (rerun "
+        "`lr_fit.py readout`).",
         "",
     ]
     detail = ["# Fits: per-restart readouts (spec § Readouts)", ""]
@@ -1921,8 +2034,9 @@ def _detail_tables(units: list[tuple[str, str, dict[str, Any]]]) -> list[str]:
         lines.append(
             f"| {arm} | {opt} | {per(rs, 'alpha_aero')} | {per(rs, 'alpha_motor')} | "
             f"{per(rs, 'b0')} | {per(rs, 'b1')} | {per(rs, 'sigma_nu_80')} | "
-            f"{per(rs, 'a_sigma')} | {per(rs, 'log_s')} | {per(rs, 'v1', '.5g')} | "
-            f"{per(rs, 'v2', '.5g')} | {per(rs, 'v3', '.2f')} | {per(rs, 'v4', '.2f')} | "
+            f"{per(rs, 'a_sigma')} | {per(rs, 'log_s')} | {per(rs, 'v1', '.5g')}{_dag(g)} | "
+            f"{per(rs, 'v2', '.5g')} | {per(rs, 'v3', '.2f')}{_dag(g)} | "
+            f"{per(rs, 'v4', '.2f')}{_dag(g)} | "
             f"{per(rs, 's_per_eval', '.2f')} |"
         )
     lines += [
@@ -2044,12 +2158,20 @@ def main(argv: list[str] | None = None) -> int:
     xp.add_argument("--fits", default=str(ROOT / "fits"))
     xp.add_argument("--case", nargs="+", choices=CASES, default=None)
     xp.add_argument("--device", default="cuda")
+    rp = sub.add_parser("readout", help="recompute the readouts of existing fit units in place")
+    rp.add_argument("--fits", default=str(ROOT / "fits"))
+    rp.add_argument("--case", nargs="+", choices=CASES, default=None)
+    rp.add_argument("--arms", nargs="+", default=None)
+    rp.add_argument("--only", nargs="*", default=None, help="unit ids")
+    rp.add_argument("--device", default="cuda")
+    rp.add_argument("--push", action="store_true", help="push each rewritten unit to R2")
     args = ap.parse_args(argv)
     return dict(
         probe=cmd_probe,
         fit=cmd_fit,
         dispersion=cmd_dispersion,
         spectra=cmd_spectra,
+        readout=cmd_readout,
         summarize=cmd_summarize,
     )[args.cmd](args)
 

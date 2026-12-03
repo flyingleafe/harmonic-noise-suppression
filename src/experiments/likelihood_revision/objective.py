@@ -23,7 +23,12 @@ the flat vector, so never moved and their prior terms constant; ``b0``/``b1``
 are set in :meth:`PinnedV4Model.values` (the low-edge exponent ``b0 + b1
 log2(30/2000) < 0`` has no softplus edge coordinate). ``SL2zp`` is ``SL2p``
 with every level AR(1) log gain centred at 0 (median-one gains, level
-``centre="median"``) instead of ``-v/2``.
+``centre="median"``) instead of ``-v/2``: its forward is the MEDIAN spectrum.
+Every readout (:meth:`Fit.expected_mic_mean`, :meth:`Fit.floor_mic_mean`,
+:meth:`Fit.whittle_cells`) defaults to the MEAN-power convention, the
+forward times ``exp((v + v_c)/2)`` of each cell's frame-level group
+(:meth:`Fit.mean_power_factor`); ``convention="median"`` gives the forward.
+The fit itself is untouched.
 
 ``log nu`` per class (:data:`.groups.CLASS_NAMES`) and ``log sigma_c`` per
 kind are extra parameters in box coordinates ``lo + (hi - lo) sigmoid(v)``
@@ -626,13 +631,45 @@ class Fit:
         with torch.no_grad():
             return float(sum(float(self.data_term(sl)) for sl in self._chunks()))
 
-    def whittle_cells(self) -> tuple[float, int]:
-        """``(sum_c [I/L + log L], n_cells)``: the UNWEIGHTED cell Whittle."""
+    def mean_power_factor(self) -> Tensor | None:
+        """``(n_c, F)`` per-cell factor from a ``centre="median"`` arm's forward (the
+        median spectrum) to the mean power: ``exp((v + v_c)/2)`` of the cell's
+        frame-level group (:func:`.level.group_mean_log_offset`, the grouping of
+        :func:`.level.level_nll`); cells in no group (off the band) keep 1.
+        ``None`` for mean-centred arms."""
+        from . import level as LV
+
+        if self.spec["centre"] != "median":
+            return None
+        with torch.no_grad():
+            off = LV.group_mean_log_offset(self.layout, self.sl_hyper(), common=self.spec["common"])
+            b = self.case.batch
+            fac = torch.ones(b.power.shape[1:], dtype=torch.float64, device=self.device)
+            fac[:, self.band_idx] = torch.exp(
+                off[torch.as_tensor(self.cell_fg, device=self.device)]
+            )
+        return fac
+
+    def _factor(self, batch: MD.SupportBatch | None, convention: str) -> Tensor | None:
+        if convention not in ("mean", "median"):
+            raise ValueError(f"convention must be 'mean' or 'median', got {convention!r}")
+        if convention == "median" or self.spec["centre"] != "median":
+            return None
+        if batch is not None and batch is not self.case.batch:
+            raise ValueError("the mean-power factor is defined on the case's own frames only")
+        return self.mean_power_factor()
+
+    def whittle_cells(self, *, convention: str = "mean") -> tuple[float, int]:
+        """``(sum_c [I/L + log L], n_cells)``: the UNWEIGHTED cell Whittle, ``L`` in
+        the mean-power convention (or the forward with ``convention="median"``)."""
+        fac = self._factor(None, convention)
         tot = 0.0
         with torch.no_grad():
             for sl in self._chunks():
                 sub = self._sub(sl)
                 lam = self.model.forward(sub).index_select(-1, self.band_idx)
+                if fac is not None:
+                    lam = lam * fac[sl].index_select(-1, self.band_idx)
                 obs = sub.power.index_select(-1, self.band_idx)
                 tot += float((obs / lam + torch.log(lam)).sum())
         return tot, int(self.case.batch.n_cells)
@@ -840,23 +877,32 @@ class Fit:
             ]
         )
 
-    def expected_mic_mean(self, batch: MD.SupportBatch | None = None) -> Tensor:
-        """``(n_c, F)`` mic-mean expected spectrum of ``batch`` (default: the case's)."""
+    def expected_mic_mean(
+        self, batch: MD.SupportBatch | None = None, *, convention: str = "mean"
+    ) -> Tensor:
+        """``(n_c, F)`` mic-mean expected spectrum of ``batch`` (default: the case's),
+        mean-power convention unless ``convention="median"`` (see the module notes)."""
         b = self.case.batch if batch is None else batch
+        fac = self._factor(batch, convention)
         n = int(b.power.shape[1])
         step = CHUNK_BLOCKS * GR.BLOCK_FRAMES
         with torch.no_grad():
-            return torch.cat(
+            e = torch.cat(
                 [
                     self.model.forward(self._sub(slice(i, min(i + step, n)), b)).mean(dim=0)
                     for i in range(0, n, step)
                 ]
             )
+        return e if fac is None else e * fac
 
-    def floor_mic_mean(self, batch: MD.SupportBatch | None = None) -> Tensor:
+    def floor_mic_mean(
+        self, batch: MD.SupportBatch | None = None, *, convention: str = "mean"
+    ) -> Tensor:
         """``(n_c, F)`` the floor-only part (one floor + static share) of the
-        mic-mean expectation (the floor carries no geometry weight)."""
+        mic-mean expectation (the floor carries no geometry weight), in the same
+        convention as :meth:`expected_mic_mean`."""
         b = self.case.batch if batch is None else batch
+        fac = self._factor(batch, convention)
         assert b.rate_work is not None
         n = int(b.power.shape[1])
         step = CHUNK_BLOCKS * GR.BLOCK_FRAMES
@@ -865,7 +911,29 @@ class Fit:
             for i in range(0, n, step):
                 parts = self.model.components(b.rate_work[:, i : min(i + step, n)])
                 out.append((parts["floor"] + parts["floor_s"]) * self.model.grid.transfer_power)
-        return torch.cat(out)
+        e = torch.cat(out)
+        return e if fac is None else e * fac
+
+    def mean_power_offsets_db(self) -> dict[str, Any]:
+        """Per class ``10 log10 e^((v_class + v_c(kind))/2)`` dB: what a median-centred
+        level adds to become the mean power."""
+        with torch.no_grad():
+            h = self.sl_hyper()
+            v = torch.exp(h["sl_log_v"]).cpu().numpy()
+            vc = (
+                torch.exp(h["sl_common"][0::2]).cpu().numpy()
+                if self.spec["common"]
+                else np.zeros(2)
+            )
+        kinds = [GR.LINE if c.startswith("line") else GR.GAP for c in GR.CLASS_NAMES]
+        db = [
+            10.0 / math.log(10.0) * 0.5 * (float(v[i]) + float(vc[k])) for i, k in enumerate(kinds)
+        ]
+        return dict(
+            classes=list(GR.CLASS_NAMES),
+            db=db,
+            rule="4.3429 (v_class + v_c(kind)) dB added to a median-centred level gives the mean power",
+        )
 
     # ── export ──
     def payload(self) -> dict[str, Any]:
@@ -919,9 +987,10 @@ class Fit:
             if "log_sigma_c" in self.extra
             else None
         )
-        pay["sl"] = (
-            dict(self.sl_amplitude(), centre=self.spec["centre"]) if self.spec["sl"] else None
-        )
+        sl = dict(self.sl_amplitude(), centre=self.spec["centre"]) if self.spec["sl"] else None
+        if sl is not None and self.spec["centre"] == "median":
+            sl["mean_power_offsets_db"] = self.mean_power_offsets_db()
+        pay["sl"] = sl
         return pay
 
     @classmethod
