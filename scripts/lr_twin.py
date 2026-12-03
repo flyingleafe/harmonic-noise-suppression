@@ -93,6 +93,33 @@ COMMON_V_LOW = 0.02 * math.exp(-2.0)
 #: would flag every truth start otherwise.
 BASIN_SE = 5.0
 BASIN_NATS = 1.0
+#: ``recover`` (added 2026-12-03): twin S (sanitized truth), seed 0, every
+#: optimiser from the real fits' data-driven start (restart 0) and the spec's
+#: perturbed starts 1-3; per-fit deadlines on an A100-class GPU.
+RECOVER_VARIANT = "S"
+RECOVER_ARMS = ("O0", "SL2")
+RECOVER_OPTIMISERS = ("lbfgs", "adam")
+RECOVER_RESTARTS = (0, 1, 2, 3)
+RECOVER_DEADLINE_S = dict(d3set=45 * 60.0, nov18=60 * 60.0, md2=120 * 60.0)
+#: (key, column label) of the recovery table.
+RECOVERY_METRICS = (
+    ("d_objective", "Δobj"),
+    ("d_fn_db", "D_fn dB"),
+    ("b0", "b0"),
+    ("b1", "b1"),
+    ("log_static", "ln s"),
+    ("alpha_a", "α_a"),
+    ("log_sigma_nu80", "ln σν(80)"),
+    ("a_sigma", "a_σ"),
+    ("floor_med_db", "floor med"),
+    ("floor_max_db", "floor max"),
+    ("lines_med_db", "lines"),
+    ("log_s2p_med", "ln σ²φ"),
+    ("log_w_med", "ln Wφ"),
+    ("n_capped", "caps"),
+)
+_STOP_SHORT = dict(rtol="R", max_iter="M", deadline="D", steps="S", line_search_failed="L",
+                   nonfinite="N", step_tolerance="T")  # fmt: skip
 
 
 def _git() -> str | None:
@@ -556,6 +583,155 @@ def cmd_polish(args: argparse.Namespace) -> int:
     return _run(_only(units, args.only), _polish_worker, out, args)
 
 
+# ── recover: a sensible truth (twin S) from the real-fit starts ─────────────
+
+
+def _recovery_readout(fit: Any, pay: dict[str, Any], truth: Any, pay_t: dict[str, Any]) -> dict:
+    """Errors of the fit against the twin's truth (both :class:`.objective.Fit`
+    on the same case, so their floor means coincide): shared laws (signed),
+    in-band floor controls, visible aero line levels and phase pedestal of the
+    visible orders (visible at the truth: line over floor >= 3 dB on the fit
+    frames, ``lr_fit._visible``), and the S1 cap count (``lr_fit._sense``)."""
+    import lr_fit as LF
+    import numpy as np
+
+    cc = fit.case
+    pr, pt = pay["params"], pay_t["params"]
+    exp_k, fl_k = LF._order_sums(truth, truth.expected_mic_mean(), truth.floor_mic_mean())
+    vis = LF._visible(exp_k, fl_k, int(pay_t["pool"]["k_max"]))
+    vi = np.asarray(vis, dtype=np.int64) - 1
+    lo, hi = (float(v) for v in cc.meta["band_hz"])
+    f_ctrl = np.asarray(pr["floor"]["ctrl_hz"], dtype=np.float64)
+    in_band = (f_ctrl >= lo) & (f_ctrl <= hi)
+    d_floor = np.abs(
+        np.asarray(pr["floor"]["ctrl_db"], dtype=np.float64)
+        - np.asarray(pt["floor"]["ctrl_db"], dtype=np.float64)
+    )[in_band]
+
+    def arr(p: dict[str, Any], *keys: str) -> Any:
+        v: Any = p
+        for k in keys:
+            v = v[k]
+        return np.asarray(v, dtype=np.float64)
+
+    d_lines = np.abs(arr(pr, "profile_aero_db") - arr(pt, "profile_aero_db"))[..., vi]
+    d_s2 = np.abs(np.log(arr(pr, "pedestal", "sigma2_phase") / arr(pt, "pedestal", "sigma2_phase")))
+    d_w = np.abs(
+        np.log(arr(pr, "pedestal", "width_phase_hz") / arr(pt, "pedestal", "width_phase_hz"))
+    )
+    row = dict(payload=pay, readouts=dict(band_hz=cc.meta["band_hz"],
+                                          floor_check=dict(model_minus_gap_db=[]),
+                                          min_rotor_rps=float(np.min(cc.frame_rps))))  # fmt: skip
+    sense = LF._sense(row, vis)
+
+    def med(x: Any) -> float | None:
+        return float(np.median(x)) if np.size(x) else None
+
+    sh, sht = pr["shaft"], pt["shaft"]
+    return dict(
+        b0=float(pr["floor"]["b0"]) - float(pt["floor"]["b0"]),
+        b1=float(pr["floor"]["b1"]) - float(pt["floor"]["b1"]),
+        log_static=math.log(pr["floor"]["static_rel"] / pt["floor"]["static_rel"]),
+        alpha_a=float(pr["alpha_aero"]) - float(pt["alpha_aero"]),
+        # sigma_nu is stated at f_ref = 80 rev/s (payload shaft.f_ref_rev_s)
+        log_sigma_nu80=math.log(sh["sigma_nu_rad_s"] / sht["sigma_nu_rad_s"])
+        + float(sh["a_sigma"]) * math.log(80.0 / float(sh["f_ref_rev_s"]))
+        - float(sht["a_sigma"]) * math.log(80.0 / float(sht["f_ref_rev_s"])),
+        a_sigma=float(sh["a_sigma"]) - float(sht["a_sigma"]),
+        floor_med_db=med(d_floor),
+        floor_max_db=float(d_floor.max()) if d_floor.size else None,
+        lines_med_db=med(d_lines),
+        log_s2p_med=med(d_s2[vi]),
+        log_w_med=med(d_w[vi]),
+        n_capped=int(sense["n_capped"]),
+        cap_hits=sense["s1_hits"],
+        n_visible=int(vi.size),
+        visible_orders=[int(k) for k in vis],
+    )
+
+
+def _recover_worker(unit: Unit) -> dict[str, Any]:
+    import torch
+
+    from experiments.likelihood_revision import data as D
+    from experiments.likelihood_revision import objective as O
+    from experiments.likelihood_revision import optim as OP
+    from experiments.likelihood_revision import twin as T
+
+    prm = unit.params
+    torch.set_num_threads(int(prm["threads"]))
+    case, arm, opt, restart = prm["case"], prm["arm"], prm["optimiser"], int(prm["restart"])
+    dev = _device(prm["device"])
+    t0 = time.perf_counter()
+    cc = D.build_case(case, "fit", device=dev, twin=T.TwinSpec(RECOVER_VARIANT, 0))
+    planted = T.variant_payload(T.incumbent_payload(case), RECOVER_VARIANT)
+    truth = O.Fit.from_payload(cc, arm, planted)
+    x_truth = truth.get_flat()
+    obj_truth = float(truth.value_and_grad()[0])
+    pay_truth = truth.payload()
+    t_build = time.perf_counter() - t0
+    # restart 0: the data-driven start of the real fits; 1-3: the spec's perturbed starts
+    fit = O.Fit(cc, arm, init=OP.restart_init(cc, arm, restart))
+    t1 = time.perf_counter()
+    deadline = RECOVER_DEADLINE_S[case] * float(prm["deadline_scale"])
+    rec = OP.run(fit, opt, deadline_s=deadline)
+    fit.record = {k: v for k, v in rec.items() if k != "trace"}
+    t_fit = time.perf_counter() - t1
+    pay = fit.payload()
+    x = fit.get_flat()
+    d_fn = _spectrum_rms_db(fit, x_truth, x)
+    return dict(
+        uid=unit.uid,
+        case=case,
+        arm=arm,
+        optimiser=opt,
+        restart=restart,
+        twin=dict(variant=RECOVER_VARIANT, seed=0),
+        objective=float(rec["final_objective"]),
+        objective_truth=obj_truth,
+        d_objective=float(rec["final_objective"]) - obj_truth,
+        d_fn_db=d_fn,
+        termination=rec["termination"],
+        converged=bool(rec["converged"]),
+        record={k: v for k, v in rec.items() if k != "trace"},
+        trace=rec["trace"],
+        errors=_recovery_readout(fit, pay, truth, pay_truth),
+        names=[(str(n), int(s)) for n, s in fit.names()],
+        flat=_np(x),
+        flat_truth=_np(x_truth),
+        payload=pay,
+        payload_truth=pay_truth,
+        planted_payload=planted,
+        timings=dict(build_s=t_build, fit_s=t_fit, wall_s=time.perf_counter() - t0),
+        device=str(dev),
+        git=prm["git"],
+    )
+
+
+def cmd_recover(args: argparse.Namespace) -> int:
+    git = _git()
+    units = [
+        Unit(
+            uid=f"{case}__{arm}__{opt}__v{RECOVER_VARIANT}__r{r}",
+            params=dict(
+                case=case,
+                arm=arm,
+                optimiser=opt,
+                restart=r,
+                device=args.device,
+                deadline_scale=args.deadline_scale,
+                threads=args.threads,
+                git=git,
+            ),
+        )  # fmt: skip
+        for case in args.cases
+        for arm in args.arms
+        for opt in RECOVER_OPTIMISERS
+        for r in RECOVER_RESTARTS
+    ]
+    return _run(_only(units, args.only), _recover_worker, args.out / "recover", args)
+
+
 # ── probe: the cost of one Hessian ───────────────────────────────────────────
 
 
@@ -659,6 +835,31 @@ def _basin(
         if m.any():
             out[g] = float(np.median(d[sl][m]))
     return out
+
+
+def _recovery_summary(out: Path) -> dict[str, Any]:
+    """``{case: {arm: {optimiser: {restarts: {r: metrics}, spread: {metric: max - min}}}}}``
+    of the ``recover`` units (:data:`RECOVERY_METRICS`)."""
+    if not (out / "recover").exists():
+        return {}
+    order = {c: i for i, c in enumerate(TWIN_CASES)}
+    res: dict[str, Any] = {}
+    rows = sorted(_load(out / "recover"), key=lambda r: (order.get(r["case"], 99), r["arm"]))
+    for r in rows:
+        m = dict(r["errors"], d_objective=r["d_objective"], d_fn_db=r["d_fn_db"],
+                 termination=r["termination"], iterations=r["record"]["iterations"])  # fmt: skip
+        cell = res.setdefault(r["case"], {}).setdefault(r["arm"], {})
+        cell.setdefault(r["optimiser"], dict(restarts={}, spread={}))["restarts"][
+            str(r["restart"])
+        ] = m
+    for arms in res.values():
+        for opts in arms.values():
+            for c in opts.values():
+                c["restarts"] = dict(sorted(c["restarts"].items()))
+                for key, _ in RECOVERY_METRICS:
+                    v = [x[key] for x in c["restarts"].values() if x.get(key) is not None]
+                    c["spread"][key] = float(max(v) - min(v)) if len(v) > 1 else None
+    return res
 
 
 def _top(d: dict[str, float], n: int = 3) -> dict[str, float]:
@@ -993,6 +1194,7 @@ def summarize(out: Path) -> dict[str, Any]:
     )
     return dict(
         cells=cells,
+        recovery=_recovery_summary(out),
         verdicts=verdicts,
         prior_dominated_cw_data_o0=shifts,
         basin_left=basin_left,
@@ -1164,6 +1366,32 @@ def summary_md(s: dict[str, Any]) -> str:
                 f"{' '.join(a['class_names'][i].removeprefix('line_') for i in idx)} | "
                 f"{col(a['v'])} | {col(a['rho'])} | {col(a['phi'])} | {fp} | {fg} | {_pf(a)} |"
             )
+    if s.get("recovery"):
+        L += ["", "## Recovery of a sensible truth (twin S, seed 0)", "",
+              "Per restart r0/r1/r2/r3 (r0 = the real fits' data-driven start), then (spread "
+              "max − min). Δobj = final − truth objective (nats); D_fn = rms dB of the expected "
+              "spectrum against the truth's on the fit frames; signed errors of b0, b1, ln s, α_a,"
+              " ln σ_ν(80), a_σ; median / max |dB| of in-band floor controls; median |dB| of "
+              "visible aero line levels; median |ln ratio| of σ²_φ, W_φ of visible orders; "
+              "coordinates at a cap/edge. Stop: R rtol, M max_iter, D deadline, S steps, "
+              "L line search, N nonfinite, T step tol.", "",
+              "| case · arm · opt | stop | " + " | ".join(lab for _, lab in RECOVERY_METRICS)
+              + " |", "|---|---|" + "--:|" * len(RECOVERY_METRICS)]  # fmt: skip
+        for case, arms in s["recovery"].items():
+            for arm, opts in arms.items():
+                for opt, c in opts.items():
+                    rs = c["restarts"]
+                    stop = "".join(
+                        _STOP_SHORT.get(rs[k]["termination"], "?") if k in rs else "·"
+                        for k in map(str, RECOVER_RESTARTS)
+                    )
+                    cells = []
+                    for key, _ in RECOVERY_METRICS:
+                        vals = "/".join(
+                            _f(rs[k][key]) if k in rs else "·" for k in map(str, RECOVER_RESTARTS)
+                        )
+                        cells.append(f"{vals} ({_f(c['spread'].get(key))})")
+                    L.append(f"| {case} · {arm} · {opt} | {stop} | " + " | ".join(cells) + " |")
     L += ["", "## Restarts and basin", ""]
     for case, arms in s["cells"].items():
         for arm, c in arms.items():
@@ -1377,6 +1605,7 @@ def main() -> int:
         ("hess", TWIN_CASES, TWIN_ARMS, HESS_SEEDS),
         ("polish", TWIN_CASES, TWIN_ARMS, SEEDS),
         ("summarize", TWIN_CASES, TWIN_ARMS, SEEDS),
+        ("recover", TWIN_CASES, RECOVER_ARMS, SEEDS),
         ("real", REAL_CASES, REAL_ARMS, SEEDS),
     ):
         p = sub.add_parser(name)
@@ -1410,6 +1639,7 @@ def main() -> int:
         fit=cmd_fit,
         hess=cmd_hess,
         polish=cmd_polish,
+        recover=cmd_recover,
         summarize=cmd_summarize,
         real=cmd_real,
     )[args.cmd](args)
