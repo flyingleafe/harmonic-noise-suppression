@@ -66,6 +66,11 @@ the level weights from :func:`start_relative_qsl`: normalized dispersion
 at the **unfitted** O0p natural start on the training frames. Replays on
 held-out frames must use that saved record, not measure dispersion again.
 
+``QSLrelpwParity`` (amendment 33) changes only the held width template of
+``QSLrelpw``: its ordinary held width on blade multiples and the independent
+two-blade DREGON A0 bench odd-order median on nonmultiples. This is a
+transferred diagnostic assumption, not a measured flight width.
+
 ``O1pw`` (amendment 22): ``O1``'s counted Whittle score (``kappa`` weights,
 ``M_eff = 1``) with ``QSLpw``'s pinned laws and held widths, i.e. ``QSLpw``
 with every level weight ``eta = 1`` structurally: no pilot, no dispersion
@@ -120,6 +125,7 @@ __all__ = [
     "cw_group_term",
     "cw2_block_term",
     "held_width",
+    "held_width_for",
     "measure_qsl",
     "natural_from_payload",
     "natural_start",
@@ -129,14 +135,11 @@ __all__ = [
     "start_relative_qsl",
 ]
 
-ARMS = (
-    "O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u", "O0p", "SL2p", "SL2up",
-    "SL2zp", "QSL", "QSLp", "QSLpw", "QSLrelpw", "O1pw",
-)  # fmt: skip
 _BASE = dict(
     weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False,
     pinned=False, centre="mean", qsl=False, held_width=False, start_relative=False,
 )  # fmt: skip
+_RELATIVE_HELD = dict(_BASE, qsl=True, pinned=True, held_width=True, start_relative=True)
 ARM_SPEC: dict[str, dict[str, Any]] = {
     "O0": dict(_BASE, weight="a"),
     "O0u": dict(_BASE, weight="a", uncapped=True),
@@ -155,9 +158,13 @@ ARM_SPEC: dict[str, dict[str, Any]] = {
     "QSL": dict(_BASE, qsl=True),
     "QSLp": dict(_BASE, qsl=True, pinned=True),
     "QSLpw": dict(_BASE, qsl=True, pinned=True, held_width=True),
-    "QSLrelpw": dict(_BASE, qsl=True, pinned=True, held_width=True, start_relative=True),
+    "QSLrelpw": _RELATIVE_HELD,
     "O1pw": dict(_BASE, pinned=True, held_width=True),
+    "QSLrelpwParity": dict(
+        _RELATIVE_HELD, width_template="blade_nonmultiple", parent_target="QSLrelpw"
+    ),
 }
+ARMS = tuple(ARM_SPEC)
 #: The pinned arms' speed laws: the prior centres (natural values).
 PINNED_LAWS = dict(
     alpha_a=V4.ALPHA_AERO[0], alpha_m=V4.ALPHA_MOTOR[0], b0=V4.B0[0], b1=V4.B1[0],
@@ -170,6 +177,13 @@ HELD_WIDTH_RULE = (
     "W_phi,k held at the prior median of the independent bench half-normal, "
     "v4_priors.width_scale(k) x flight_v4.HALFNORMAL_MEDIAN (C_W x 0.6745); a prior value, "
     "not a measured width"
+)
+_NONBLADE_WIDTH_HZ = 19.910885360030825
+_PARITY_WIDTH_RULE = (
+    "For orders k=1..K, W_phi,k is the ordinary held bench half-normal prior median "
+    "when k % blades == 0, otherwise the DREGON A0 clean bench odd-order median. "
+    "Uses the case's actual blade count. Bench evidence is two-bladed only; "
+    "this transferred diagnostic template is not a measured flight width."
 )
 #: Flat-vector groups of the SL level hyperparameters (:mod:`.level`), in order.
 SL_KEYS = ("sl_log_v", "sl_logit_rho", "sl_log_phi", "sl_common")
@@ -288,14 +302,60 @@ def held_width(k_max: int) -> np.ndarray:
     return V4.width_scale(np.arange(1, int(k_max) + 1)) * FV.HALFNORMAL_MEDIAN
 
 
-class HeldWidthPinnedV4Model(PinnedV4Model):
-    """:class:`PinnedV4Model` with every ``W_phi,k`` at :func:`held_width` exactly
-    (``u_W`` is ignored by the forward and the prior; :class:`Fit` holds it out
-    of the flat vector at the held values' coordinates)."""
+def held_width_for(case: CruiseCase, arm: str) -> np.ndarray:
+    """The arm's fixed aerodynamic phase-pedestal widths on this case's orders."""
+    k_max = int(case.data.k_max)
+    widths = held_width(k_max)
+    if ARM_SPEC[arm].get("width_template") == "blade_nonmultiple":
+        widths[np.arange(1, k_max + 1) % case.data.blades != 0] = _NONBLADE_WIDTH_HZ
+    return widths
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+
+def _held_width_record(case: CruiseCase, arm: str, widths: list[float]) -> dict[str, Any]:
+    record: dict[str, Any] = dict(
+        width_phase_hz=list(widths),
+        coord="u_W",
+        rule=HELD_WIDTH_RULE,
+        c_w_hz=float(V4.C_W),
+        halfnormal_median=FV.HALFNORMAL_MEDIAN,
+        measured=False,
+    )
+    spec = ARM_SPEC[arm]
+    if spec.get("width_template") == "blade_nonmultiple":
+        record.update(
+            template=spec["width_template"],
+            rule=_PARITY_WIDTH_RULE,
+            blades=int(case.data.blades),
+            provenance=dict(
+                parent_target=spec["parent_target"],
+                nonblade_width_hz=_NONBLADE_WIDTH_HZ,
+                path="results/noise_v4/phase_width/summary.json",
+                git_blob="ab7531dab766f0c8a8e7ecd78486e860cbf269dc",
+                statistic="parity.odd.median",
+                bench="DREGON A0 clean",
+                blades=2,
+                n=94,
+                n_above_order_40=15,
+                n_recordings=20,
+            ),
+        )
+    return record
+
+
+class HeldWidthPinnedV4Model(PinnedV4Model):
+    """:class:`PinnedV4Model` with fixed ``W_phi,k`` (default: :func:`held_width`).
+    ``u_W`` is ignored by the forward and prior; :class:`Fit` holds it out of
+    the flat vector at the fixed values' coordinates."""
+
+    def __init__(
+        self, *args: Any, held_width_hz: np.ndarray | Tensor | None = None, **kwargs: Any
+    ) -> None:
         super().__init__(*args, **kwargs)
-        self.held_width_hz = self.k_a.new_tensor(held_width(int(self.k_a.numel())))
+        if held_width_hz is None:
+            held_width_hz = held_width(int(self.k_a.numel()))
+        self.held_width_hz = torch.as_tensor(
+            held_width_hz, dtype=self.k_a.dtype, device=self.k_a.device
+        )
 
     def width_phase(self) -> Tensor:
         return self.held_width_hz
@@ -414,13 +474,17 @@ class Fit:
         else:
             cls = UncappedV4Model if self.spec["uncapped"] else FV.FlightV4Model
         held: tuple[str, ...] = ()
+        model_kw: dict[str, Any] = {}
         if self.spec["held_width"]:
             if not self.spec["pinned"] or self.spec["uncapped"]:
                 raise ValueError(f"arm {arm}: held widths are defined for capped pinned arms only")
-            w = held_width(int(case.data.k_max))
+            w = held_width_for(case, arm)
             start["u_W"] = _uncapped(_under(w, V4.W_MAX_HZ), V4.W_MAX_HZ)
+            model_kw["held_width_hz"] = w
             cls, held = HeldWidthPinnedV4Model, ("u_W",)
-        self.model = cls(case.data, case.measured, kappa=0.0, init=start, free_phase_pedestal=True)
+        self.model = cls(
+            case.data, case.measured, kappa=0.0, init=start, free_phase_pedestal=True, **model_kw
+        )
         #: Model coordinates held out of the flat vector (never moved): the pinned
         #: laws and, for the ``held_width`` arms, ``u_W``.
         self.pinned = (PINNED_KEYS if self.spec["pinned"] else ()) + held
@@ -525,7 +589,7 @@ class Fit:
             raise ValueError(f"qsl phi must be {self.groups.n_classes} finite values >= 1: {phi}")
         eta = 1.0 / phi
         if self.spec["start_relative"]:
-            _check_relative_qsl(self.case, qsl, phi, eta)
+            _check_relative_qsl(self.case, self.arm, qsl, phi, eta)
             qsl = deepcopy(qsl)
         *_, fg_cls = self._init_frame_groups(w, m)
         self.qsl = dict(qsl, phi=phi.tolist(), eta=eta.tolist())
@@ -1145,17 +1209,15 @@ class Fit:
             else (None if self.qsl is None else dict(self.qsl))
         )
         pay["held_width"] = (
-            dict(
-                width_phase_hz=held_width(int(self.case.data.k_max)).tolist(),
-                coord="u_W",
-                rule=HELD_WIDTH_RULE,
-                c_w_hz=float(V4.C_W),
-                halfnormal_median=FV.HALFNORMAL_MEDIAN,
-                measured=False,
-            )
+            _held_width_record(self.case, self.arm, pay["params"]["pedestal"]["width_phase_hz"])
             if self.spec["held_width"]
             else None
         )
+        if self.spec.get("width_template") == "blade_nonmultiple":
+            pay["params"]["pedestal"]["source"]["phase"] = (
+                "sigma2 fitted per order with the usual cap; W fixed by the transferred "
+                "held_width template; gamma = W (1 - e^-sigma2) / sigma2"
+            )
         return pay
 
     @classmethod
@@ -1168,16 +1230,27 @@ class Fit:
         qsl: dict[str, Any] | None = None,
     ) -> Fit:
         """``arm`` at ``payload``'s parameters; a QSL arm takes ``qsl`` or else the
-        payload's own ``qsl`` record. A QSLrelpw payload retains its frozen record."""
-        if ARM_SPEC[arm]["qsl"]:
+        payload's own ``qsl`` record. Normalized-start arms retain their frozen record.
+        This uses the standard capped coordinates; replay an exact natural
+        endpoint (including an active variance bound) via :class:`.profiled.Profiled`.
+        """
+        spec = ARM_SPEC[arm]
+        if spec["qsl"]:
             saved = payload.get("qsl")
-            if ARM_SPEC[arm]["start_relative"] and payload.get("arm") == arm:
+            if spec["start_relative"] and payload.get("arm") == arm:
                 if qsl is not None and qsl != saved:
-                    raise ValueError("cannot replace a QSLrelpw payload's frozen weights")
+                    raise ValueError(f"cannot replace a {arm} payload's frozen weights")
                 qsl = saved
             elif qsl is None:
                 qsl = saved
-        init = coords_from_natural(natural_from_payload(payload), arm)
+        nat = natural_from_payload(payload)
+        init = coords_from_natural(nat, arm)
+        if payload.get("arm") == arm and spec.get("width_template") == "blade_nonmultiple":
+            w = held_width_for(case, arm)
+            if not np.array_equal(nat["W"], w) or payload.get("held_width") != _held_width_record(
+                case, arm, w.tolist()
+            ):
+                raise ValueError(f"{arm} payload does not match the frozen held-width template")
         return cls(case, arm, init=init, qsl=qsl)
 
 
@@ -1209,7 +1282,7 @@ def _weights_sha256(phi: list[float], eta: list[float]) -> str:
 
 
 def _check_relative_qsl(
-    case: CruiseCase, qsl: dict[str, Any], phi: np.ndarray, eta: np.ndarray
+    case: CruiseCase, arm: str, qsl: dict[str, Any], phi: np.ndarray, eta: np.ndarray
 ) -> None:
     if (
         qsl.get("weight_source") != "normalized_start"
@@ -1219,13 +1292,13 @@ def _check_relative_qsl(
         or qsl.get("fit_split") != "fit"
         or {"pilot_unit", "pilot_payload_sha256"} & qsl.keys()
     ):
-        raise ValueError("QSLrelpw requires normalized_start weights from this case's fit split")
+        raise ValueError(f"{arm} requires normalized_start weights from this case's fit split")
     if (
         qsl.get("classes") != list(GR.CLASS_NAMES)
         or qsl.get("eta") != eta.tolist()
         or qsl.get("weights_sha256") != _weights_sha256(phi.tolist(), eta.tolist())
     ):
-        raise ValueError("QSLrelpw frozen class weights do not match their fingerprint")
+        raise ValueError(f"{arm} frozen class weights do not match their fingerprint")
 
 
 def _relative_data_sha256(case: CruiseCase) -> str:
@@ -1263,7 +1336,7 @@ def _relative_data_sha256(case: CruiseCase) -> str:
 
 
 def start_relative_qsl(case: CruiseCase) -> dict[str, Any]:
-    """Freeze QSLrelpw weights from one training forward at the O0p natural start.
+    """Freeze normalized-start QSL weights from one training forward at the O0p natural start.
 
     No optimizer, no fitted pilot, and no access to held-out frames. The record
     contains the normalized estimator and the legacy diagnostic on the same

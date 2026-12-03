@@ -186,6 +186,49 @@ def test_original_starts_are_preserved(tiny_case) -> None:
                                       OB.held_width(int(tiny_case.data.k_max)))  # fmt: skip
 
 
+def test_parity_profile_raw_gate_and_natural_heldout_replay(tiny_case) -> None:
+    arm = "QSLrelpwParity"
+    qsl = OB.start_relative_qsl(tiny_case)
+    prof = PR.Profiled(tiny_case, qsl, arm=arm)
+    parent = PR.Profiled(tiny_case, qsl, arm="QSLrelpw", check_start=False)
+    assert prof.names() == parent.names()
+    x = prof.get_x()
+    prof.set_x(x, hierarchy=prof.raw_hierarchy)
+    value, grad = prof.value_and_grad()
+    assert value == pytest.approx(prof.start_original, rel=1e-12)
+    assert grad.shape == x.shape and np.isfinite(grad).all()
+    width = OB.held_width(int(tiny_case.data.k_max))
+    width[::2] = 19.910885360030825
+    x[-width.size :] = np.log([0.15, 0.45, 1.2, 2.0])
+    prof.set_x(x)
+    pay = prof.fit.payload()
+    heldout = D.build_case("nov18", "heldout", device="cpu")
+    replay = PR.Profiled(heldout, pay["qsl"], arm=arm, check_start=False)
+    replay.set_x(x, hierarchy=prof.hierarchy())
+    with torch.no_grad():
+        s2 = prof.model.s2P().numpy()
+        gamma = width * (-np.expm1(-s2)) / s2
+        np.testing.assert_array_equal(replay.model.width_phase().numpy(), width)
+        assert torch.equal(replay.model.gP(), prof.model.gP())
+        np.testing.assert_allclose(replay.model.gP().numpy(), gamma, rtol=1e-14)
+        np.testing.assert_array_equal(
+            pay["params"]["pedestal"]["gamma_phase_hz"], prof.model.gP().numpy()
+        )
+    standard = OB.Fit.from_payload(heldout, arm, pay, qsl=pay["qsl"])
+    np.testing.assert_array_equal(standard.model.width_phase().numpy(), width)
+    np.testing.assert_allclose(standard.model.gP().detach().numpy(), gamma, rtol=1e-14)
+    bad = dict(pay, held_width=dict(pay["held_width"], width_phase_hz=width[::-1].tolist()))
+    with pytest.raises(ValueError, match="frozen held-width template"):
+        OB.Fit.from_payload(heldout, arm, bad)
+    # A natural endpoint at the cap is replayed in natural, not standard, coordinates.
+    x[-width.size] = PR.LN_S2P_CAP
+    prof.set_x(x)
+    replay.set_x(x, hierarchy=prof.hierarchy())
+    with torch.no_grad():
+        assert torch.equal(replay.model.gP(), prof.model.gP())
+        assert float(replay.model.s2P()[0]) == V4.PHASE_SIGMA2_MAX
+
+
 class _Quad:
     """Diagonal quadratic with a bounded last coordinate (the metric's interface)."""
 

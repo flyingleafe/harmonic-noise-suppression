@@ -47,6 +47,10 @@ process and passed unchanged to held-out readouts. No fitted pilot is read or
 optimized. Units ``<case>__QSLrelpw__lbfgsb__r<k>``, default output
 ``profiled-relative``. To screen r0 and conditionally promote r1 in one process,
 use ``lr_profiled_cohort.py --arm QSLrelpw``.
+
+``--arm QSLrelpwParity`` (amendment 33): the same normalized-start weights
+with a separately held non-blade width and an independently built diagonal
+metric. The r0 screen writes to ``profiled-relative-parity``.
 """
 
 from __future__ import annotations
@@ -70,7 +74,8 @@ import lr_fit as LF  # noqa: E402
 from utils.gridrun import Unit, add_gridrun_args, gridrun_from_args  # noqa: E402
 
 ROOT = LF.ROOT
-ARMS = ("QSLpw", "O1pw", "QSLrelpw")
+RELATIVE_ARMS = ("QSLrelpw", "QSLrelpwParity")
+ARMS = ("QSLpw", "O1pw", *RELATIVE_ARMS)
 METRICS = ("diagonal", "matched")
 #: The supported ``(arm, metric)`` targets: output directory and unit id.
 OUTS = {
@@ -78,17 +83,20 @@ OUTS = {
     ("QSLpw", "matched"): ROOT / "profiled-matched",
     ("O1pw", "diagonal"): ROOT / "profiled-o1pw",
     ("QSLrelpw", "diagonal"): ROOT / "profiled-relative",
+    ("QSLrelpwParity", "diagonal"): ROOT / "profiled-relative-parity",
 }
 UIDS = {
     ("QSLpw", "diagonal"): "{case}__QSLpw__lbfgsb__r{restart}",
     ("QSLpw", "matched"): "{case}__QSLpw__lbfgsb-matched__r{restart}",
     ("O1pw", "diagonal"): "{case}__O1pw__lbfgsb__r{restart}",
     ("QSLrelpw", "diagonal"): "{case}__QSLrelpw__lbfgsb__r{restart}",
+    ("QSLrelpwParity", "diagonal"): "{case}__QSLrelpwParity__lbfgsb__r{restart}",
 }
 SCORES = dict(
     QSLpw="QSL: level weights eta = 1/phi per class from the fixed O0p L-BFGS r0 pilot",
     O1pw="counted Whittle (O1 kappa weights): every level weight eta = 1 structurally; no pilot",
     QSLrelpw="QSL: level weights from the normalized training-start measurement; no fitted pilot",
+    QSLrelpwParity="QSL: same normalized-start level weights; blade/non-blade held widths",
 )
 #: Receipt keys of the per-case metric record (any matrix stays in the case's files).
 RECEIPT_KEYS = dict(
@@ -189,7 +197,7 @@ def _metric(
     """The case's solver coordinates (``kind`` diagonal or matched) for ``arm``:
     computed at the restart-0 (data-driven) start or read back from
     ``<out>/metric/`` after checking its arm, reference and pilot (QSLpw) or
-    exact frozen weight and training data identities (QSLrelpw). Matched
+    exact frozen weight and training data identities (normalized-start arms). Matched
     metrics also check case, coordinate names, array hashes and the factor.
     """
     import numpy as np
@@ -201,7 +209,7 @@ def _metric(
     x_ref = ref.get_x()
     sha = PR._sha(dict(x=x_ref))
     provenance: dict[str, Any] = {}
-    if arm == "QSLrelpw":
+    if arm in RELATIVE_ARMS:
         assert qsl is not None
         identity = {k: qsl[k] for k in ("weights_sha256", "fit_data_sha256")}
         provenance.update(identity, weight_source=qsl["weight_source"])
@@ -307,7 +315,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
             pilot_payload_sha256=qsl["pilot_payload_sha256"],
             rule="fixed training O0p L-BFGS r0 of the case",
         )
-    elif arm == "QSLrelpw":
+    elif arm in RELATIVE_ARMS:
         qsl = _relative_qsl(case, device)
         qsl_source = {k: qsl[k] for k in RELATIVE_SOURCE_KEYS}
     init = OP.restart_init(cc, arm, restart)
@@ -380,7 +388,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
         )
     if not exact:
         raise RuntimeError(f"{unit.uid}: held-out model is not at the fit's natural values")
-    if arm == "QSLrelpw":
+    if arm in RELATIVE_ARMS:
         assert prof.fit.qsl is not None and fh.fit.qsl is not None
         if any(fh.fit.qsl[k] != prof.fit.qsl[k]
                for k in ("weights_sha256", "classes", "phi", "eta")):  # fmt: skip
@@ -432,7 +440,7 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
             ),  # fmt: skip
             metric=dict(
                 {k: metric[k] for k in RECEIPT_KEYS[kind]},
-                **({"weights_sha256": metric["weights_sha256"]} if arm == "QSLrelpw" else {}),
+                **({"weights_sha256": metric["weights_sha256"]} if arm in RELATIVE_ARMS else {}),
                 file=str(_metric_files(case, kind, out)[0].relative_to(out)),
                 wall_s_this_unit=metric_s,
             ),
@@ -444,6 +452,11 @@ def _fit_worker(unit: Unit) -> dict[str, Any]:
                 unit="Hz",
                 rule=hw["rule"],
                 measured=False,
+                **(
+                    {k: hw[k] for k in ("template", "blades", "provenance")}
+                    if arm == "QSLrelpwParity"
+                    else {}
+                ),
             ),  # fmt: skip
             heldout_rebuild="exact natural values (profiled.Profiled.set_x with the fit's "
             "hierarchy), checked equal",
@@ -536,11 +549,13 @@ def cmd_fit(args: argparse.Namespace) -> int:
         for c in args.case:
             if not (fits / "raw" / f"{PILOT.format(case=c)}.json").is_file():
                 raise SystemExit(f"no pilot {fits}/raw/{PILOT.format(case=c)}.json")
-    elif args.arm == "QSLrelpw" and args.jobs != 1:
-        raise SystemExit("QSLrelpw requires --jobs 1 to freeze one weight record per case")
+    elif args.arm in RELATIVE_ARMS and args.jobs != 1:
+        raise SystemExit(f"{args.arm} requires --jobs 1 to freeze one weight record per case")
     code = 0
     for u in _units(args):
-        summary = f"summary-{u.params['case']}.json" if args.arm == "QSLrelpw" else "summary.json"
+        summary = (
+            f"summary-{u.params['case']}.json" if args.arm in RELATIVE_ARMS else "summary.json"
+        )
         res = gridrun_from_args(args, [u], _fit_worker, out, summary_name=summary,
                                 summarize=lambda rows: dict(n_units=len(rows)))  # fmt: skip
         code = max(code, res.exit_code)
@@ -561,11 +576,13 @@ def main(argv: list[str] | None = None) -> int:
     fp = sub.add_parser("fit", help="units = case x restart (profiled L-BFGS-B)")
     fp.add_argument("--arm", choices=ARMS, default="QSLpw",
                     help="target: QSLpw (default, fitted pilot), O1pw (counted Whittle), "
-                    "or QSLrelpw (normalized training start)")  # fmt: skip
+                    "QSLrelpw (normalized training start), or QSLrelpwParity "
+                    "(normalized training start, blade/non-blade widths)")  # fmt: skip
     fp.add_argument("--metric", choices=METRICS, default="diagonal",
                     help="solver coordinates: diagonal scale (default) or matched (amendment 19)")  # fmt: skip
     fp.add_argument("--case", nargs="+", choices=CASES, required=True)
-    fp.add_argument("--restarts", nargs="+", type=int, default=[0, 1])
+    fp.add_argument("--restarts", nargs="+", type=int,
+                    help="restart indices (default: 0 for the parity screen, otherwise 0 1)")  # fmt: skip
     fp.add_argument("--device", default="cuda")
     fp.add_argument("--threads", type=int, default=4)
     fp.add_argument("--deadline-min", type=float, default=DEADLINE_MIN)
@@ -581,6 +598,8 @@ def main(argv: list[str] | None = None) -> int:
     fp.add_argument("--push", action="store_true", help="r2sync push each unit's files")
     add_gridrun_args(fp, jobs=1)
     args = ap.parse_args(argv)
+    if args.restarts is None:
+        args.restarts = [0] if args.arm == "QSLrelpwParity" else [0, 1]
     return dict(fit=cmd_fit)[args.cmd](args)
 
 

@@ -133,7 +133,8 @@ _QSL = dict(phi=np.linspace(1.0, 25.0, 13).tolist())
 @pytest.mark.parametrize("arm", OB.ARMS)
 def test_gradient_matches_finite_differences(tiny_case, relative_qsl, arm: str) -> None:
     """Every arm, with frozen dispersions for the QSL arms."""
-    qsl = relative_qsl if arm == "QSLrelpw" else (_QSL if OB.ARM_SPEC[arm]["qsl"] else None)
+    spec = OB.ARM_SPEC[arm]
+    qsl = relative_qsl if spec["start_relative"] else (_QSL if spec["qsl"] else None)
     fit = OB.Fit(tiny_case, arm, qsl=qsl)
     names = [n for n, _ in fit.names()]
     assert ("log_nu" in names) == OB.ARM_SPEC[arm]["cw"]
@@ -425,6 +426,41 @@ def test_qslpw_held_width_invariant(tiny_case) -> None:
         assert base is not None and init is not None
         np.testing.assert_array_equal(init["u_s2P"], base["u_s2P"])
         assert not np.allclose(base["u_W"], init["u_W"])
+
+
+@pytest.mark.parametrize("blades,nonblade", [(2, [0, 2]), (3, [0, 1, 3])])
+def test_parity_width_changes_the_mean_through_nonblade_pedestals(
+    tiny_case, blades, nonblade
+) -> None:
+    from dataclasses import replace
+
+    from experiments.likelihood_revision import optim as OP
+
+    case = replace(tiny_case, data=replace(tiny_case.data, blades=blades))
+    qsl = OB.start_relative_qsl(case)
+    natural = OB.natural_start(case)
+    width = OB.held_width(int(case.data.k_max))
+    width[nonblade] = 19.910885360030825
+    natural.update(W=width, s2P=np.array([0.65, 0.34, 1.3, 1.1]))
+    init = OB.coords_from_natural(natural, "QSLp")
+    parent = OB.Fit(case, "QSLrelpw", init=init, qsl=qsl)
+    trial = OB.Fit(case, "QSLrelpwParity", init=init, qsl=qsl)
+    explicit = OB.Fit(case, "QSLp", init=init, qsl=qsl)
+    torch.testing.assert_close(trial.get_flat(), parent.get_flat(), rtol=0, atol=0)
+    np.testing.assert_array_equal(trial.model.width_phase().numpy(), width)
+    got, original = trial.expected_mic_mean(), parent.expected_mic_mean()
+    assert float((got - original).abs().max()) > 1e-4 * float(original.max())
+    torch.testing.assert_close(
+        got, explicit.expected_mic_mean(), rtol=1e-11, atol=1e-12 * float(got.max())
+    )
+    blade = np.arange(1, width.size + 1) % blades == 0
+    with torch.no_grad():
+        assert torch.equal(trial.model.pedestal()[blade], parent.model.pedestal()[blade])
+    a, b = (OP.restart_init(case, arm, 1) for arm in (parent.arm, trial.arm))
+    assert a is not None and b is not None
+    np.testing.assert_array_equal(a["u_s2P"], b["u_s2P"])
+    restarted = OB.Fit(case, "QSLp", init=b, qsl=qsl)
+    torch.testing.assert_close(restarted.model.width_phase(), T(width), rtol=1e-14, atol=0)
 
 
 def test_relative_qsl_is_train_only_and_takes_no_step(tiny_case, relative_qsl, monkeypatch) -> None:

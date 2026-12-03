@@ -40,6 +40,8 @@ no pilot and no ``qsl`` record.
 ``QSLrelpw`` (amendment 26) instead keeps QSL's score, with the class weights
 frozen at a normalized training-start measurement (no fitted pilot). It uses
 the same reduction, priors and bounds as ``QSLpw``.
+``QSLrelpwParity`` uses the same representation and frozen weights as
+``QSLrelpw``, with only the held width template changed.
 
 :func:`diag_metric` is an optimisation-only diagonal scaling (not a Hessian
 estimate for uncertainty): Rademacher probes of central differences of the
@@ -89,7 +91,9 @@ __all__ = [
 
 ARM = "QSLpw"
 #: Targets with the same physical constraints and profiled coordinates.
-PROFILED_ARMS = (ARM, "O1pw", "QSLrelpw")
+PROFILED_ARMS = (
+    ARM, "O1pw", *(a for a in OB.ARMS if OB.ARM_SPEC[a]["start_relative"])
+)  # fmt: skip
 OPTIMISER = "lbfgsb"
 LN_S2P_CAP = math.log(V4.PHASE_SIGMA2_MAX)
 #: ``(reduced name, model key, unit)``; ``ln_sigma2_phase`` is no model key (``ell``).
@@ -149,9 +153,8 @@ def _sha(arrays: dict[str, Any]) -> str:
 
 
 class Profiled:
-    """``QSLpw`` (default), ``O1pw`` or ``QSLrelpw`` on ``case`` in reduced
-    coordinates. ``qsl`` is the target's frozen dispersion record for either
-    QSL arm and ``None`` for ``O1pw``.
+    """A held-width target on ``case`` in reduced coordinates (default ``QSLpw``).
+    ``qsl`` is the target's frozen dispersion record, or ``None`` for ``O1pw``.
 
     ``init``: the ORIGINAL arm's start coordinates (:func:`.optim.restart_init`;
     ``None`` is restart 0). The original :class:`.objective.Fit` is built at that
@@ -171,8 +174,6 @@ class Profiled:
     ) -> None:
         if arm not in PROFILED_ARMS:
             raise ValueError(f"arm must be one of {PROFILED_ARMS}, got {arm!r}")
-        if arm == "O1pw" and qsl is not None:
-            raise ValueError(f"arm {arm} takes no qsl record")
         self.case, self.arm = case, arm
         self.fit = OB.Fit(case, arm, init=init, qsl=qsl)
         orig = self.fit.model
@@ -183,7 +184,8 @@ class Profiled:
         self.start_original = self.fit.value() if check_start else None
         ell = torch.log(orig.s2P().detach()).clone().requires_grad_(True)
         model = NaturalPhaseModel(case.data, case.measured, kappa=0.0, init=raw,
-                                  free_phase_pedestal=True, ell=ell)  # fmt: skip
+                                  free_phase_pedestal=True, ell=ell,
+                                  held_width_hz=orig.width_phase())  # fmt: skip
         for k, t in model.params.items():
             t.requires_grad_(k in ("p_a", "p_m", "z", "log_sigma_nu"))
         self.model = model

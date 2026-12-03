@@ -5,6 +5,8 @@ own ``summary.json`` / ``summary.md`` for one target per run: ``QSLpw`` uses
 the fixed O0p r0 pilot (``profiled``); ``O1pw`` uses unit level weights
 (``profiled-o1pw``); ``QSLrelpw`` uses normalized relative dispersions from
 one training forward at the unfitted O0p start (``profiled-relative``).
+``QSLrelpwParity`` keeps those weights and tests a separate held non-blade width
+against the original ``QSLrelpw`` r0 endpoints (``profiled-relative-parity``).
 
     python scripts/lr_profiled_summary.py --arm QSLpw \\
         --bounded results/likelihood_revision/profiled \\
@@ -13,6 +15,7 @@ one training forward at the unfitted O0p start (``profiled-relative``).
         --out results/likelihood_revision/profiled-verdict
     python scripts/lr_profiled_summary.py --arm O1pw
     python scripts/lr_profiled_summary.py --arm QSLrelpw
+    python scripts/lr_profiled_summary.py --arm QSLrelpwParity
 
 Per case with bounded units (and every expected case/start, reported missing
 when absent; nothing passes on absent data):
@@ -58,6 +61,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -69,18 +73,26 @@ import lr_fit as LF  # noqa: E402
 
 ROOT = LF.ROOT
 #: Bounded targets: default unit directory and objective.
+PARITY_ARM = "QSLrelpwParity"
+INCUMBENT_ARM = "QSLrelpw"
 TARGETS = {
     "QSLpw": ("profiled", "QSL: level weights from the fixed O0p r0 pilot dispersion"),
     "O1pw": (
         "profiled-o1pw",
         "counted Whittle (O1 kappa weights): every level weight 1; no pilot",
     ),
-    "QSLrelpw": (
+    INCUMBENT_ARM: (
         "profiled-relative",
         "empirical shape–level: normalized relative dispersions from one training forward "
         "at the unfitted O0p start; zero pilot optimiser evaluations",
     ),
+    PARITY_ARM: (
+        "profiled-relative-parity",
+        "QSL: normalized dispersions from the unfitted O0p start, holding different "
+        "widths for blade and non-blade orders; zero pilot optimiser evaluations",
+    ),
 }
+RELATIVE_ARMS = (INCUMBENT_ARM, PARITY_ARM)
 PILOT = "{case}__O0p__lbfgs__r0"
 ORIGINAL_UNIT = "{case}__QSLpw__lbfgs__r{restart}"
 #: Shared (non-held) laws of the pinned bounded targets with an amendment-20 SE.
@@ -89,6 +101,7 @@ SHARED_LAWS = ("log_sigma_nu",)
 PHI_CLOSE_RTOL = 1e-6
 EXPECT_CASES = ("md2", "nov18", "d3hover")
 EXPECT_RESTARTS = (0, 1)
+SCREEN_CASES = (*EXPECT_CASES, "nov22")
 
 
 def _sha(path: Path) -> str | None:
@@ -188,9 +201,8 @@ def _pilot(case: str, fits: list[dict[str, Any]], bounded: list[dict[str, Any]])
 
 def _relative_weights(row: dict[str, Any]) -> dict[str, Any]:
     """Report one cached start-forward receipt, not a fitted-pilot comparison."""
-    import math
 
-    qsl = row["payload"].get("qsl") or {}
+    qsl = (row.get("payload") or {}).get("qsl") or {}
     source = row.get("qsl_source") or {}
     metric = row.get("metric") or {}
     fields = (
@@ -331,7 +343,16 @@ def _case(
                     )
                     if arm == "QSLpw"
                     else dict(check="n/a (no fitted-pilot comparison)"),
-                    **({"relative_weights": _relative_weights(r)} if arm == "QSLrelpw" else {}),
+                    **({"relative_weights": _relative_weights(r)} if arm in RELATIVE_ARMS else {}),
+                    **(
+                        dict(
+                            convergence=cv,
+                            held_width=r.get("held_width"),
+                            has_heldout_spectrum="heldout" in spectra.get(x["uid"], {}),
+                        )
+                        if arm == PARITY_ARM
+                        else {}
+                    ),
                 )
             )
         present = {s["restart"] for s in starts}
@@ -467,6 +488,208 @@ def _a4(cases: dict[str, Any], bounded_dir: Path, curv: Path | None) -> list[dic
     return res
 
 
+def _parity_r0(root: Path, case: str, arm: str) -> tuple[dict[str, Any] | None, str]:
+    uid = f"{case}__{arm}__lbfgsb__r0"
+    path = root / "raw" / f"{uid}.json"
+    if not path.is_file():
+        return None, f"missing {path}"
+    try:
+        row = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        return None, f"cannot read {path}: {exc}"
+    if not isinstance(row, dict) or tuple(
+        row.get(k) for k in ("uid", "case", "arm", "optimiser", "restart")
+    ) != (uid, case, arm, "lbfgsb", 0):
+        return None, f"mismatched identity in {path}"
+    return row, ""
+
+
+def _parity_pair(
+    new: dict[str, Any], old: dict[str, Any], bounded: Path, incumbent: Path
+) -> dict[str, Any]:
+    """Identity-certified r0 diagnostics, without comparing objectives or solver scaling."""
+    import numpy as np
+
+    from experiments.noise_model import v4_priors as V4
+
+    qa, qb = _relative_weights(new), _relative_weights(old)
+    keys = ("weights_sha256", "fit_data_sha256", "start_sha256")
+    bad = [
+        k
+        for k in keys
+        if not isinstance(qa[k], str)
+        or len(qa[k]) != 64
+        or qa[k] != qb[k]
+        or any(c not in "0123456789abcdef" for c in qa[k])
+    ]
+    if any(q["check"] != "recorded (matching receipt hashes)" for q in (qa, qb)):
+        bad.append("normalized-start receipt")
+    out: dict[str, Any] = dict(
+        candidate=new["uid"], incumbent=old["uid"],
+        digests={k: dict(candidate=qa[k], incumbent=qb[k]) for k in keys},
+        check=f"unscored (missing or mismatched {', '.join(bad)})" if bad else "match",
+        d_fn_heldout_db=None,
+    )  # fmt: skip
+    if bad:
+        return out
+    try:
+        a, b = new["payload"], old["payload"]
+        blades, n = a["blades"], a["pool"]["k_max"]
+        if blades != b["blades"] or n != b["pool"]["k_max"] or blades < 1:
+            raise ValueError("paired blade count or order support differs")
+        params = []
+        for p in (a, b):
+            ped = p["params"]["pedestal"]
+            if ped["width_phase_hz"] != p["held_width"]["width_phase_hz"]:
+                raise ValueError("held width receipt and actual width differ")
+            params.append(np.asarray([
+                p["hierarchy"]["pbar_aero_db"], p["profiled"]["natural"]["ln_sigma2_phase"],
+                ped["sigma2_phase"], ped["width_phase_hz"],
+            ], dtype=np.float64))  # fmt: skip
+        if any(x.shape != (4, n) or not np.isfinite(x).all() for x in params):
+            raise ValueError("incomplete or nonfinite per-order values")
+        orders = np.arange(1, n + 1)
+        mask = orders % blades == 0
+        pa, la, sa, wa = params[0]
+        pb, lb, sb, wb = params[1]
+        out["blades"] = blades
+        out["order_changes"] = {
+            group: dict(
+                orders=orders[keep].tolist(),
+                delta_pbar_a_db=(pa - pb)[keep].tolist(),
+                delta_ln_sigma2_phase=(la - lb)[keep].tolist(),
+                candidate_widths_hz=np.unique(wa[keep]).tolist(),
+                incumbent_widths_hz=np.unique(wb[keep]).tolist(),
+                sigma2_phi_cap_hits=dict(
+                    candidate=int(np.sum(sa[keep] >= 0.99 * V4.PHASE_SIGMA2_MAX)),
+                    incumbent=int(np.sum(sb[keep] >= 0.99 * V4.PHASE_SIGMA2_MAX)),
+                ),
+                W_phi_cap_hits=dict(
+                    candidate=int(np.sum(wa[keep] >= 0.99 * V4.W_MAX_HZ)),
+                    incumbent=int(np.sum(wb[keep] >= 0.99 * V4.W_MAX_HZ)),
+                ),
+            )
+            for group, keep in (("blade", mask), ("nonblade", ~mask))
+        }
+    except (KeyError, ValueError) as exc:
+        out["order_changes_check"] = f"unscored ({exc})"
+    paths = [root / "spectra" / f"{r['uid']}.npz" for root, r in ((bounded, new), (incumbent, old))]
+    try:
+        with np.load(paths[0]) as a, np.load(paths[1]) as b:
+            sa, sb = a["heldout_db"], b["heldout_db"]
+            if (
+                not sa.size
+                or sa.shape != sb.shape
+                or not np.array_equal(a["freqs_hz"], b["freqs_hz"])
+                or not (np.isfinite(sa).all() and np.isfinite(sb).all())
+            ):
+                raise ValueError("paired held-out spectra differ in support or are nonfinite")
+            out["d_fn_heldout_db"] = float(np.sqrt(np.mean((sa.astype(np.float64) - sb) ** 2)))
+    except (OSError, KeyError, ValueError) as exc:
+        out["spectra_check"] = f"unscored ({exc})"
+    return out
+
+
+def _parity_screen(cases: dict[str, Any], bounded: Path, incumbent: Path) -> dict[str, Any]:
+    import numpy as np
+
+    pairs, ends, baselines = {}, {}, {}
+    unavailable, failures = [], []
+    for case in SCREEN_CASES:
+        new, why_new = _parity_r0(bounded, case, PARITY_ARM)
+        old, why_old = _parity_r0(incumbent, case, INCUMBENT_ARM)
+        if new is not None:
+            ends[case] = new
+        pair: dict[str, Any] = (
+            _parity_pair(new, old, bounded, incumbent)
+            if new is not None and old is not None
+            else dict(check=f"unscored ({why_new or why_old})", d_fn_heldout_db=None)
+        )
+        pairs[case] = pair
+        if pair["check"] == "match":
+            baselines[case] = old
+        if (
+            pair["check"] != "match"
+            or pair["d_fn_heldout_db"] is None
+            or "order_changes" not in pair
+        ):
+            unavailable.append(f"{case}: paired r0 diagnostics")
+        c = cases.get(case, {})
+        starts = c.get("groups", {}).get("lbfgsb", {}).get("starts", [])
+        s = next((s for s in starts if new is not None and s["uid"] == new["uid"]), None)
+        if s is None or new is None:
+            unavailable.append(f"{case}: r0 or best O0 missing")
+            continue
+        # A1c for the single-start screen, not agreement with a later perturbation.
+        fo = new["readouts"]["fit_orders"]
+        vis = LF._visible(fo["exp"], fo["floor"], new["payload"]["pool"]["k_max"])
+        self_dfn = 0.0 if s["has_heldout_spectrum"] else None
+        senses = dict(sense=LF._sense(new, vis), d_fn_db=self_dfn)
+        pair["screen"] = gate = dict(
+            uid=new["uid"],
+            strict=(new.get("convergence") or {}).get("converged"),
+            d_fn_to_r0_db=self_dfn,
+            a1c_failures=LF._a1c_failures(senses),
+            o0_reference=c["reference"]["uid"],
+        )
+        if gate["strict"] is None:
+            unavailable.append(f"{case}: strict stationarity record missing")
+        elif gate["strict"] is not True:
+            failures.append(f"{case}: strict stationarity")
+        if gate["a1c_failures"]:
+            failures.append(f"{case}: A1c")
+        for v in ("v3", "v4"):
+            ref = c["reference"][v]
+            d = None if s[v] is None or ref is None else s[v] - ref
+            gate[f"d_{v}_db"] = d
+            gate[f"a2_{v}"] = (
+                "unscored"
+                if d is None or not math.isfinite(d)
+                else ("pass" if d <= LF.A2_MARGIN_DB else "fail")
+            )
+            if gate[f"a2_{v}"] != "pass":
+                (failures if gate[f"a2_{v}"] == "fail" else unavailable).append(f"{case}: A2 {v}")
+
+    nov = ("nov18", "nov22")
+    missing: dict[str, Any] = dict(
+        check="unscored (missing or mismatched November r0 pair)",
+        n_orders=0,
+        orders=[],
+        rms_db=None,
+    )
+    native = LF._a4_profile(*(ends[c] for c in nov)) if all(c in ends for c in nov) else missing
+    fixed = missing
+    if all(c in baselines and "order_changes" in pairs[c] for c in nov):
+        base = LF._a4_profile(*(baselines[c] for c in nov))
+        ks = np.asarray(base["orders"], dtype=int)
+        ps = [np.asarray(ends[c]["payload"]["hierarchy"]["pbar_aero_db"]) for c in nov]
+        fixed = dict(base, incumbent_rms_db=base["rms_db"], rms_db=None,
+                     check="unscored (empty or unavailable incumbent order scope)")  # fmt: skip
+        if ks.size and min(p.size for p in ps) >= ks[-1]:
+            d = ps[1][ks - 1] - ps[0][ks - 1]
+            if np.isfinite(d).all():
+                rms = float(np.sqrt(np.mean(d**2)))
+                fixed.update(rms_db=rms, nov22_minus_nov18_db=d.tolist(),
+                             check="pass" if rms <= LF.A4_PROFILE_DB else "fail")  # fmt: skip
+    for label, result in (("native", native), ("incumbent common orders", fixed)):
+        if (
+            not result["n_orders"]
+            or result["rms_db"] is None
+            or not math.isfinite(result["rms_db"])
+        ):
+            unavailable.append(f"A4 profile: {label}")
+        elif result["check"] != "pass":
+            failures.append(f"A4 profile: {label}")
+    return dict(
+        incumbent=str(incumbent), pairs=pairs, a2_margin_db=LF.A2_MARGIN_DB,
+        a4_threshold_db=LF.A4_PROFILE_DB, native_profile=native, fixed_profile=fixed,
+        a4_endpoints={c: ends[c]["uid"] for c in nov if c in ends},
+        a4_incumbent_endpoints={c: baselines[c]["uid"] for c in nov if c in baselines},
+        promotion="unscored" if unavailable else "do not promote" if failures else "promote",
+        unavailable=unavailable, failures=failures,
+    )  # fmt: skip
+
+
 def _md(v: dict[str, Any]) -> str:
     f = LF._f
     lines = [
@@ -520,7 +743,7 @@ def _md(v: dict[str, Any]) -> str:
                     f"{s['phi']['check']} | {f(pe, 'd')} / {f(s['cost']['metric_evaluations'], 'd')} / "
                     f"{f(s['cost']['fit_evaluations'], 'd')} |"
                 )
-    if v["arm"] == "QSLrelpw":
+    if v["arm"] in RELATIVE_ARMS:
         lines += [
             "",
             "Normalized weights: one training forward at the unfitted O0p start per weight "
@@ -540,6 +763,48 @@ def _md(v: dict[str, Any]) -> str:
                         f"{w['training_forward_s'] if w['training_forward_s'] is not None else '-'} | "
                         f"{'unknown' if reused is None else 'yes' if reused else 'no'} | {w['check']} |"
                     )
+    if (screen := v.get("parity_screen")) is not None:
+        lines += [
+            "",
+            f"### Amendment 33 r0 screen: {screen['promotion']}",
+            "",
+            "Pairing requires identical normalized-start weight, O0p-start and training-data "
+            "digests to the original QSLrelpw r0. The candidate has its own diagonal metric.",
+            "",
+            "| Case | Pair | Held-out D_fn vs incumbent (dB) | A2 V3 / V4 |",
+            "|---|---|--:|---|",
+        ]
+        for case, p in screen["pairs"].items():
+            gate = p.get("screen", {})
+            notes = "; ".join(
+                p[k] for k in ("check", "spectra_check", "order_changes_check") if k in p
+            )
+            lines.append(
+                f"| {case} | {notes} | {f(p['d_fn_heldout_db'], '.4f')} | "
+                f"{gate.get('a2_v3', 'unscored')} / {gate.get('a2_v4', 'unscored')} |"
+            )
+        for label, k in (
+            ("native", "native_profile"),
+            ("incumbent common orders", "fixed_profile"),
+        ):
+            p = screen[k]
+            ref = (
+                f"; original r0 RMS {f(p['incumbent_rms_db'], '.3f')} dB"
+                if "incumbent_rms_db" in p
+                else ""
+            )
+            lines.append(f"- November A4 profile ({label}): {f(p['rms_db'], '.3f')} dB over "
+                         f"{p['n_orders']} orders, {p['check']}{ref}.")  # fmt: skip
+        lines += [
+            f"A2 requires each held-out loss delta ≤ {screen['a2_margin_db']:.2f} dB; "
+            f"both nonempty November scopes must have RMS ≤ {screen['a4_threshold_db']:g} dB.",
+            "",
+            "Order IDs, per-order changes in pbar and ln phase variance, and cap counts by "
+            "blade group are in JSON. This is a profile screen, not a shaft-law certificate.",
+        ]
+        for k in ("failures", "unavailable"):
+            if screen[k]:
+                lines.append(f"- {k.capitalize()}: {', '.join(screen[k])}")
     if v["a4"]:
         lines += ["", "A4 (nov22 vs nov18), one endpoint pair for the profile and law gates:", ""]
         for x in v["a4"]:
@@ -582,13 +847,16 @@ def main(argv: list[str] | None = None) -> int:
     prefix, objective = TARGETS[args.arm]
     bounded = Path(args.bounded) if args.bounded else ROOT / prefix
     out = Path(args.out) if args.out else ROOT / f"{prefix}-verdict"
-    relative = args.arm == "QSLrelpw"
+    parity = args.arm == PARITY_ARM
+    relative = args.arm in RELATIVE_ARMS
     expected = args.expect
     if expected is None:
-        expected = (*EXPECT_CASES, "nov22") if relative else EXPECT_CASES
+        expected = SCREEN_CASES if relative else EXPECT_CASES
     restarts = args.restarts
     if restarts is None:
         restarts = (0,) if relative else EXPECT_RESTARTS
+    if parity and (set(expected) != set(SCREEN_CASES) or tuple(restarts) != (0,)):
+        ap.error(f"--arm {PARITY_ARM} screens exactly {', '.join(SCREEN_CASES)} at r0")
     fits = Path(args.fits)
     curv = Path(args.curvature) if args.curvature else None
     present = {
@@ -601,7 +869,9 @@ def main(argv: list[str] | None = None) -> int:
     v = dict(arm=args.arm, objective=objective, bounded=str(bounded), fits=str(fits),
              curvature=str(curv) if curv else None,
              expected=dict(cases=expected, restarts=restarts),
-             cases=cases, a4=_a4(cases, bounded, curv))  # fmt: skip
+             cases=cases, a4=[] if parity else _a4(cases, bounded, curv))  # fmt: skip
+    if parity:
+        v["parity_screen"] = _parity_screen(cases, bounded, ROOT / TARGETS[INCUMBENT_ARM][0])
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(json.dumps(LF._finite(v), indent=1))
     (out / "summary.md").write_text(_md(v))
