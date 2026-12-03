@@ -1,0 +1,213 @@
+"""Calibration readouts (:mod:`experiments.likelihood_revision.calibration`) on
+duck-typed stand-ins for ``objective.Fit``: synthetic, seconds."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+import torch
+
+from experiments.likelihood_revision import calibration as C
+
+
+class _Smooth:
+    """``f(x) = sum_i exp(a_i x_i) + 0.5 x^T A x + (x_0 x_1)^2`` with its analytic Hessian."""
+
+    def __init__(self, p: int = 5, seed: int = 0) -> None:
+        rng = np.random.default_rng(seed)
+        self.a = rng.uniform(0.3, 1.2, p)
+        M = rng.normal(size=(p, p))
+        self.A = M @ M.T + p * np.eye(p)
+        self.x = torch.tensor(rng.normal(scale=0.5, size=p), dtype=torch.float64)
+
+    def names(self) -> list[tuple[str, int]]:
+        return [("u", 2), ("v", self.x.numel() - 2)]
+
+    def get_flat(self) -> torch.Tensor:
+        return self.x.clone()
+
+    def set_flat(self, x: torch.Tensor) -> None:
+        self.x = x.clone()
+
+    def prior_var(self) -> torch.Tensor:
+        return torch.full_like(self.x, 4.0)
+
+    def value_and_grad(self) -> tuple[float, torch.Tensor]:
+        x = self.x.clone().requires_grad_(True)
+        A = torch.as_tensor(self.A)
+        a = torch.as_tensor(self.a)
+        f = torch.exp(a * x).sum() + 0.5 * x @ A @ x + (x[0] * x[1]) ** 2
+        (g,) = torch.autograd.grad(f, x)
+        return float(f), g
+
+    def hessian(self) -> np.ndarray:
+        x = self.x.numpy()
+        H = self.A + np.diag(self.a**2 * np.exp(self.a * x))
+        H[0, 0] += 2 * x[1] ** 2
+        H[1, 1] += 2 * x[0] ** 2
+        H[0, 1] += 4 * x[0] * x[1]
+        H[1, 0] += 4 * x[0] * x[1]
+        return H
+
+
+class _Blocks:
+    """Linear-Gaussian blocks ``y_b = X_b theta + e`` at the MAP of
+    ``m sum_b 0.5 |y_b - X_b theta|^2 + 0.5 |theta|^2 / pv``: every block's
+    score counted ``m`` times (``m = 1``: independent, correctly modelled)."""
+
+    def __init__(self, m: float = 1.0, *, B: int = 800, n: int = 4, p: int = 4, seed: int = 0):
+        rng = np.random.default_rng(seed)
+        self.m, self.pv = float(m), 1e4
+        self.X = rng.normal(size=(B, n, p))
+        self.y = self.X @ rng.normal(size=p) + rng.normal(size=(B, n))
+        XtX = np.einsum("bni,bnj->ij", self.X, self.X)
+        self.H = self.m * XtX + np.eye(p) / self.pv
+        self.theta = np.linalg.solve(self.H, self.m * np.einsum("bni,bn->i", self.X, self.y))
+
+    def names(self) -> list[tuple[str, int]]:
+        return [("lev", 2), ("law", 2)]
+
+    def prior_var(self) -> np.ndarray:
+        return np.full(self.theta.size, self.pv)
+
+    def block_grads(self) -> torch.Tensor:
+        r = self.y - self.X @ self.theta
+        return torch.as_tensor(-self.m * np.einsum("bni,bn->bi", self.X, r))
+
+
+def test_hessian_fd_matches_analytic() -> None:
+    fit = _Smooth()
+    x0 = fit.get_flat()
+    info: dict = {}
+    H = C.hessian_fd(fit, rel_step=1e-3, n_check=3, info=info)
+    np.testing.assert_allclose(H, fit.hessian(), rtol=1e-6, atol=1e-6)
+    assert torch.equal(fit.get_flat(), x0)
+    assert info["n_grad"] == 2 * 5 + 2 * 3
+    assert 0 < info["check_disagreement_max"] < 1e-5
+    assert np.allclose(H, H.T)
+
+
+def test_claimed_cov_drops_flat_directions() -> None:
+    H = np.diag([4.0, 1.0, 0.0])
+    H[2, 2] = -1e-3
+    cc = C.claimed_cov(H)
+    assert cc["n_dropped"] == 1
+    np.testing.assert_allclose(cc["se"], [0.5, 1.0, 0.0])
+
+
+@pytest.mark.parametrize("m", [1.0, 4.0])
+def test_sandwich_ratio_counts_duplicated_scores(m: float) -> None:
+    fit = _Blocks(m)
+    out = C.sandwich(fit, fit.H)
+    for g in ("lev", "law"):
+        assert out["groups"][g]["median_ratio"] == pytest.approx(m, rel=0.15)
+        assert out["groups"][g]["n_identified"] == 2
+        assert out["groups"][g]["trace_ratio"] == pytest.approx(m, rel=0.15)
+    assert out["trace_ratio"] == pytest.approx(m, rel=0.15)
+    assert out["n_blocks"] == 800 and out["n_dropped"] == 0
+
+
+def test_variance_ratio_calibrated_and_excludes_prior_dominated() -> None:
+    rng = np.random.default_rng(1)
+    S, p = 400, 6
+    M = rng.normal(size=(p, p))
+    cov = M @ M.T / p + 0.5 * np.eye(p)
+    truth = rng.normal(size=p)
+    est = rng.multivariate_normal(truth, cov, size=S)
+    # the last two coordinates are prior-dominated and badly over-dispersed:
+    # they must not enter the ratio
+    est[:, 4:] = truth[4:] + 10.0 * (est[:, 4:] - truth[4:])
+    se2 = np.tile(np.diag(cov), (S, 1))
+    pv = 100.0 * np.diag(cov)
+    pv[4:] = np.diag(cov)[4:]
+    names = [("lev", 3), ("law", 3)]
+    out = C.variance_ratio(est, se2, names, pv, n_boot=300)
+    assert out["lev"]["n_identified"] == 3 and out["law"]["n_identified"] == 1
+    for g in ("lev", "law"):
+        assert out[g]["ratio"] == pytest.approx(1.0, rel=0.25)
+        assert out[g]["lo"] < out[g]["ratio"] < out[g]["hi"]
+    # eight seeds (the twin design): an interval, still around one
+    small = C.variance_ratio(est[:8], se2[:8], names, pv, n_boot=300)
+    assert small["lev"]["lo"] < small["lev"]["hi"]
+
+
+def test_recovery_per_group() -> None:
+    truth = np.zeros(5)
+    est = np.array([1.0, -2.0, 0.5, 0.5, -0.5])
+    out = C.recovery(est, truth, [("p_a", 2), ("alpha_a", 3)])
+    assert out["p_a"]["unit"] == "dB" and out["p_a"]["median"] == pytest.approx(1.5)
+    assert out["alpha_a"]["median"] == pytest.approx(0.5)
+    assert out["alpha_a"]["p90"] == pytest.approx(0.5)
+
+
+_LAW_NAMES = [("p_a", 2)] + [(c, 1) for c in C.LAW_COORDS] + [("log_nu", 2)]
+
+
+def test_law_se_delta_method() -> None:
+    rng = np.random.default_rng(3)
+    p = sum(s for _, s in _LAW_NAMES)
+    M = rng.normal(size=(p, p))
+    Hinv = M @ M.T + np.eye(p)
+    flat = rng.normal(size=p)
+    out = C.law_se(flat, _LAW_NAMES, 4.0 * Hinv, Hinv)
+    assert set(out) == set(C.LAWS)
+    for k in C.LAWS:
+        assert out[k]["ratio"] == pytest.approx(4.0, rel=1e-6)
+        assert out[k]["se_sandwich"] == pytest.approx(2.0 * out[k]["se_claimed"], rel=1e-6)
+    # alpha_a is a flat coordinate itself: its claimed se is sqrt(Hinv_ii)
+    i = C.group_slices(_LAW_NAMES)["alpha_a"].start
+    assert out["alpha_a"]["se_claimed"] == pytest.approx(np.sqrt(Hinv[i, i]))
+    b0, b1 = C.V4.floor_exponents(np.asarray(flat[i + 2]), np.asarray(flat[i + 3]))
+    assert out["b0"]["value"] == pytest.approx(float(b0)) and out["b1"]["value"] == pytest.approx(
+        float(b1)
+    )
+
+
+def test_best_fit_prefers_converged() -> None:
+    rows = [
+        dict(objective=1.0, converged=False),
+        dict(objective=3.0, converged=True),
+        dict(objective=2.0, converged=True),
+    ]
+    row, conv = C.best_fit(rows)
+    assert row is not None and conv and row["objective"] == 2.0
+    row, conv = C.best_fit([dict(objective=5.0, converged=False)])
+    assert row is not None and not conv and row["objective"] == 5.0
+
+
+def test_natural_vector_reads_payload() -> None:
+    names = [("p_a", 2), ("u_alpha_m", 1), ("z", 3), ("u_W", 2), ("log_nu", 1)]
+    pay = dict(
+        params=dict(
+            profile_aero_db=[[-10.0, -20.0]],
+            alpha_motor=1.5,
+            floor=dict(ctrl_db=[1.0, 2.0, 3.0]),
+            pedestal=dict(width_phase_hz=[1.0, 0.0]),  # a zero width cannot be logged
+        )
+    )
+    flat = np.arange(9.0)
+    x, units = C.natural_vector(pay, names, flat)
+    np.testing.assert_allclose(x, [-10, -20, 1.5, 1, 2, 3, 6, 7, 8])
+    assert units == dict(p_a="dB", u_alpha_m="plain", z="dB", u_W="coord", log_nu="log")
+
+
+def test_p1d_verdict() -> None:
+    def laws(r: float) -> dict:
+        return {k: dict(ratio=r) for k in C.LAWS}
+
+    ok = C.p1d_verdict({"md2": {"CW": laws(10.0), "CW2": laws(1.5)}})
+    assert ok["pass"] and ok["cases"]["md2"]["median_ratio"] == {"CW": 10.0, "CW2": 1.5}
+    bad = C.p1d_verdict({"md2": {"CW": laws(10.0), "CW2": laws(4.0)}, "nov18": {"CW": laws(2.0)}})
+    assert not bad["pass"]
+
+
+def test_p1c_a3_verdicts() -> None:
+    def vr(r: float) -> dict:
+        return {g: dict(ratio=r, n_identified=1) for g in ("p_a", "alpha_a", "z")} | {
+            "u_W": dict(ratio=100.0, n_identified=0)
+        }
+
+    out = C.p1c_verdict({"d3set": vr(8.0)}, {"d3set": vr(1.2)})
+    assert out["pass"] and out["cw"]["pass"]
+    assert not C.a3_verdict({"d3set": vr(8.0)})["pass"]
+    assert not C.p1c_verdict({"d3set": vr(2.0)}, {"d3set": vr(1.2)})["o0"]["pass"]

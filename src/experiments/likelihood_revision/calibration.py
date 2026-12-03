@@ -1,0 +1,566 @@
+"""Calibration readouts of a fitted objective (``docs/experiments/likelihood-revision.md``
+§ Readouts → Calibration, § Twins, P1c, P1d, A3).
+
+Everything here talks to a fit only through the duck-typed surface of
+:class:`experiments.likelihood_revision.objective.Fit`: ``get_flat`` /
+``set_flat``, ``value_and_grad`` (full objective incl. priors),
+``block_grads`` ``(B, p)`` (gradient of each time block's data term),
+``prior_var`` ``(p,)`` and ``names`` ``[(group, size), ...]`` in flat order.
+
+* :func:`hessian_fd` the Hessian at the current point by central differences
+  of the analytic gradient, with a two-step-size agreement check;
+* :func:`claimed_cov` the covariance the objective claims, ``H^-1`` on the
+  positive-curvature subspace;
+* :func:`sandwich` the time-block sandwich ``H^-1 J H^-1`` against ``H^-1``;
+* :func:`variance_ratio` the twin readout ``var_seeds(theta) / mean_seeds(se^2)``
+  over the data-identified coordinates of each group;
+* :func:`recovery` the absolute error against the twin's truth per group, in
+  the natural units of :func:`natural_vector`;
+* :func:`law_se` claimed and sandwich standard errors of the shared laws
+  (delta method), :func:`best_fit` the real-data fit the sandwich is read at;
+* :func:`p1c_verdict`, :func:`a3_verdict`, :func:`p1d_verdict` the verdict rows.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any
+
+import numpy as np
+
+from experiments.noise_model import v4_priors as V4
+from utils.arrays import to_numpy
+
+__all__ = [
+    "FAMILY",
+    "LAWS",
+    "P1D_LAWS",
+    "UNIT",
+    "best_fit",
+    "claimed_cov",
+    "group_slices",
+    "hessian_fd",
+    "law_se",
+    "natural_vector",
+    "p1c_verdict",
+    "p1d_verdict",
+    "a3_verdict",
+    "recovery",
+    "sandwich",
+    "variance_ratio",
+]
+
+#: Prior shrinkage ``se^2 / prior_var`` under which a coordinate counts as
+#: data-identified (spec § Readouts → Calibration).
+SHRINK_MAX = 0.5
+
+#: Parameter-group families of the v4 flight model (``FlightV4Model.params``
+#: plus the objective's own ``log_nu`` / ``log_sigma_c``). P1c reads the
+#: ``levels`` and ``laws`` families.
+FAMILY: dict[str, str] = {
+    "p_a": "levels",
+    "p_m": "levels",
+    "pbar_a": "levels",
+    "pbar_m": "levels",
+    "c_a": "levels",
+    "c_m": "levels",
+    "alpha_a": "laws",
+    "u_alpha_m": "laws",
+    "u_blo": "laws",
+    "u_bhi": "laws",
+    "log_sigma_nu": "laws",
+    "a_sigma": "laws",
+    "log_s": "laws",
+    "z": "floor",
+    "u_s2P": "phase",
+    "u_W": "phase",
+    "log_nu": "dispersion",
+    "log_sigma_c": "dispersion",
+}
+
+#: The flat coordinates of the shared laws (``laws`` family).
+LAW_COORDS = ("alpha_a", "u_alpha_m", "u_blo", "u_bhi", "log_sigma_nu", "a_sigma", "log_s")
+#: The shared laws in natural units (real-data sandwich standard errors) and
+#: the subset P1d reads.
+LAWS = ("alpha_a", "alpha_m", "b0", "b1", "log_sigma_nu", "a_sigma", "log_s")
+P1D_LAWS = ("alpha_a", "b0", "b1", "log_sigma_nu", "a_sigma")
+#: Calibrated band of a variance or sandwich ratio (P1c, P1d, A3).
+BAND = (1.0 / 3.0, 3.0)
+
+#: Natural unit in which :func:`recovery` reports each group (the caller maps
+#: the flat coordinates there: ``z`` -> floor control dB, ``u_alpha_m`` ->
+#: ``alpha_m``, ``u_blo``/``u_bhi`` -> ``b0``/``b1``, ``u_s2P``/``u_W`` -> log).
+UNIT: dict[str, str] = {
+    "p_a": "dB",
+    "p_m": "dB",
+    "pbar_a": "dB",
+    "pbar_m": "dB",
+    "c_a": "dB",
+    "c_m": "dB",
+    "z": "dB",
+    "alpha_a": "plain",
+    "u_alpha_m": "plain",
+    "u_blo": "plain",
+    "u_bhi": "plain",
+    "a_sigma": "plain",
+    "log_sigma_nu": "log",
+    "log_s": "log",
+    "u_s2P": "log",
+    "u_W": "log",
+    "log_nu": "log",
+    "log_sigma_c": "log",
+}
+
+
+def group_slices(names: Sequence[tuple[str, int]]) -> dict[str, slice]:
+    """``{group: slice}`` of the flat vector from ``Fit.names()``."""
+    out: dict[str, slice] = {}
+    i = 0
+    for name, size in names:
+        out[name] = slice(i, i + int(size))
+        i += int(size)
+    return out
+
+
+def _f64(x: Any) -> np.ndarray:
+    return np.asarray(to_numpy(x), dtype=np.float64)
+
+
+def _perturbed(x0: Any, i: int, h: float) -> Any:
+    x = x0.clone() if hasattr(x0, "clone") else np.array(x0, dtype=np.float64, copy=True)
+    x[i] = x[i] + h
+    return x
+
+
+def _grad_at(fit: Any, x: Any) -> np.ndarray:
+    fit.set_flat(x)
+    _, g = fit.value_and_grad()
+    return _f64(g)
+
+
+def _column(fit: Any, x0: Any, i: int, h: float) -> np.ndarray:
+    return (_grad_at(fit, _perturbed(x0, i, h)) - _grad_at(fit, _perturbed(x0, i, -h))) / (2.0 * h)
+
+
+def fd_steps(fit: Any, rel_step: float) -> np.ndarray:
+    """``(p,)`` the step of each coordinate: ``rel_step`` times its scale, the
+    prior standard deviation (``|x|`` floored at 1 where the prior is flat)."""
+    x = _f64(fit.get_flat())
+    pv = _f64(fit.prior_var())
+    scale = np.where(np.isfinite(pv) & (pv > 0), np.sqrt(np.where(pv > 0, pv, 1.0)), 0.0)
+    scale = np.where(scale > 0, scale, np.maximum(np.abs(x), 1.0))
+    return rel_step * scale
+
+
+def hessian_fd(
+    fit: Any,
+    *,
+    rel_step: float = 1e-3,
+    n_check: int = 8,
+    seed: int = 0,
+    info: dict[str, Any] | None = None,
+) -> np.ndarray:
+    """``(p, p)`` Hessian of the full objective at the current point.
+
+    Column ``i`` is the central difference of the analytic gradient,
+    ``(g(x + h_i e_i) - g(x - h_i e_i)) / 2 h_i``, ``h_i`` from :func:`fd_steps`;
+    the result is symmetrised. ``n_check`` random columns are recomputed at
+    ``2 h_i``; ``info`` (when given) receives the disagreement
+    ``|col_h - col_2h| / |col_h|`` (max and median over the checked columns),
+    the asymmetry ``|H - H^T|_F / |H|_F``, the gradient count and the wall time.
+    The fit is left at its starting point.
+    """
+    t0 = time.perf_counter()
+    x0 = fit.get_flat()
+    x0 = x0.detach().clone() if hasattr(x0, "detach") else np.array(x0, dtype=np.float64)
+    steps = fd_steps(fit, rel_step)
+    p = steps.size
+    H = np.empty((p, p), dtype=np.float64)
+    rng = np.random.default_rng(seed)
+    check = np.sort(rng.choice(p, size=min(int(n_check), p), replace=False))
+    disagree: list[float] = []
+    try:
+        for i in range(p):
+            H[:, i] = _column(fit, x0, i, float(steps[i]))
+        for i in check:
+            col2 = _column(fit, x0, int(i), 2.0 * float(steps[i]))
+            den = float(np.linalg.norm(H[:, i]))
+            disagree.append(float(np.linalg.norm(H[:, i] - col2) / den) if den > 0 else 0.0)
+    finally:
+        fit.set_flat(x0)
+    asym = float(np.linalg.norm(H - H.T) / max(np.linalg.norm(H), 1e-300))
+    H = 0.5 * (H + H.T)
+    if info is not None:
+        info.update(
+            rel_step=float(rel_step),
+            n_grad=int(2 * p + 2 * check.size),
+            seconds=float(time.perf_counter() - t0),
+            check_coords=[int(i) for i in check],
+            check_disagreement=disagree,
+            check_disagreement_max=float(max(disagree)) if disagree else 0.0,
+            check_disagreement_median=float(np.median(disagree)) if disagree else 0.0,
+            asymmetry=asym,
+        )
+    return H
+
+
+def claimed_cov(H: np.ndarray, *, rel_tol: float = 1e-12) -> dict[str, Any]:
+    """``H^-1`` on the positive-curvature subspace: eigen-directions with
+    eigenvalue ``<= rel_tol * max eigenvalue`` are dropped (their count and
+    eigenvalues reported). ``se = sqrt(diag(cov))``."""
+    Hs = 0.5 * (np.asarray(H, dtype=np.float64) + np.asarray(H, dtype=np.float64).T)
+    lam, V = np.linalg.eigh(Hs)
+    top = float(lam.max()) if lam.size else 0.0
+    keep = lam > rel_tol * max(top, 0.0)
+    if not keep.any():
+        raise ValueError("H has no positive curvature")
+    cov = (V[:, keep] / lam[keep]) @ V[:, keep].T
+    return dict(
+        cov=cov,
+        se=np.sqrt(np.maximum(np.diag(cov), 0.0)),
+        n_dropped=int((~keep).sum()),
+        dropped_eigenvalues=[float(v) for v in lam[~keep]],
+        min_eigenvalue=float(lam.min()),
+        max_eigenvalue=top,
+    )
+
+
+def block_covariance(G: np.ndarray) -> np.ndarray:
+    """``J = B/(B-1) sum_b (g_b - mean)(g_b - mean)^T`` of the block scores ``(B, p)``."""
+    G = np.asarray(G, dtype=np.float64)
+    B = G.shape[0]
+    if B < 2:
+        raise ValueError("the sandwich needs at least two blocks")
+    D = G - G.mean(axis=0, keepdims=True)
+    return B / (B - 1.0) * (D.T @ D)
+
+
+def sandwich(
+    fit: Any,
+    H: np.ndarray,
+    *,
+    H_data: np.ndarray | None = None,
+    rel_tol: float = 1e-12,
+) -> dict[str, Any]:
+    """The time-block sandwich at the current point against the claimed covariance.
+
+    ``J`` from ``fit.block_grads()`` (:func:`block_covariance`), ``Hinv`` from
+    :func:`claimed_cov`, ``V = Hinv J Hinv``. Per parameter group: the median
+    over its coordinates (and over its data-identified ones, shrinkage
+    ``diag(Hinv)/prior_var < 0.5``) of ``diag(V)/diag(Hinv)``, and the partial
+    trace ratio ``sum_g diag(Hinv J) / sum_g diag(Hinv H_data)``; globally the
+    trace ratio ``tr(Hinv J)/tr(Hinv H_data)``. ``H_data`` defaults to
+    ``H - diag(1/prior_var)`` (exact for independent Gaussian priors in the flat
+    coordinates; the profile hierarchy couples levels, which this ignores).
+    Returns arrays ``J``, ``V``, ``se_claimed``, ``se_sandwich`` and the ratios.
+    """
+    names = list(fit.names())
+    G = _f64(fit.block_grads())
+    J = block_covariance(G)
+    cc = claimed_cov(H, rel_tol=rel_tol)
+    Hinv = cc["cov"]
+    V = Hinv @ J @ Hinv
+    pv = _f64(fit.prior_var())
+    if H_data is None:
+        prec = np.where(np.isfinite(pv) & (pv > 0), 1.0 / np.where(pv > 0, pv, 1.0), 0.0)
+        H_data = np.asarray(H, dtype=np.float64) - np.diag(prec)
+    dHinv = np.diag(Hinv)
+    ratio = np.diag(V) / np.where(dHinv > 0, dHinv, np.nan)
+    shrink = dHinv / np.where(np.isfinite(pv) & (pv > 0), pv, np.inf)
+    tJ = np.diag(Hinv @ J)
+    tD = np.diag(Hinv @ H_data)
+    groups: dict[str, Any] = {}
+    for name, sl in group_slices(names).items():
+        r = ratio[sl]
+        ident = shrink[sl] < SHRINK_MAX
+        groups[name] = dict(
+            family=FAMILY.get(name, "other"),
+            n_coords=int(r.size),
+            n_identified=int(ident.sum()),
+            median_ratio=float(np.nanmedian(r)) if np.isfinite(r).any() else float("nan"),
+            median_ratio_identified=(
+                float(np.nanmedian(r[ident])) if np.isfinite(r[ident]).any() else float("nan")
+            ),
+            trace_ratio=float(tJ[sl].sum() / tD[sl].sum()) if tD[sl].sum() > 0 else float("nan"),
+            shrinkage=[float(v) for v in shrink[sl]],
+        )
+    tr_d = float(tD.sum())
+    return dict(
+        n_blocks=int(G.shape[0]),
+        n_dropped=cc["n_dropped"],
+        min_eigenvalue=cc["min_eigenvalue"],
+        trace_ratio=float(tJ.sum() / tr_d) if tr_d > 0 else float("nan"),
+        groups=groups,
+        J=J,
+        V=V,
+        Hinv=Hinv,
+        se_claimed=cc["se"],
+        se_sandwich=np.sqrt(np.maximum(np.diag(V), 0.0)),
+    )
+
+
+def _group_median_ratio(est: np.ndarray, se2: np.ndarray, cols: np.ndarray) -> float:
+    var = est[:, cols].var(axis=0, ddof=1)
+    return float(np.median(var / se2[:, cols].mean(axis=0)))
+
+
+def variance_ratio(
+    estimates: np.ndarray,
+    se2: np.ndarray,
+    names: Sequence[tuple[str, int]],
+    prior_var: np.ndarray,
+    *,
+    n_boot: int = 2000,
+    level: float = 0.9,
+    seed: int = 0,
+) -> dict[str, Any]:
+    """Twin calibration per parameter group.
+
+    ``estimates``/``se2`` ``(S, p)``: the optimum and ``diag(H^-1)`` of each
+    seed. A coordinate is data-identified when its prior shrinkage
+    ``mean_seeds(se^2)/prior_var < 0.5``. Per group: the median over its
+    identified coordinates of ``var_seeds(theta)/mean_seeds(se^2)`` (``ddof=1``)
+    and a ``level`` percentile-bootstrap interval resampling seeds, plus the
+    coordinate counts and the shrinkage values.
+    """
+    est = np.asarray(estimates, dtype=np.float64)
+    s2 = np.asarray(se2, dtype=np.float64)
+    pv = np.asarray(prior_var, dtype=np.float64)
+    S = est.shape[0]
+    if S < 3:
+        raise ValueError("the variance ratio needs at least three seeds")
+    shrink = s2.mean(axis=0) / np.where(np.isfinite(pv) & (pv > 0), pv, np.inf)
+    rng = np.random.default_rng(seed)
+    boots = [rng.integers(0, S, size=S) for _ in range(int(n_boot))]
+    boots = [b for b in boots if np.unique(b).size > 1]
+    q = (0.5 * (1.0 - level), 0.5 * (1.0 + level))
+    out: dict[str, Any] = {}
+    for name, sl in group_slices(names).items():
+        cols = np.arange(sl.start, sl.stop)[shrink[sl] < SHRINK_MAX]
+        row: dict[str, Any] = dict(
+            family=FAMILY.get(name, "other"),
+            n_coords=int(sl.stop - sl.start),
+            n_identified=int(cols.size),
+            shrinkage=[float(v) for v in shrink[sl]],
+            ratio=float("nan"),
+            lo=float("nan"),
+            hi=float("nan"),
+        )
+        if cols.size:
+            row["ratio"] = _group_median_ratio(est, s2, cols)
+            bs = [_group_median_ratio(est[b], s2[b], cols) for b in boots]
+            row["lo"], row["hi"] = (float(v) for v in np.quantile(bs, q))
+        out[name] = row
+    return out
+
+
+def recovery(
+    estimate: np.ndarray, truth: np.ndarray, names: Sequence[tuple[str, int]]
+) -> dict[str, Any]:
+    """Per group the median and 90th percentile of ``|theta_hat - theta*|``.
+
+    Both vectors are flat in ``names`` order and already in natural units
+    (:data:`UNIT`: dB for levels and floor controls, plain for exponents, log
+    for dynamics, the phase pedestal and ``nu``)."""
+    err = np.abs(np.asarray(estimate, dtype=np.float64) - np.asarray(truth, dtype=np.float64))
+    return {
+        name: dict(
+            unit=UNIT.get(name, "coord"),
+            median=float(np.median(err[sl])),
+            p90=float(np.quantile(err[sl], 0.9)),
+            max=float(err[sl].max()),
+        )
+        for name, sl in group_slices(names).items()
+    }
+
+
+def _payload_sources(pay: Mapping[str, Any]) -> dict[str, Callable[[], Any]]:
+    pr = pay.get("params", {})
+    h = pay.get("hierarchy", {})
+    fl = pr.get("floor", {})
+    sh = pr.get("shaft", {})
+    ped = pr.get("pedestal", {})
+    return {
+        "p_a": lambda: pr["profile_aero_db"],
+        "p_m": lambda: pr["profile_motor_db"],
+        "pbar_a": lambda: h["pbar_aero_db"],
+        "pbar_m": lambda: h["pbar_motor_db"],
+        "c_a": lambda: np.asarray(h["c_aero_db"])[:-1],
+        "c_m": lambda: np.asarray(h["c_motor_db"])[:-1],
+        "alpha_a": lambda: pr["alpha_aero"],
+        "u_alpha_m": lambda: pr["alpha_motor"],
+        "u_blo": lambda: fl["b0"],
+        "u_bhi": lambda: fl["b1"],
+        "z": lambda: fl["ctrl_db"],
+        "log_s": lambda: np.log(fl["static_rel"]),
+        "log_sigma_nu": lambda: np.log(sh["sigma_nu_rad_s"]),
+        "a_sigma": lambda: sh["a_sigma"],
+        "u_s2P": lambda: np.log(ped["sigma2_phase"]),
+        "u_W": lambda: np.log(ped["width_phase_hz"]),
+    }
+
+
+def natural_vector(
+    pay: Mapping[str, Any], names: Sequence[tuple[str, int]], flat: Any
+) -> tuple[np.ndarray, dict[str, str]]:
+    """The fit's flat vector in natural units, read from its ``noise-v4-fit/3``
+    payload: levels and floor controls in dB, ``u_alpha_m -> alpha_m``,
+    ``u_blo/u_bhi -> b0/b1``, the phase pedestal and the shaft scale as logs;
+    ``log_nu``/``log_sigma_c`` are logs already. A group the payload does not
+    carry with the right size keeps its flat coordinate (unit ``coord``).
+    Returns the vector and the unit of each group."""
+    x = _f64(flat).copy()
+    src = _payload_sources(pay)
+    units: dict[str, str] = {}
+    for name, sl in group_slices(names).items():
+        units[name] = "coord"
+        if name in ("log_nu", "log_sigma_c"):
+            units[name] = "log"
+            continue
+        if name not in src:
+            continue
+        try:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                v = np.ravel(np.asarray(src[name](), dtype=np.float64))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if v.size == sl.stop - sl.start and np.isfinite(v).all():
+            x[sl] = v
+            units[name] = UNIT.get(name, "coord")
+    return x, units
+
+
+def law_values(coords: Mapping[str, float], *, uncapped: bool = False) -> dict[str, float]:
+    """The shared laws (:data:`LAWS`) from their flat coordinates
+    (:data:`LAW_COORDS`): ``alpha_m = A tanh(u/A)`` (``u`` itself uncapped),
+    ``(b0, b1) = floor_exponents(u_blo, u_bhi)``."""
+    u = float(coords["u_alpha_m"])
+    A = V4.ALPHA_MOTOR_MAX
+    b0, b1 = V4.floor_exponents(np.asarray(coords["u_blo"]), np.asarray(coords["u_bhi"]))
+    return dict(
+        alpha_a=float(coords["alpha_a"]),
+        alpha_m=u if uncapped else A * math.tanh(u / A),
+        b0=float(b0),
+        b1=float(b1),
+        log_sigma_nu=float(coords["log_sigma_nu"]),
+        a_sigma=float(coords["a_sigma"]),
+        log_s=float(coords["log_s"]),
+    )
+
+
+def law_se(
+    flat: Any,
+    names: Sequence[tuple[str, int]],
+    V: np.ndarray,
+    Hinv: np.ndarray,
+    *,
+    uncapped: bool = False,
+    step: float = 1e-6,
+) -> dict[str, dict[str, float]]:
+    """Per shared law (natural units): value, claimed and sandwich standard
+    errors by the delta method (central-difference Jacobian of
+    :func:`law_values`) and their variance ratio ``se_sandwich^2/se_claimed^2``."""
+    x = _f64(flat)
+    sl = group_slices(names)
+    idx = [sl[c].start for c in LAW_COORDS]
+
+    def at(v: np.ndarray) -> np.ndarray:
+        vals = law_values(dict(zip(LAW_COORDS, v)), uncapped=uncapped)
+        return np.array([vals[k] for k in LAWS])
+
+    base = x[idx]
+    jac = np.zeros((len(LAWS), x.size))
+    for j, i in enumerate(idx):
+        e = np.zeros(len(idx))
+        e[j] = step
+        jac[:, i] = (at(base + e) - at(base - e)) / (2.0 * step)
+    vc = np.einsum("li,ij,lj->l", jac, Hinv, jac)
+    vs = np.einsum("li,ij,lj->l", jac, V, jac)
+    val = at(base)
+    return {
+        k: dict(
+            value=float(val[n]),
+            se_claimed=float(math.sqrt(max(vc[n], 0.0))),
+            se_sandwich=float(math.sqrt(max(vs[n], 0.0))),
+            ratio=float(vs[n] / vc[n]) if vc[n] > 0 else float("nan"),
+        )
+        for n, k in enumerate(LAWS)
+    }
+
+
+def best_fit(rows: Iterable[Mapping[str, Any]]) -> tuple[Mapping[str, Any] | None, bool]:
+    """The lowest-objective row among the converged ones; when none converged,
+    the lowest-objective row overall with the flag ``False``."""
+    rows = [r for r in rows if np.isfinite(float(r.get("objective", np.nan)))]
+    conv = [r for r in rows if bool(r.get("converged"))]
+    pool = conv or rows
+    if not pool:
+        return None, False
+    return min(pool, key=lambda r: float(r["objective"])), bool(conv)
+
+
+def _in_band(v: float) -> bool:
+    return bool(BAND[0] <= v <= BAND[1])
+
+
+def _rated(groups: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
+    """``{group: ratio}`` of the groups with at least one identified coordinate."""
+    return {
+        g: float(r["ratio"])
+        for g, r in groups.items()
+        if r.get("n_identified", 0) > 0 and np.isfinite(r.get("ratio", np.nan))
+    }
+
+
+def _verdict(cases: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
+    return {"pass": bool(cases) and all(c["pass"] for c in cases.values()), "cases": dict(cases)}
+
+
+def a3_verdict(vr: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """A3 for one arm: ``vr[case]`` a :func:`variance_ratio` result; every group
+    with an identified coordinate within [1/3, 3] on every case."""
+    cases = {}
+    for case, groups in vr.items():
+        rated = _rated(groups)
+        bad = {g: v for g, v in rated.items() if not _in_band(v)}
+        cases[case] = {"pass": not bad and bool(rated), "failing": bad, "n_groups": len(rated)}
+    return _verdict(cases)
+
+
+LINE_LEVELS = ("p_a", "p_m")
+
+
+def p1c_verdict(
+    vr_o0: Mapping[str, Mapping[str, Any]], vr_cw: Mapping[str, Mapping[str, Any]]
+) -> dict[str, Any]:
+    """P1c: under ``O0`` the variance ratio is >= 5 for the line levels
+    (:data:`LINE_LEVELS`) and every shared-law coordinate (:data:`LAW_COORDS`)
+    with an identified coordinate; under ``CW`` every group is within [1/3, 3]
+    (:func:`a3_verdict`). ``vr_*[case]`` are :func:`variance_ratio` results."""
+    o0 = {}
+    for case, groups in vr_o0.items():
+        rated = {g: v for g, v in _rated(groups).items() if g in LINE_LEVELS + LAW_COORDS}
+        bad = {g: v for g, v in rated.items() if v < 5.0}
+        o0[case] = {"pass": not bad and bool(rated), "failing": bad, "n_groups": len(rated)}
+    o0v, cw = _verdict(o0), a3_verdict(vr_cw)
+    return {"pass": o0v["pass"] and cw["pass"], "o0": o0v, "cw": cw}
+
+
+def p1d_verdict(
+    laws: Mapping[str, Mapping[str, Mapping[str, Mapping[str, float]]]],
+) -> dict[str, Any]:
+    """P1d, real-data part: ``laws[case][arm]`` a :func:`law_se` result. Per
+    case the median over :data:`P1D_LAWS` of the sandwich ratio must exceed 3
+    under ``CW`` and lie within [1/3, 3] under ``CW2``."""
+    cases = {}
+    for case, arms in laws.items():
+        med = {
+            arm: float(np.median([arms[arm][k]["ratio"] for k in P1D_LAWS]))
+            for arm in ("CW", "CW2")
+            if arm in arms
+        }
+        ok = "CW" in med and "CW2" in med and med["CW"] > BAND[1] and _in_band(med["CW2"])
+        cases[case] = {"pass": bool(ok), "median_ratio": med}
+    return _verdict(cases)
