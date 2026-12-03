@@ -447,7 +447,7 @@ overconfident. `d3set` twin (truth as fitted):
 |---|--:|--:|--:|
 | line levels | 2.3 | 0.57 | 0.58 |
 | line exponent `α_a` | 20 | 2.4 | 5.0 |
-| floor shape | 2.9 | 0.89 | 0.80 |
+| floor shape (common coordinate basis) | 1.41 | 0.90 | 0.82 |
 | shaft size | 8.7 | 0.54 | 1.1 |
 | shaft exponent | 37 | 2.0 | 2.4 |
 | pedestal width | 0.12 | 0.42 | 0.43 |
@@ -459,6 +459,12 @@ levels from 0.73 to 0.41, for `α_a` from 1.41 to 0.67, for `ln σ_ν` from
 20.97 to 6.55, and for `a_σ` from 20.44 to 7.11. The two shaft ratios
 improve but remain outside [1/3, 3]; this is not the D3SET result repeated.
 Only 3/108 phase-variance coordinates qualified as identified for `SL2`.
+On this twin the `SL2` floor-shape ratio is 0.22 once expressed in seed
+0's basis. The old 0.42 mixed up movement of the estimator with the
+per-draw remeasurement of the floor mean and scale. AM measurements are
+also repeated on the synthetic flight supports that use measured wander.
+These are full-procedure tests, not fits with every nuisance parameter
+known.
 
 The incumbent is overconfident in the laws (9–37 times) and in pedestal
 variances, mildly or not in line levels (0.7–2.3). On D3SET, `SL` and `SL2` put
@@ -468,6 +474,16 @@ conservative on the hierarchical means, and coordinates at a cap or edge
 have no meaningful ratio. By the letter P1c (levels at least 5 under `O0`)
 and A3/P1e (every group inside [1/3, 3]) fail. On the twin `SL2`'s common
 gain does not vanish (variance 0.017), against P1d.
+
+A fixed-truth estimator's sampling variance and posterior curvature are
+different quantities when a prior acts. On the retained positive subspace,
+the local independent-data reference for the former is
+`diag(H⁺ H_data H⁺)`, not `diag(H⁺)`. Relative to that reference the D3SET
+`SL` mean-profile ratio is 0.92 (vs 0.17 against claimed curvature) and the
+line-level ratio is 1.02 (vs 0.57); `O0` line levels are at 3.66. This
+explains much of the apparent conservatism of the hierarchical means. It
+is diagnostic, not a new A3 gate; coordinates with nonpositive reference
+are excluded and counted (`twins2/summary.md`).
 
 Recovery of a planted sensible truth (twin S, four starts as real data are
 fitted; ranges over starts):
@@ -575,6 +591,17 @@ specified test. The pinned incumbent's reported passes on both November
 flights, MD2 and D3SET hover were **not** A1c passes. At r0 respectively
 12, 13, 37 and 14 fitted widths exceed 23.76 Hz (99% of the 24 Hz cap).
 On MD2 this includes all odd shaft orders 3–19, not only remote high orders.
+The acoustic weight of these orders differs. At the case's operating speed,
+sum aerodynamic line powers over orders with centres in band. In the
+numerator retain width-capped orders only and multiply each by
+`1 − exp(−σ²_φ,k)`, its phase-modulated fraction. Across the four `O0p`
+L-BFGS starts the result is **29.7–36.3%** of line power on D3SET hover,
+**8.6–16.3%** on MD2 and **0.08–0.12%** on the November flights. This is
+source power, excluding motor lines, floor and receiver weighting; it is
+not an observed error or a new pass criterion. The independent bench
+measurements are also asymmetric: median width 4.62 Hz on even orders
+(387 estimates) and 19.91 Hz on odd orders (94). See
+`results/noise_v4/phase_width/findings.md`.
 
 Convergence is a separate question. From iteration 1800 to 2000 under
 `O0p` r0, the floor controls still move 8.17 dB on FLY018, 20.34 dB on
@@ -619,6 +646,16 @@ under `O0`, 2.48 under `O0p`, 1.81 under `SL2` and 1.53 under `SL2p`
 (order-summed power at each flight's operating speed). These seven orders
 are the amendment-10 strong-order comparison, **not** the original A4
 mean-profile test on all commonly visible orders.
+
+The original A4 quantity is `pbar_aero_db` at the reference speed, on the
+intersection of orders at least 3 dB above the model floor on both flights.
+At the selected real endpoints it differs by **6.30 dB** (`O0`, 93 orders),
+**3.98 dB** (`SL2`, 28), **4.90 dB** (`O0p`, 95) and **5.78 dB** (`SL2p`,
+27). All four fail the 2 dB profile criterion. The free shared laws for
+`O0` and `SL2` lie within three combined sandwich standard errors, but the
+errors are wide. The criterion tests replication across two recordings;
+failure is not proof that their true acoustic parameters were identical.
+Decisions and endpoint IDs: `results/likelihood_revision/verdict/verdict.md`.
 
 ### Real-data uncertainty and fixed dispersion
 
