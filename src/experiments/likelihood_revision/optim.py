@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -220,12 +221,24 @@ def run_lbfgs(
     window: int = LBFGS_WINDOW,
     rtol: float = LBFGS_RTOL,
     deadline_s: float | None = None,
+    metric: Tensor | None = None,
+    callback: Callable[[int, Tensor, float, Tensor], str | None] | None = None,
 ) -> dict[str, Any]:
-    """Strong-Wolfe L-BFGS; stops on ``f_{k-window} - f_k < rtol |f_k|``."""
+    """Strong-Wolfe L-BFGS; stops on ``f_{k-window} - f_k < rtol |f_k|``.
+
+    ``metric`` (optional, ``(p, p)`` SPD): a fixed initial inverse metric ``M``.
+    The two-loop's ``H_0`` becomes ``(s'y / y'My) M``, a step without history
+    takes ``d = -M g`` with initial length ``min(1, 1 / sqrt(g'Mg))`` (the
+    whitened analogue of torch's ``min(1, 1 / |g|_1)``): plain L-BFGS in the
+    coordinates ``z = L^-1 x``, ``M = L L'``. ``None`` is the plain optimiser.
+    ``callback(it, x, f, g)`` (optional) runs after every accepted iterate; a
+    non-empty return stops the run with that termination string."""
     run_ = _Run(fit, deadline_s)
     x = fit.get_flat()
     f, g = run_.fg(x)
     run_.log(0, f, g)
+    if metric is not None:
+        metric = torch.as_tensor(metric, dtype=x.dtype, device=x.device)
     s_hist: list[Tensor] = []
     y_hist: list[Tensor] = []
     stop, it = "max_iter", 0
@@ -233,6 +246,12 @@ def run_lbfgs(
 
     def obj(x0: Tensor, t: float, d: Tensor) -> tuple[float, Tensor]:
         return run_.fg(x0 + t * d)
+
+    def first_step(g: Tensor) -> tuple[Tensor, float]:
+        if metric is None:
+            return -g, min(1.0, 1.0 / float(g.abs().sum()))
+        d = -(metric @ g)
+        return d, min(1.0, 1.0 / math.sqrt(max(-float(g @ d), 1e-300)))
 
     for it in range(1, int(max_iter) + 1):
         if not math.isfinite(f):
@@ -250,17 +269,23 @@ def run_lbfgs(
                 a = r * float(s @ q)
                 al.append(a)
                 q = q - a * y
-            q = q * (float(s_hist[-1] @ y_hist[-1]) / float(y_hist[-1] @ y_hist[-1]))
+            if metric is None:
+                q = q * (float(s_hist[-1] @ y_hist[-1]) / float(y_hist[-1] @ y_hist[-1]))
+            else:
+                my = metric @ y_hist[-1]
+                q = (metric @ q) * (float(s_hist[-1] @ y_hist[-1]) / float(y_hist[-1] @ my))
             for s, y, r, a in zip(s_hist, y_hist, rho, reversed(al), strict=True):
                 b = r * float(y @ q)
                 q = q + (a - b) * s
-        d = q
+            d, t0 = q, 1.0
+        else:
+            d, t0 = first_step(g)
         gtd = float(g @ d)
         if gtd > -1e-300:
             s_hist.clear()
             y_hist.clear()
-            d, gtd = -g, -float(g @ g)
-        t0 = min(1.0, 1.0 / float(g.abs().sum())) if not s_hist else 1.0
+            d, t0 = first_step(g)
+            gtd = float(g @ d)
         f_new, g_new, t, _n_ls = _strong_wolfe(obj, x, t0, d, f, g, gtd)
         t = float(t)
         step = t * d
@@ -285,9 +310,15 @@ def run_lbfgs(
         if float(step.abs().max()) <= 1e-12:
             stop = "step_tolerance"
             break
-    return run_.finish(x, f, g, it, stop, optimiser="lbfgs", settings=dict(
+        if callback is not None and (why := callback(it, x, f, g)):
+            stop = why
+            break
+    settings: dict[str, Any] = dict(
         max_iter=max_iter, history=history, window=window, rtol=rtol,
-        line_search="strong_wolfe (torch)"))  # fmt: skip
+        line_search="strong_wolfe (torch)")  # fmt: skip
+    if metric is not None:
+        settings["initial_inverse_metric"] = "fixed M, H0 = (s'y / y'My) M"
+    return run_.finish(x, f, g, it, stop, optimiser="lbfgs", settings=settings)
 
 
 def run(fit: Fit, optimiser: str, *, deadline_s: float | None = None) -> dict[str, Any]:
