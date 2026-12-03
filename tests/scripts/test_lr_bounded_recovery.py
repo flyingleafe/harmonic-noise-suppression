@@ -74,7 +74,7 @@ def test_run_end_to_end(tmp_path, monkeypatch) -> None:
 
     # Replay that synthetic draw with the actual coupled coordinates; the pilot
     # must not run and a numerically close reconstruction must not set the weights.
-    monkeypatch.setattr(BR, "DIAGONAL_RECEIPT_SHA256", BR._sha_file(sd / "receipt.json"))
+    monkeypatch.setitem(BR.DIAGONAL_RECEIPT_SHA256, "nov18", BR._sha_file(sd / "receipt.json"))
     archived = {f: f.read_bytes() for f in out.rglob("*") if f.is_file()}
 
     def unexpected_pilot(*args, **kwargs):
@@ -111,6 +111,47 @@ def test_run_end_to_end(tmp_path, monkeypatch) -> None:
         assert check["original"]["relative_difference"] <= BR.REPLAY_RTOL
         assert check["profiled"]["relative_difference"] <= BR.REPLAY_RTOL
         assert check["raw_start_sha256_matches"]
+
+    # QSLrelpw on the same frozen world: one training forward sets the weights; the
+    # pilot file is gone and neither the pilot optimizer nor its rebuild may run.
+    def unexpected_rebuild(*args, **kwargs):
+        pytest.fail("QSLrelpw must not rebuild weights from a pilot")
+
+    monkeypatch.setattr(BR, "_qsl", unexpected_rebuild)
+    (sd / "pilot" / "nov18__O0p__lbfgs__s0__r0.json").unlink()
+    archived = {f: f.read_bytes() for f in out.rglob("*") if f.is_file()}
+    rel_out = tmp_path / "relative"
+    assert BR.main(["relative", "--case", "nov18", "--device", "cpu", "--threads", "1",
+                    "--profiled", str(profiled), "--diagonal", str(out), "--out",
+                    str(rel_out)]) == 0  # fmt: skip
+    assert archived == {f: f.read_bytes() for f in out.rglob("*") if f.is_file()}
+    rsd = rel_out / "nov18" / "s0"
+    assert not (rsd / "pilot").exists() and not (rel_out / "nov18" / "truth").exists()
+    rsum = json.loads((rsd / "summary.json").read_bytes())
+    assert rsum["costs"]["pilot_optimizer_evaluations"] == 0
+    assert rsum["costs"]["forward_evaluations"] == 1
+    assert "not charged" in rsum["costs"]["baseline_pilot"]["label"]
+    metric = json.loads((rsd / "metric" / "nov18.json").read_bytes())
+    assert (
+        metric["arm"] == "QSLrelpw" and metric["weights_sha256"] == rsum["costs"]["weights_sha256"]
+    )
+    rel_rows = [json.loads((rsd / "raw" / f"nov18__QSLrelpw__lbfgsb__s0__r{r}.json").read_bytes())
+                for r in (0, 1)]  # fmt: skip
+    for row in rel_rows:
+        q = row["payload"]["qsl"]
+        assert row["arm"] == "QSLrelpw" and q["weight_source"] == "normalized_start"
+        assert q["weights_sha256"] == rsum["costs"]["weights_sha256"]
+        assert "pilot_unit" not in q and row["qsl_source"]["pilot_optimizer_evaluations"] == 0
+        assert row["start"]["diagonal_replay"]["raw_start_sha256_matches"]
+        assert "not compared" in row["start"]["diagonal_replay"]["objectives"]
+        assert row["settings"]["deadline_s"] == rows[0]["settings"]["deadline_s"]
+    comp = rsum["relative_comparison"]
+    assert [s["restart"] for s in comp["starts"]] == [0, 1]
+    for s in comp["starts"]:
+        assert np.isfinite(s["prediction_relative_vs_diagonal"]["d_fn_heldout_db"])
+        assert s["diagonal"]["uid"] == f"nov18__QSLpw__lbfgsb__s0__r{s['restart']}"
+        assert s["relative"]["uid"] == f"nov18__QSLrelpw__lbfgsb__s0__r{s['restart']}"
+    assert "draw" in json.loads((rsd / "replay.json").read_bytes())
 
     truth_path.write_bytes(truth_path.read_bytes() + b" ")
     with pytest.raises(SystemExit, match="other bytes"):

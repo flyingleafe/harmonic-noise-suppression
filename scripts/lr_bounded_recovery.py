@@ -6,6 +6,7 @@
     python scripts/lr_bounded_recovery.py run --case md2 --seed 0 --restarts 0 1 \\
         --device cuda --push
     python scripts/lr_bounded_recovery.py matched --device cuda --push
+    python scripts/lr_bounded_recovery.py relative --case d3hover md2 nov18 --device cuda --push
 
 ``matched`` is the metric-only follow-up to the archived diagonal FLY018
 seed-0 r0/r1 failure. It authenticates the original draw, pilot and units,
@@ -13,6 +14,16 @@ checks the regenerated draw and starts against those artifacts, and uses
 the stored r0 dispersion, never refitting the pilot. Amendment 19 makes its
 matched observation only for preconditioning at the data-driven start,
 not for fitting or calibration. Outputs are isolated from the diagonal run.
+
+``relative`` fits the promoted ``QSLrelpw`` (amendment 26) on the same frozen
+seed-0 worlds: the archived diagonal receipt pins the truth, oracle, units and
+spectra it is compared with; the draw is regenerated and checked against the
+archived oracle; the weights come from ONE training forward
+(:func:`objective.start_relative_qsl`) at the synthetic fit draw's no-step
+natural start, frozen across r0/r1 and the held-out rebuild. No pilot file is
+read and no pilot optimizer runs. Stock diagonal L-BFGS-B from the same
+physical starts (checked by hash against the archived units). Objectives under
+different weights are never compared; predictions and truth recovery are.
 
 Per case (``--profiled``/raw/<case>__QSLpw__lbfgsb__r0.json, read only):
 
@@ -84,7 +95,15 @@ PILOT_ARM = "O0p"
 PILOT_MAX_ITER = 2000
 MATCHED_OUT = ROOT / "bounded-recovery-matched"
 MATCHED_CASE = "nov18"
-DIAGONAL_RECEIPT_SHA256 = "f23b05903f8a70ed80f7c6082c27a3a6aae73fdd7901df99e8509202d4b1740b"
+#: sha256 of each case's archived seed-0 diagonal receipt (amendment 23 jobs, git 4198f76f).
+DIAGONAL_RECEIPT_SHA256 = dict(
+    d3hover="fafd20350cffbdc240c51055579d22dac14ad6d47f40f56ee29533038bea5359",
+    md2="49ddaa3a195f7f5a28cfe470cc108905619165120bf41ae751ba989c940228c5",
+    nov18="f23b05903f8a70ed80f7c6082c27a3a6aae73fdd7901df99e8509202d4b1740b",
+)
+RELATIVE_OUT = ROOT / "bounded-recovery-relative"
+RELATIVE_ARM = "QSLrelpw"
+RELATIVE_UNIT = "{case}__QSLrelpw__lbfgsb__s{seed}__r{restart}"
 # Numerical reproduction checks; these are not convergence or recovery tolerances.
 REPLAY_RTOL = 1e-8
 REPLAY_DB_ATOL = 1e-4
@@ -205,23 +224,27 @@ def _qsl(cc: Any, path: Path) -> dict[str, Any]:
                 pilot_arm=pilot.arm, **rec)  # fmt: skip
 
 
-def _matched_inputs(diagonal: Path, src: dict[str, Any]) -> dict[str, Any]:
-    """Read the pinned FLY018/seed-0 diagonal run; authenticate all consumed files."""
+def _diagonal_inputs(
+    diagonal: Path, case: str, src: dict[str, Any], *, read_pilot: bool
+) -> dict[str, Any]:
+    """Read the pinned seed-0 diagonal run of ``case``; authenticate every consumed
+    file against its receipt. ``read_pilot`` (the matched FLY018 replay) also reads
+    and checks the O0p pilot and requires the stalled units; otherwise the pilot
+    file is never opened."""
     from experiments.likelihood_revision import profiled as PR
     from experiments.likelihood_revision.twin import payload_sha256
 
-    case = MATCHED_CASE
     sd = _seed_dir(diagonal, case, 0)
     receipt_path = sd / "receipt.json"
     receipt_bytes = receipt_path.read_bytes()
-    if hashlib.sha256(receipt_bytes).hexdigest() != DIAGONAL_RECEIPT_SHA256:
+    if hashlib.sha256(receipt_bytes).hexdigest() != DIAGONAL_RECEIPT_SHA256[case]:
         raise ValueError(f"{receipt_path}: expected the frozen diagonal receipt")
     receipt = json.loads(receipt_bytes)
     if receipt["inputs"]["source_raw_sha256"] != src["raw_sha256"]:
         raise ValueError(f"{receipt_path}: real source SHA differs")
     truth = _truth(case, src, diagonal, read_only=True)
     twin = dict(variant="P", seed=0, truth=truth["path"], truth_sha256=truth["payload_sha256"])
-    hashes = {str(receipt_path): DIAGONAL_RECEIPT_SHA256}
+    hashes = {str(receipt_path): DIAGONAL_RECEIPT_SHA256[case]}
 
     def checked(path: Path) -> Path:
         sha = _sha_file(path)
@@ -232,18 +255,20 @@ def _matched_inputs(diagonal: Path, src: dict[str, Any]) -> dict[str, Any]:
 
     checked(Path(truth["path"]))
     pilot_uid = PILOT_UNIT.format(case=case, seed=0)
-    pilot_path = checked(sd / "pilot" / f"{pilot_uid}.json")
-    pilot = json.loads(pilot_path.read_bytes())
-    if (
-        pilot["uid"] != pilot_uid
-        or pilot["arm"] != PILOT_ARM
-        or pilot["twin"] != twin
-        or pilot["settings"]["max_iter"] != PILOT_MAX_ITER
-        or not pilot["synthetic"]
-    ):
-        raise ValueError(f"{pilot_path}: not the original synthetic O0p pilot")
-    pilot_sha = payload_sha256(pilot["payload"])
-    rows = {}
+    out: dict[str, Any] = dict(truth=truth)
+    if read_pilot:
+        pilot_path = checked(sd / "pilot" / f"{pilot_uid}.json")
+        pilot = json.loads(pilot_path.read_bytes())
+        if (
+            pilot["uid"] != pilot_uid
+            or pilot["arm"] != PILOT_ARM
+            or pilot["twin"] != twin
+            or pilot["settings"]["max_iter"] != PILOT_MAX_ITER
+            or not pilot["synthetic"]
+        ):
+            raise ValueError(f"{pilot_path}: not the original synthetic O0p pilot")
+        out.update(pilot_path=pilot_path, pilot=pilot, pilot_sha=payload_sha256(pilot["payload"]))
+    rows, spectra = {}, {}
     for restart in (0, 1):
         uid = UNIT.format(case=case, seed=0, restart=restart)
         path = checked(sd / "raw" / f"{uid}.json")
@@ -255,31 +280,36 @@ def _matched_inputs(diagonal: Path, src: dict[str, Any]) -> dict[str, Any]:
             or row["arm"] != PR.ARM
             or row["optimiser"] != PR.OPTIMISER
             or row["metric_kind"] != "diagonal"
-            or row["termination"] != "max_iter"
-            or row["converged"]
-            or row["iterations"] != PR.LBFGSB["maxiter"]
             or any(row["settings"][k] != v for k, v in PR.LBFGSB.items())
             or row["settings"]["deadline_s"] != src["gate"]["deadline_s"]
         ):
-            raise ValueError(f"{path}: not the expected stalled diagonal unit")
-        qsl = row["payload"]["qsl"]
-        if qsl["pilot_unit"] != pilot_uid or qsl["pilot_payload_sha256"] != pilot_sha:
-            raise ValueError(f"{path}: pilot identity differs from the authenticated O0p pilot")
+            raise ValueError(f"{path}: not the archived diagonal QSLpw unit")
+        if read_pilot:
+            if (
+                row["termination"] != "max_iter"
+                or row["converged"]
+                or row["iterations"] != PR.LBFGSB["maxiter"]
+            ):
+                raise ValueError(f"{path}: not the expected stalled diagonal unit")
+            qsl = row["payload"]["qsl"]
+            if qsl["pilot_unit"] != pilot_uid or qsl["pilot_payload_sha256"] != out["pilot_sha"]:
+                raise ValueError(f"{path}: pilot identity differs from the authenticated pilot")
         rows[restart] = row
-    frozen = rows[0]["payload"]["qsl"]
-    if frozen != rows[1]["payload"]["qsl"]:
-        raise ValueError("diagonal restarts used different dispersion records")
+        spectra[restart] = checked(sd / "spectra" / f"{uid}.npz")
+    if read_pilot:
+        if rows[0]["payload"]["qsl"] != rows[1]["payload"]["qsl"]:
+            raise ValueError("diagonal restarts used different dispersion records")
+        out["qsl"] = rows[0]["payload"]["qsl"]
     oracle = sd / "oracle" / f"{case}__s0"
-    return dict(
-        truth=truth,
-        pilot_path=pilot_path,
-        pilot=pilot,
+    out.update(
         rows=rows,
-        qsl=frozen,
+        spectra=spectra,
+        summary=json.loads(checked(sd / "summary.json").read_bytes()),
         oracle=json.loads(checked(oracle.with_suffix(".json")).read_bytes()),
         oracle_npz=checked(oracle.with_suffix(".npz")),
         files=hashes,
     )
+    return out
 
 
 def _check_phi(frozen: dict[str, Any], rebuilt: dict[str, Any]) -> dict[str, Any]:
@@ -354,17 +384,27 @@ def _check_draw(orc: dict[str, Any], npz: Path, baseline: dict[str, Any]) -> dic
     return dict(checks, db_atol=REPLAY_DB_ATOL, am_rtol=REPLAY_RTOL)
 
 
-def _check_start(prof: Any, value: float, baseline: dict[str, Any]) -> dict[str, Any]:
+def _check_start(
+    prof: Any, value: float, baseline: dict[str, Any], *, same_score: bool = True
+) -> dict[str, Any]:
+    """The replayed start against the archived diagonal unit's: the raw physical
+    start hash and, for the same score (``same_score``), both start objectives.
+    Another arm's weights give another objective, so only the hash is checked."""
     ref_start = baseline["start"]
-    pairs = {
-        "original": (prof.start_original, baseline["start_objective"]),
-        "profiled": (value, ref_start["profiled_objective"]),
-    }
     out = dict(
         uid=baseline["uid"],
         raw_start_sha256_matches=prof.raw_start_sha256 == ref_start["raw_start_sha256"],
         rtol=REPLAY_RTOL,
     )
+    if not same_score:
+        if not out["raw_start_sha256_matches"]:
+            raise ValueError(f"{baseline['uid']}: the physical start differs from the archive")
+        out["objectives"] = "not compared: different level weights define a different objective"
+        return out
+    pairs = {
+        "original": (prof.start_original, baseline["start_objective"]),
+        "profiled": (value, ref_start["profiled_objective"]),
+    }
     for key, (got, want) in pairs.items():
         diff = got - want
         rel = abs(diff) / max(abs(want), 1e-300)
@@ -461,7 +501,8 @@ def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: 
 
     case, restart, device, uid = p["case"], int(p["restart"]), p["device"], p["uid"]
     sd = Path(p["sd"])
-    arm = PR.ARM
+    arm = str(p.get("arm", PR.ARM))
+    relative = arm == RELATIVE_ARM
     LF._reset_peak(device)
     prof = PR.Profiled(cc, qsl, init=OP.restart_init(cc, arm, restart), arm=arm)
     assert prof.start_original is not None
@@ -477,7 +518,11 @@ def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: 
     start_profiled = prof.value()
     resid_start = prof.elimination_residual()
     prof.set_x(x_start)
-    replay = None if baseline is None else _check_start(prof, start_profiled, baseline)
+    replay = (
+        None
+        if baseline is None
+        else _check_start(prof, start_profiled, baseline, same_score=not relative)
+    )
     if replay is not None:
         print(f"{uid}: checked diagonal start: {replay}", flush=True)
     # The affine coordinate map must not change the physical start.
@@ -529,6 +574,12 @@ def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: 
         )
     if not exact:
         raise RuntimeError(f"{uid}: held-out model is not at the fit's natural values")
+    if relative:
+        assert prof.fit.qsl is not None and fh.fit.qsl is not None
+        if any(
+            fh.fit.qsl[k] != prof.fit.qsl[k] for k in ("weights_sha256", "classes", "phi", "eta")
+        ):
+            raise RuntimeError(f"{uid}: held-out weights differ from the frozen training weights")
     t2 = time.time()
     readouts = LP._readouts(prof, ch, fh, uid, sd)
     print(f"{uid}: {rec['termination']} after {rec['iterations']} it / {rec['evaluations']} ev, "
@@ -566,12 +617,21 @@ def _fit_unit(p: dict[str, Any], cc: Any, ch: Any, qsl: dict[str, Any], coords: 
             ),  # fmt: skip
             metric=dict(
                 {k: metric[k] for k in LP.RECEIPT_KEYS[coords.kind]},
+                **({"weights_sha256": metric["weights_sha256"]} if relative else {}),
                 file=str(LP._metric_files(case, coords.kind, sd)[0].relative_to(sd)),
             ),  # fmt: skip
-            score=LP.SCORES[arm].replace(
+            score=LP.SCORES[arm]
+            if relative
+            else LP.SCORES[arm].replace(
                 "fixed O0p L-BFGS r0 pilot", "synthetic draw's own O0p L-BFGS pilot"
             ),
             qsl_source=dict(
+                {k: qsl[k] for k in LP.RELATIVE_SOURCE_KEYS},
+                rule="one no-step training forward of the synthetic fit draw "
+                "(objective.start_relative_qsl), frozen across restarts and held-out; no pilot",
+            )
+            if relative
+            else dict(
                 pilot_unit=qsl["pilot_unit"],
                 pilot_arm=qsl["pilot_arm"],
                 pilot_payload_sha256=qsl["pilot_payload_sha256"],
@@ -605,6 +665,63 @@ def _spectra(sd: Path, uids: list[str]) -> dict[str, dict[str, Any]]:
         with np.load(sd / "spectra" / f"{uid}.npz") as z:
             out[uid] = {k: np.asarray(z[f"{k}_db"], dtype=np.float64) for k in ("heldout", "fit")}
     return out
+
+
+def _relative_comparison(
+    summ: dict[str, Any], rows: list[dict[str, Any]], baseline: dict[str, Any], sd: Path
+) -> dict[str, Any]:
+    """Per restart, the QSLrelpw unit against the archived diagonal QSLpw unit of
+    the same start and draw: their held-out and fit PREDICTIONS against each other,
+    each one's strict status, truth recovery and A1/A1c side by side. Objectives
+    are each arm's own (different weights): listed, never differenced."""
+    import numpy as np
+
+    from experiments.likelihood_revision import recovery as R
+
+    old = {s["restart"]: s for s in baseline["summary"]["starts"]}
+    new = {s["restart"]: s for s in summ["starts"]}
+
+    def side(s: dict[str, Any]) -> dict[str, Any]:
+        rc = s["recovery"]
+        return dict(
+            uid=s["uid"],
+            strict=s["strict"],
+            objective_own_weights=dict(start=s["start_objective"], final=s["final_objective"]),
+            d_fn_truth_heldout_db=s["truth"]["d_fn_heldout_db"],
+            d_fn_truth_fit_db=s["truth"]["d_fn_fit_db"],
+            v3_vs_draw_db=s["v3_vs_draw_db"],
+            v4_vs_draw_db=s["v4_vs_draw_db"],
+            levels_visible=rc["levels"]["visible"],
+            motor=None if rc["motor"] is None else rc["motor"]["all"],
+            phase_visible_ln=rc["phase"]["visible"],
+            false_cap_orders=rc["phase"]["false_caps"]["orders"],
+            floor_in_band=rc["floor"]["in_band_stats"],
+            shaft_log_err=rc["shaft"]["log_err"],
+            a1=s["a1"],
+            a1c_failures=s["a1c_failures"],
+        )
+
+    starts = []
+    for r in rows:
+        k = r["restart"]
+        with (
+            np.load(sd / "spectra" / f"{r['uid']}.npz") as a,
+            np.load(baseline["spectra"][k]) as b,
+        ):
+            pred = {
+                f"d_fn_{x}_db": R.d_fn_db(a[f"{x}_db"].astype(np.float64),
+                                          b[f"{x}_db"].astype(np.float64))
+                for x in ("heldout", "fit")
+            }  # fmt: skip
+        starts.append(dict(restart=k, prediction_relative_vs_diagonal=pred,
+                           relative=side(new[k]), diagonal=side(old[k])))  # fmt: skip
+    return dict(
+        starts=starts,
+        agreement=dict(relative=summ["agreement"], diagonal=baseline["summary"]["agreement"]),
+        rule="same draw, physical starts, solver and settings; only the frozen level weights "
+        "differ (QSLrelpw one training forward vs the diagonal run's fitted O0p pilot); "
+        "objectives under different weights are not compared",
+    )
 
 
 def _strict(row: dict[str, Any]) -> dict[str, Any]:
@@ -787,7 +904,12 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
     torch.set_num_threads(int(args.threads))
     sd = _seed_dir(out, case, seed)
     src = _source(case, profiled)
-    baseline = _matched_inputs(Path(args.diagonal), src) if args.cmd == "matched" else None
+    mode = args.cmd
+    baseline = (
+        _diagonal_inputs(Path(args.diagonal), case, src, read_pilot=mode == "matched")
+        if mode in ("matched", "relative")
+        else None
+    )
     truth = _truth(case, src, out) if baseline is None else baseline["truth"]
     if args.push and baseline is None:
         LP._push([Path(truth["path"])])
@@ -804,31 +926,43 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
     orc = _oracle(case, seed, cc, ch, truth, sd)
     if args.push:
         LP._push([sd / "oracle" / f"{case}__s{seed}.npz", sd / "oracle" / f"{case}__s{seed}.json"])
-    kind, unit = "diagonal", UNIT
-    pilot_reused = baseline is not None
-    if baseline is None:
+    arm, kind, unit = "QSLpw", "diagonal", UNIT
+    pilot = None
+    if mode == "run":
         pilot_path, pilot = _pilot(case, seed, cc, sd, device)
         if args.push:
             LP._push([pilot_path])
-    else:
+    elif mode == "matched":
+        assert baseline is not None
         kind, unit = (
             "matched",
             LP.UIDS[("QSLpw", "matched")].replace("__r{restart}", "__s{seed}__r{restart}"),
         )
         pilot_path, pilot = baseline["pilot_path"], baseline["pilot"]
+    else:
+        arm, unit = RELATIVE_ARM, RELATIVE_UNIT
     t3 = time.time()
-    rebuilt = _qsl(cc, pilot_path)
+    if mode == "relative":
+        from experiments.likelihood_revision.objective import start_relative_qsl
+
+        qsl = start_relative_qsl(cc)
+        LF._sync(device)
+        qsl = dict(qsl, training_forward_s=time.time() - t3)
+        rebuilt = None
+    else:
+        rebuilt = _qsl(cc, pilot_path)
+        qsl = rebuilt if baseline is None else baseline["qsl"]
     qsl_s = time.time() - t3
-    qsl = rebuilt if baseline is None else baseline["qsl"]
     if baseline is not None:
-        comparison = dict(
-            phi=_check_phi(qsl, rebuilt),
-            draw=_check_draw(orc, sd / "oracle" / f"{case}__s{seed}.npz", baseline),
+        comparison: dict[str, Any] = dict(
+            draw=_check_draw(orc, sd / "oracle" / f"{case}__s{seed}.npz", baseline)
         )
+        if rebuilt is not None:
+            comparison["phi"] = _check_phi(qsl, rebuilt)
         _write_json(sd / "replay.json", comparison)
         if args.push:
             LP._push([sd / "replay.json"])
-    coords, metric = LP._metric(case, cc, qsl, sd, kind, "QSLpw")
+    coords, metric = LP._metric(case, cc, qsl, sd, kind, arm)
     if args.push:
         LP._push([p for p in LP._metric_files(case, kind, sd) if p is not None])
     rows = []
@@ -838,34 +972,60 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
         if path.is_file():
             rows.append(json.loads(path.read_text()))
             continue
-        p = dict(case=case, seed=seed, restart=restart, device=device, uid=uid, sd=str(sd))
+        p = dict(case=case, seed=seed, restart=restart, device=device, uid=uid, sd=str(sd), arm=arm)
         ref = None if baseline is None else baseline["rows"][restart]
         row = _fit_unit(p, cc, ch, qsl, coords, metric, src, baseline=ref)
         _write_json(path, row)
         rows.append(row)
         if args.push:
             LP._push([path, sd / "spectra" / f"{uid}.npz"])
+    if pilot is None:
+        weights: dict[str, Any] = dict(
+            weight_source=qsl["weight_source"],
+            weights_sha256=qsl["weights_sha256"],
+            fit_data_sha256=qsl["fit_data_sha256"],
+            pilot_optimizer_evaluations=qsl["pilot_optimizer_evaluations"],
+            forward_evaluations=1,
+            training_forward_s=qsl["training_forward_s"],
+            phi=qsl["phi"],
+            classes=qsl.get("classes"),
+            weight_rule="one no-step training forward; no pilot optimizer, no pilot file read",
+        )
+        baseline_pilot = (
+            dict(
+                evaluations=baseline["summary"]["costs"]["pilot"]["evaluations"],
+                wall_s=baseline["summary"]["costs"]["pilot"]["wall_s"],
+                label="BASELINE ONLY (archived diagonal QSLpw run): not charged to QSLrelpw",
+            )
+            if baseline is not None
+            else None
+        )
+    else:
+        weights = dict(
+            pilot=dict(
+                uid=pilot["uid"],
+                iterations=pilot["iterations"],
+                evaluations=pilot["evaluations"],
+                wall_s=pilot["wall_s"],
+                termination=pilot["termination"],
+                converged=pilot["converged"],
+                final_objective=pilot["final_objective"],
+                s_per_eval=pilot["s_per_eval"],
+                reused=mode == "matched",
+                evaluations_this_run=0 if mode == "matched" else pilot["evaluations"],
+            ),
+            qsl=dict(
+                phi=qsl["phi"],
+                classes=qsl.get("classes"),
+                pilot_payload_sha256=qsl["pilot_payload_sha256"],
+            ),
+        )  # fmt: skip
+        baseline_pilot = None
     costs = dict(
         build_fit_s=t1 - t0,
         build_heldout_s=t2 - t1,
-        pilot=dict(
-            uid=pilot["uid"],
-            iterations=pilot["iterations"],
-            evaluations=pilot["evaluations"],
-            wall_s=pilot["wall_s"],
-            termination=pilot["termination"],
-            converged=pilot["converged"],
-            final_objective=pilot["final_objective"],
-            s_per_eval=pilot["s_per_eval"],
-            reused=pilot_reused,
-            evaluations_this_run=0 if pilot_reused else pilot["evaluations"],
-        ),  # fmt: skip
+        **weights,
         qsl_s=qsl_s,
-        qsl=dict(
-            phi=qsl["phi"],
-            classes=qsl.get("classes"),
-            pilot_payload_sha256=qsl["pilot_payload_sha256"],
-        ),  # fmt: skip
         metric=dict(
             evaluations=metric["evaluations"],
             seconds=metric["seconds"],
@@ -874,10 +1034,15 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
         ),  # fmt: skip
         fits={r["uid"]: dict(evaluations=r["evaluations"], wall_s=r["wall_s"]) for r in rows},
         oracle_s=orc["seconds"],
-        rule="pilot, metric and final-fit evaluations kept apart; no evaluation is shared",
+        baseline_pilot=baseline_pilot,
+        rule="weights (pilot or training forward), metric and final-fit evaluations kept apart",
     )
     summ = _summary(case, seed, sd, truth, rows, orc, costs)
-    if baseline is not None:
+    if mode == "relative":
+        assert baseline is not None
+        summ["relative_comparison"] = _relative_comparison(summ, rows, baseline, sd)
+    elif mode == "matched":
+        assert baseline is not None
         summ["matched_comparison"] = dict(
             starts=[
                 dict(
@@ -893,7 +1058,7 @@ def _run_case(case: str, args: argparse.Namespace) -> None:
             if summ["agreement"]["all_strict"]
             else "not both strict",
         )
-        print("FLY018 seed 0 matched vs diagonal: "
+        print(f"{case} seed 0 matched vs diagonal: "
               f"{summ['matched_comparison']['numerical_result']}; see summary.json for "
               "restart agreement and the separate physical/recovery checks", flush=True)  # fmt: skip
     _write_json(sd / "summary.json", summ)
@@ -923,24 +1088,35 @@ def cmd_matched(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_relative(args: argparse.Namespace) -> int:
+    _guard(Path(args.out), Path(args.profiled))
+    _guard(Path(args.out), Path(args.diagonal))
+    _guard(Path(args.out), OUT)
+    for case in args.case:
+        _run_case(case, args)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, hlp in (("derive", "write/check the derived truth files only (no fit)"),
                       ("run", "twin, pilot, metric, bounded fits, oracle, summary"),
-                      ("matched", "FLY018 seed 0 r0/r1: replay with only the metric changed")):  # fmt: skip
+                      ("matched", "FLY018 seed 0 r0/r1: replay with only the metric changed"),
+                      ("relative", "QSLrelpw on the frozen seed-0 worlds, r0/r1")):  # fmt: skip
         sp = sub.add_parser(name, help=hlp)
         if name != "matched":
             sp.add_argument("--case", nargs="+", choices=CASES, required=True)
-        else:
+        if name in ("matched", "relative"):
             sp.add_argument(
                 "--diagonal", default=str(OUT), help="authenticated read-only reference"
             )
             sp.set_defaults(seed=0, restarts=[0, 1])
         sp.add_argument("--profiled", default=str(PROFILED),
                         help="source units (read only): <profiled>/raw/<case>__QSLpw__lbfgsb__r0.json")  # fmt: skip
-        sp.add_argument("--out", default=str(MATCHED_OUT if name == "matched" else OUT))
+        default_out = dict(matched=MATCHED_OUT, relative=RELATIVE_OUT).get(name, OUT)
+        sp.add_argument("--out", default=str(default_out))
         sp.add_argument("--push", action="store_true", help="r2sync push each written file")
         if name == "run":
             sp.add_argument("--seed", type=int, default=0, help="twin render seed")
@@ -949,7 +1125,8 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("--device", default="cuda")
             sp.add_argument("--threads", type=int, default=4)
     args = ap.parse_args(argv)
-    return dict(derive=cmd_derive, run=cmd_run, matched=cmd_matched)[args.cmd](args)
+    cmds = dict(derive=cmd_derive, run=cmd_run, matched=cmd_matched, relative=cmd_relative)
+    return cmds[args.cmd](args)
 
 
 if __name__ == "__main__":
