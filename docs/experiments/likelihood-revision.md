@@ -656,6 +656,19 @@ Each is dated and states what it changes; nothing above was edited.
     `1/φ_shape`. It keeps the `QSLrelpw` level weights, priors, starts and
     gates. A weight signal alone cannot certify a new solver or any of
     A1–A4.
+32. **Four-start check of the pilot-free fit (registered 2026-12-03,
+    before fitting).** With the shape change rejected, keep `QSLrelpw`
+    unchanged and retain r0/r1. Add only the original r2/r3 on D3SET hover,
+    MD2 and FLY018, where both screen starts passed strict stationarity,
+    A1c and A2: exactly six stock L-BFGS-B solves, each with the same
+    2,000-iteration budget. Reuse each case's actual normalized weights,
+    archived diagonal metric and start receipt, source GPU and held-out
+    data; keep the comparison to best `O0`. No fitted pilot or new
+    hyperparameters. Do not promote FLY022 after its A2 miss. Do not pool
+    mismatched receipts: report missing starts or separate cohorts. Report
+    the four-start objective range, maximum held-out `D_fn` to the best
+    start, and each stop under the unchanged rule. This does not establish
+    original two-optimizer A1, A3 or A4.
 
 **Source qualification (a note, not a prior proposal).** The external DREGON
 static single-rotor recordings measure total low-order power on another,
@@ -705,6 +718,22 @@ frame, 0.40–0.69 per block; first principal component 34–46 % and 50–67 %)
 which is why `SL2` has a common gain. Microphones are close to one source but
 not exactly: rank-one share of line cells 0.78 (`md2`) and 0.76 (`nov18`)
 against the 0.8 of P1a.
+
+**Within-group shape screen (amendment 31).** The input, start and frozen
+weight hashes matched exactly on all four recordings; only training frames
+were scored. Condition A passed on all three primary recordings: even
+after normalising away each group's level, some line frequency-shape
+contrasts varied across windows more than the counted-gamma reference.
+Condition B failed: on MD2 the `k = 9–20` line class went from
+`φ_shape = 6.398` at the start to `2.625` at the endpoint, a factor of
+2.437 (> 2). The worst factors on D3SET hover, FLY018 and FLY022 were
+1.357, 1.514 and 1.903 respectively. No shape-weighted fit was launched
+or recommended. The `k ≥ 41` line class kept `φ_shape = 1` on both
+November flights and on MD2: this screen does not support discounting
+those high-order shapes, but a weight of one shows neither independence
+nor calibration. This qualifies H1, not the solver or any A1–A4 gate.
+Source: `shape-dispersion/summary.md`, job `lr-shape-disp-8419d5`, commit
+`6a5fc34f4f0e`.
 
 ### Amplitude and phase noise (hypothesis 3)
 
