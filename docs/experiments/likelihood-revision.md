@@ -757,6 +757,338 @@ and 0.20–0.54 dB on FLY018 over the final 200 iterations. Original A1 fails
 all six: some **variances** touch their cap. These results support carrying
 a prior width as an assumption; they do not validate inference of it.
 
+### Cells are not independent (hypothesis 1)
+
+Variance of the block totals of a line cluster over the value plain Whittle
+implies, incumbent payload, real fit windows:
+
+| case | k 1–3 | k 4–8 | k 9–20 | k 21–40 | frame lag-1 correlation |
+|---|--:|--:|--:|--:|---|
+| `d3set` | 109 | 171 | 116 | 52 | 0.50–0.60 |
+| `md2` | 127 | 577 | 395 | 179 | 0.42–0.64 |
+| `nov18` | 25 | 8.8 | 26 | 51 | 0.18–0.28 |
+
+P1b (at least 10 for `k ≤ 20`) passes on `d3set` and `md2` and misses on
+`nov18` in one class (8.8). The excess is already there frame by frame
+(variance of the log cluster total over `ψ′(K)`: 8–38 on `md2` and `d3set`
+lines). Line clusters of one frame move together (correlation 0.30–0.42 per
+frame, 0.40–0.69 per block; first principal component 34–46 % and 50–67 %),
+which is why `SL2` has a common gain. Microphones are close to one source but
+not exactly: rank-one share of line cells 0.78 (`md2`) and 0.76 (`nov18`)
+against the 0.8 of P1a.
+
+### Amplitude and phase noise (hypothesis 3)
+
+- **Mirror cells do not work in cruise.** Amplitude modulation is slow
+  (0.12–0.34 Hz against a 7.8 Hz bin), so its sidebands stay in the line's
+  own cell; 88 of 775,656 (rotor, order, frame) triples on `md2` pass the
+  isolation gates. P3b fails or has no data on every case.
+- **Order dependence.** The share of line-cluster scatter that grows with
+  order as phase noise does is 0.693 ± 0.026 on `md2` (P3c asks 0.70); no
+  rotor on `d3set` or `nov18` has enough isolated low even orders.
+- **Level variation detects some planted AM; it is not a general separator.**
+  In a synthetic-series check, the level-series estimators
+  recover a planted amplitude variance within 5–12 % and
+  its rate within 3–21 % on synthetic series (the wander estimator: −35 % and
+  −61 to −74 %); their floor is about 0.01. Inside the `SL` fit the same
+  information is the AR(1) variance of the log totals: on the `d3set` twins A
+  and B it returns 0.4–0.75 of the planted amplitude variance and the rate
+  within a factor 2 below order 41 (`twins2`, after amendment 6).
+  Repeating the independent extraction on the corrected audio (`structure2`,
+  job `lr-structure2-8c40a3`) did not rescue P3a. On the amplitude-dominant
+  control, E2 (envelope) passed both tested groups on MD2 and FLY018,
+  neither on D3SET. On the near-phase-only control (planted `σ²_A = 0.001`)
+  it passed none: 0/3 on MD2, 0/2 on D3SET, 0/2 on FLY018. Inferring AM
+  from the envelope both detects strong AM and mistakes other variation for
+  AM. The mirror-cell test on MD2 gave the *same sign* for B and C:
+  I−Q = −0.036 ± 0.011 and −0.040 ± 0.003, respectively.
+
+### Calibration on twins (hypotheses 1 and 2)
+
+Variance ratio: spread of an estimate over eight twin seeds over the variance
+the fit claims (inverse Hessian). One is calibrated; above one the fit is
+overconfident. `d3set` twin (truth as fitted):
+
+| group | `O0` | `SL` | `SL2` |
+|---|--:|--:|--:|
+| line levels | 2.3 | 0.57 | 0.58 |
+| line exponent `α_a` | 20 | 2.4 | 5.0 |
+| floor shape (common coordinate basis) | 1.41 | 0.90 | 0.82 |
+| shaft size | 8.7 | 0.54 | 1.1 |
+| shaft exponent | 37 | 2.0 | 2.4 |
+| pedestal width | 0.12 | 0.42 | 0.43 |
+| mean profile / rotor offset | 0.61 / 1.8 | 0.17 / 0.19 | 0.19 / 0.27 |
+| pedestal variance (9, 6, 5 of 62 identified) | 817 | 5100 | 208 |
+
+On the FLY018 twin, switching from `O0` to `SL2` takes the ratios for line
+levels from 0.73 to 0.41, for `α_a` from 1.41 to 0.67, for `ln σ_ν` from
+20.97 to 6.55, and for `a_σ` from 20.44 to 7.11. The two shaft ratios
+improve but remain outside [1/3, 3]; this is not the D3SET result repeated.
+Only 3/108 phase-variance coordinates qualified as identified for `SL2`.
+On this twin the `SL2` floor-shape ratio is 0.22 once expressed in seed
+0's basis. The old 0.42 mixed up movement of the estimator with the
+per-draw remeasurement of the floor mean and scale. AM measurements are
+also repeated on the synthetic flight supports that use measured wander.
+These are full-procedure tests, not fits with every nuisance parameter
+known.
+
+The incumbent is overconfident in the laws (9–37 times) and in pedestal
+variances, mildly or not in line levels (0.7–2.3). On D3SET, `SL` and `SL2` put
+levels, floor and the shaft law inside [1/3, 3]; the line exponent is at 2.4
+and 5.0 (90 % intervals 0.5–4.0 and 1.7–7.0 with eight seeds). Both are
+conservative on the hierarchical means, and coordinates at a cap or edge
+have no meaningful ratio. By the letter P1c (levels at least 5 under `O0`)
+and A3/P1e (every group inside [1/3, 3]) fail. On the twin `SL2`'s common
+gain does not vanish (variance 0.017), against P1d.
+
+A fixed-truth estimator's sampling variance and posterior curvature are
+different quantities when a prior acts. On the retained positive subspace,
+the local independent-data reference for the former is
+`diag(H⁺ H_data H⁺)`, not `diag(H⁺)`. Relative to that reference the D3SET
+`SL` mean-profile ratio is 0.92 (vs 0.17 against claimed curvature) and the
+line-level ratio is 1.02 (vs 0.57); `O0` line levels are at 3.66. This
+explains much of the apparent conservatism of the hierarchical means. It
+is diagnostic, not a new A3 gate; coordinates with nonpositive reference
+are excluded and counted (`twins2/summary.md`).
+
+Recovery of a planted sensible truth (twin S, four starts as real data are
+fitted; ranges over starts):
+
+| case · arm · optimiser | spectrum error dB | objective spread nats | floor median / max dB | visible lines dB |
+|---|---|--:|---|---|
+| `d3set` · `O0` · L-BFGS | 0.21–0.28 | 146 | 0.29–0.78 / 0.84–3.25 | 1.8–3.1 |
+| `d3set` · `O0` · Adam | 0.27–0.35 | 163 | 1.3–2.3 / 2.1–3.1 | 7.6–8.8 |
+| `d3set` · `SL2` · L-BFGS | 0.25–0.26 | 8 | 0.14–0.48 / 0.44–1.65 | 1.9–2.3 |
+| `d3set` · `SL2` · Adam | 3.33–8.92 | 57 | 2.24–8.14 / 3.32–9.13 | 10.34–16.13 |
+| `nov18` · `SL2` · L-BFGS | 0.37 | 1.3 | 0.27–0.38 / 0.46–0.75 | 0.27–0.35 |
+| `nov18` · `SL2` · Adam | 2.06–2.69 | 117 | 1.39–2.51 / 2.09–2.83 | 1.79–3.31 |
+
+With this truth `SL2` under L-BFGS recovers the spectrum and floor closely.
+It does **not** recover every physical parameter: on D3SET, the median
+absolute log width error of its visible phase pedestals is 4.2–4.5 despite
+the quarter-dB spectral error. Stable predictions are not parameter recovery.
+
+### Real data, round 1 (free laws)
+
+L-BFGS, four restarts (`d3set` `SL2`: two). Spreads are max − min over
+restarts; level spread is the median over strong orders at `f_op`; a value in
+brackets is the spread of a law where it matters.
+
+| case | arm | objective spread nats | level spread dB | spectrum spread dB | `α_a` | `α_m` | `b_0` | `a_σ` | `σ_ν(f_op)` rad/s | held-out V3 / V4 dB |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| `nov18` | `O0` | 398 | 0.03 | 0.19 | 7.45 | 3.99 (cap) | 0.002 | −1.11 | 5.44 | 0.97 / 0.65 |
+| `nov18` | `O0u` | 637 | 0.02 | 0.21 | 7.27 | 5.3 [5.5] | 0.004 | −1.14 | 5.50 | 0.97 / 0.66 |
+| `nov18` | `SL` | 20 | 0.04 | 0.08 | 1.98 | 3.9 [2.6] | 6.78 | 0.91 | 5.30 | 0.94 / 0.85 |
+| `nov18` | `SL2` | 17 | 0.02 | 0.09 | −1.75 | −0.33 | 0.20 | 0.75 | 5.39 | 1.17 / 0.85 |
+| `nov18` | `SL2u` | 15 | 0.04 | 0.09 | −1.74 | −0.43 | 0.20 | 0.77 | 5.36 | 1.16 / 0.85 |
+| `nov22` | `O0` | 1104 | 0.07 | 0.30 | 9.89 | 4.0 (cap) | 0.003 | 5.83 | 6.94 | 1.91 / 1.75 |
+| `nov22` | `SL2` | 12 | 0.06 | 0.09 | 5.56 | −3.3 [7.8] | 5.18 | 6.8 | 5.54 | 1.60 / 1.72 |
+| `md2` | `O0` | 1437 | 0.18 | 0.11 | 14.1 | −4 (cap) | 2·10⁻⁵ | 2.02 | 5.56 | 1.75 / 1.36 |
+| `md2` | `O0u` | 1535 | 0.32 | 0.12 | 14.9 | −92 | 2·10⁻⁵ | 1.35 | 6.23 | 1.76 / 1.33 |
+| `md2` | `SL` | 65 | 0.53 | 0.19 | 7.41 | −1.0 [3.1] | 2.37 | 0.17 | 6.85 | 1.81 / 1.30 |
+| `md2` | `SL2` | 73 | 0.21 | 0.14 | 8.95 | −1.6 [3.1] | 4.86 | −0.12 | 7.08 | 1.89 / 1.22 |
+| `md2` | `SL2u` | 75 | 0.21 | 0.15 | 8.95 | −1.4 [0.6] | 4.90 | −0.11 | 7.13 | 1.90 / 1.26 |
+| `d3set` | `O0` | 540 | 0.51 | 1.18 | 4.04 | 0 | 10⁻⁵ | −1.43 | 17.3 [5.8] | 3.17 / 8.12 |
+| `d3set` | `SL` | 49 | 0.59 | 0.79 | 3.2 [1.7] | 0 | 8.7 [8.8] | −2.29 | 12.2 | 4.60 / 6.82 |
+| `d3set` | `SL2` | 96 | 1.13 | 1.34 | 5.0 [2.7] | −2 [4] | 5.5 [8.5] | 3.0 [11] | 6.7 [11] | 4.11 / 5.37 |
+
+- **The incumbent's spectrum is stable; its parameters are not sensible.**
+  On `md2` and both November flights every L-BFGS restart gives the same
+  spectrum (0.1–0.3 dB) and the same strong-line levels (0.03–0.18 dB). The
+  motor exponent ends at or within 0.15 of its cap on all twelve restarts
+  and runs to −92 on `md2` without the cap; the floor exponent sits at zero;
+  19–29 pedestal coordinates are at a cap; restarts with the same spectrum
+  differ by 400–1,500 nats.
+- **Fixing a motor exponent is not fixing every runaway.** Under the relaxed
+  bounds, `SL2u` puts the MD2 motor exponent at −1.78…−1.17, versus
+  −92.3…−91.1 for `O0u`. Its maximum visible-order width is 19.1–21.6 Hz
+  rather than 61.7–78.5 Hz. But every `SL2u` restart has 16–17 visible
+  orders with phase variance above 3, and three of four reach the relaxed
+  cap of 30. On FLY018 the excesses are smaller (1–2 orders, maximum
+  3.07–4.01). H2 is supported for the motor law, not as a general claim
+  that a dependence-aware objective makes physical constraints unnecessary.
+  The cost is directly visible on MD2: at their best L-BFGS endpoints
+  `O0u` gained 9,188 data nats against `O0` while paying 1,461 extra prior
+  nats, 1,063 of them in the motor exponent. These are nested-objective
+  endpoint differences, not gains attributable to the exponent alone.
+  Held-out V3/V4 changed from 1.75/1.36 to 1.74/1.33 dB. For synthesis
+  the consequence is less modest: at exponent −92, a 5% speed increase
+  reduces that motor family's power by 19.5 dB.
+- **Compound-Whittle check on matching starts.** On the original D3SET
+  support, r0 vs r1 improved from 1.18 to 0.59 dB `D_fn` under L-BFGS
+  (`O0` vs `CW`), but worsened from 0.31 to 1.24 dB under Adam. No `CWu`
+  start passed the sense checks. This contradicts the across-optimiser
+  prediction as run; the corrected mean-one inverse-gamma arm was not run.
+  Objective ranges across *different* weightings are not convergence tests.
+- **It does not make the speed laws sensible on steady flights.** `α_a` is
+  −1.75 on `nov18` and 5.56 on `nov22`, `a_σ` 0.75 and 6.8. At operating
+  speed the shaft sizes under `SL2` are 5.39 and 5.54 rad/s (under `O0`:
+  5.44 and 6.94). The aero power of order k is proportional to
+  `10^(p_ik/10) · (r_i/r_ref)^α`. With each rotor at a constant speed,
+  increasing `α` by one and subtracting `10 log10(r_i/r_ref)` from that
+  rotor's levels leaves every line power unchanged. It is **within-rotor**
+  speed change, not the spread *between* rotors, that breaks this symmetry.
+  After subtracting each rotor's mean log speed, a one-unit change of `α`
+  produces just 0.074 dB RMS change of line power on FLY018, 0.107 on
+  FLY022, 0.112 on MD2 and 0.105 on D3SET hover (128 ms speed summaries).
+  The old D3SET support gives 0.668 dB, but those tracks are commands.
+- **Floor against pedestal.** On held-out `md2` both objectives predict the
+  order-cluster power within 1.3 dB above order 10, with different parts:
+  `O0` gives 26–54 % of it to the floor at orders 22–40, `SL2` under 1 %. On
+  `nov18` both give the floor nothing above order 1. The split is carried by
+  spectral shape between lines only; twin S shows it is recovered when the
+  truth has narrow pedestals.
+- **Adam.** At 4,000 steps Adam leaves `O0` restarts 0.15 dB (`nov18`) and
+  1.1 dB (`md2`) apart in levels and fails on `SL2` (levels 2.0–2.5 dB
+  apart, held-out V3/V4 5.3/5.9 dB on `nov18`, 3.5/3.7 dB on `md2`).
+- **`d3set`** is inconsistent under every arm; see amendment 11.
+- Acceptance A1c under L-BFGS on `md2` and the November flights: `SL2` on
+  `nov22` passes 3 of 4 restarts. Reasons are reported separately (a fitted
+  bound, physical sense check, clean-gap discrepancy or excess restart
+  distance); prior distance alone is not an A1c test.
+
+### D3SET labels (`d3hover`)
+
+The refiner (the project's `F_VK` trajectory optimiser, seeded by commands
+low-passed at 2 Hz and scaled per rotor) ran on the ten windows; commit
+`483f547b`, tables in `results/likelihood_revision/labels/d3hover.md`.
+
+- The commands are off by a rotor-specific factor over the whole flight:
+  0.987 (rotor 0), 0.978 (rotor 1), 0.957 (rotor 3). Rotor 2 shows no lines
+  within ±5 %.
+- Rotor 1, the loudest, passes in nine windows (comb at the label 1.0–2.2
+  nats where it was −0.6 to 0.5 before) and misses the tenth by 0.05 nats.
+- Rotor 0 passes in five windows and misses narrowly in three; in two more
+  it has no lines separate from rotor 1's. Four windows are flagged as
+  crossings (the two commands within 1.5 rev/s).
+- Rotor 3 is refined in five windows (0.5–1.0 nats); elsewhere rotors 2 and
+  3 carry the command scaled by the window's visible rotors.
+- Cost: 14–34 s per 4 s window on two laptop threads.
+
+These are consistency checks against the same audio used for tracking, not
+tachometer validation. The common speed-scale seed used all ten windows;
+held-out predictions here are conditional on speeds inferred from the
+held-out sound. The `d3set`→`d3hover` comparison changes recording, support
+and labels together and cannot isolate a causal label effect.
+
+### Numerical convergence and the acceptance-count correction
+
+The law-only count in early summaries was mislabeled A1c: it dropped the
+phase-width cap, the clean-gap floor check and the visible-order check. Under
+amendment 8 only the *variance* cap is exempt. Commit `75c94ee6` restores the
+specified test. The pinned incumbent's reported passes on both November
+flights, MD2 and D3SET hover were **not** A1c passes. At r0 respectively
+12, 13, 37 and 14 fitted widths exceed 23.76 Hz (99% of the 24 Hz cap).
+On MD2 this includes all odd shaft orders 3–19, not only remote high orders.
+The acoustic weight of these orders differs. At the case's operating speed,
+sum aerodynamic line powers over orders with centres in band. In the
+numerator retain width-capped orders only and multiply each by
+`1 − exp(−σ²_φ,k)`, its phase-modulated fraction. Across the four `O0p`
+L-BFGS starts the result is **29.7–36.3%** of line power on D3SET hover,
+**8.6–16.3%** on MD2 and **0.08–0.12%** on the November flights. This is
+source power, excluding motor lines, floor and receiver weighting; it is
+not an observed error or a new pass criterion. The independent bench
+measurements are also asymmetric: median width 4.62 Hz on even orders
+(387 estimates) and 19.91 Hz on odd orders (94). See
+`results/noise_v4/phase_width/findings.md`.
+
+Convergence is a separate question. From iteration 1800 to 2000 under
+`O0p` r0, the floor controls still move 8.17 dB on FLY018, 20.34 dB on
+FLY022, 1.42 dB on MD2 and 1.23 dB on D3SET hover. All four reports say
+`max_iter`, not convergence. On MD2, `SL2` Adam r0 finishes 164.5 nats below
+the best L-BFGS endpoint, yet its held-out V3 is 2.28 vs 1.88 dB. This
+demonstrates a better training value, **not** two proven local minima:
+neither endpoint meets the stationarity checks.
+
+An extra 600 L-BFGS iterations on FLY018 `O0p` lowered the objective
+without solving the problem (job `lr-condition-9f577a`). From the same r0
+endpoint, identity scaling gained 125 nats and the fixed pilot-Hessian
+metric gained 322. Final held-out V3 was 0.961 and 0.954 dB, respectively.
+The metric reduced late floor movement from 1.34 to 0.044 dB but missed
+the width and objective-change checks. From r1 the identity run also used
+all 600 steps without converging. The metric run returned **no endpoint**:
+a strong-Wolfe trial underflowed `exp(log_sigma_nu)` to zero, outside the
+log-normal prior's support. This is a numerical failure, not a fit with a
+physically zero shaft size. The metric cost 1,620 gradient evaluations to
+construct; it did not supply a robust replacement for the original solver.
+
+Time-block sandwich variances at the available `O0` endpoints tell a
+different story from repeated parametric twins. On FLY018 the variance
+ratios for `α_a`, `ln σ_ν`, `a_σ` are 872, 63 and 56; on MD2 they are 1,833,
+395 and 316. These are sensitivity diagnostics, not coverage guarantees:
+the selected endpoints failed convergence, the Hessians have negative
+eigenvalues and only 32 and 64 blocks, respectively, underlie the scores.
+
+### Two-by-two: does pinning or the likelihood fix cruise inference?
+
+Same four L-BFGS starts per arm and case. Each cell is **largest distance
+from the best restart's held-out spectrum (dB) / number passing amended
+A1c out of four**. These are within-arm comparisons, not errors against
+recorded sound. No fit in this grid passed the parameter convergence test.
+
+| Case | Whittle, laws free (`O0`) | Whittle, laws held (`O0p`) | Shape–level, laws free (`SL2`) | Shape–level, laws held (`SL2p`) |
+|---|---:|---:|---:|---:|
+| D3SET hover | 0.32 / 0 | 0.32 / 0 | 0.06 / 4 | 0.20 / 0 |
+| MD2 | 0.11 / 0 | 0.13 / 0 | 0.14 / 0 | 0.10 / 0 |
+| November FLY018 | 0.19 / 0 | 0.21 / 0 | 0.09 / 0 | 0.15 / 1 |
+| November FLY022 | 0.30 / 0 | 0.17 / 0 | 0.09 / 3 | 0.12 / 4 |
+
+Pinning removes a set of ill-determined parameters; it does not select
+among decompositions of the remaining power. The ordering even reverses
+between the D3SET hover and FLY018 rows. A2 also matters: the best `SL2p`
+on D3SET hover misses the third-octave margin (3.73 dB vs 3.14 for `O0`;
+allowed difference 0.30 dB). The problem is not simply overall gain. For
+the best L-BFGS `O0p` fit there, the median observed-minus-expected
+third-octave error is −2.75 dB at 31–250 Hz and +3.00 dB above 2 kHz
+(within the 3.6 kHz analysis band).
+
+The seven strong orders on both November flights differ by 2.70 dB rms
+under `O0`, 2.48 under `O0p`, 1.81 under `SL2` and 1.53 under `SL2p`
+(order-summed power at each flight's operating speed). These seven orders
+are the amendment-10 strong-order comparison, **not** the original A4
+mean-profile test on all commonly visible orders.
+
+The original A4 quantity is `pbar_aero_db` at the reference speed, on the
+intersection of orders at least 3 dB above the model floor on both flights.
+At the selected real endpoints it differs by **6.30 dB** (`O0`, 93 orders),
+**3.98 dB** (`SL2`, 28), **4.90 dB** (`O0p`, 95) and **5.78 dB** (`SL2p`,
+27). All four fail the 2 dB profile criterion. The free shared laws for
+`O0` and `SL2` lie within three combined sandwich standard errors, but the
+errors are wide. The criterion tests replication across two recordings;
+failure is not proof that their true acoustic parameters were identical.
+Decisions and endpoint IDs: `results/likelihood_revision/verdict/verdict.md`.
+The observed held-out recordings themselves differ: across 24 common
+third-octave bands FLY022 minus FLY018 is −2.44 dB on average, 3.56 dB
+RMS, and 2.58 dB RMS after removing the overall offset. These are
+channel-corrected total powers, not the isolated aerodynamic levels in A4.
+They rule out treating the two observations as identical calibration tones.
+
+### Real-data uncertainty and fixed dispersion
+
+`SL2` does not calibrate the shared laws' curvature on real data (P1d).
+The time-block sandwich to inverse-Hessian variance ratios below use the
+same scoring rule within each column; all are evaluated at non-converged
+endpoints. Very small ratios at a constraint are not evidence of accuracy.
+For the same aerodynamic line-level coordinates, the leading principal
+component of the **standardised block scores** accounts for 85% of their
+variance on MD2 under `O0`, versus 19% under `SL2`; the corresponding
+changes are 69% to 19% on FLY018 and 80% to 23% on FLY022. This supports
+the common-fluctuation mechanism, but is not a coverage test. With B=32
+or 64 blocks the centred score covariance has rank at most B−1, far less
+than the 642–851 fit coordinates. Inverting the unregularised empirical
+score covariance is not a viable joint calibration.
+
+| Best real endpoint | `α_a` | `b_0` | `b_1` | `ln σ_ν` | `a_σ` |
+|---|---:|---:|---:|---:|---:|
+| MD2 `SL2` | 13.0 | 5.1 | 1.5 | 7.7 | 7.6 |
+| FLY018 `SL2` | 257 | 305 | 303 | 424 | 304 |
+| FLY022 `SL2` | 12.7 | 2.9 | 3.0 | 6.7 | 5.6 |
+
+On D3SET hover, the pilot-weighted arm `QSLp` retained good held-out power
+predictions (selected Adam r0, V3/V4 3.19/3.49 dB; `O0` 3.14/3.81 dB).
+The two optimisers' best spectra differ by 0.24 dB, yet only 2/4 Adam and
+0/4 L-BFGS starts pass A1c: the others hit phase-width caps. No start
+
 ## Conclusion
 
 (open)
