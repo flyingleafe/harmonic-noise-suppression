@@ -1,0 +1,339 @@
+#!/usr/bin/env python
+"""Likelihood revision -- ``QSLpw`` by stock L-BFGS-B in the profiled, natural
+representation (:mod:`experiments.likelihood_revision.profiled`): does a
+standard bounded quasi-Newton solver reach the minimum of the SAME objective
+from the ORIGINAL starts?
+
+    python scripts/lr_profiled.py fit --case md2 nov18 d3hover --restarts 0 1 \\
+        --device cuda --push
+
+Per unit ``<case>__QSLpw__lbfgsb__r<k>``: the original arm's start
+(:func:`optim.restart_init`, checked against the original arm's objective there
+and, when present, the campaign unit's recorded ``start_objective``), the QSL
+dispersion of the FIXED pilot ``<case>__O0p__lbfgs__r0`` (``--fits``), the
+case's diagonal metric (once per case at the restart-0 start, cached in
+``<out>/metric/<case>.json`` and reused by every restart), L-BFGS-B, the
+payload and the readouts of ``lr_fit.py fit`` (held-out V1-V4 and the spectra
+file for ``D_fn``; the held-out model is rebuilt from the exact natural values,
+not by ``Fit.from_payload``, whose decoder moves a capped ``sigma2_phi`` to
+0.99 cap). Writes ``<out>/raw/<uid>.json``, ``<out>/spectra/<uid>.npz``,
+``<out>/metric/<case>.json``; ``--push`` publishes those files after every unit.
+Never writes under the campaign's ``fits``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import lr_fit as LF  # noqa: E402
+
+from utils.gridrun import Unit, add_gridrun_args, gridrun_from_args  # noqa: E402
+
+ROOT = LF.ROOT
+OUT = ROOT / "profiled"
+PILOT = "{case}__O0p__lbfgs__r0"
+ORIGINAL_UNIT = "{case}__QSLpw__lbfgs__r{restart}"
+DEADLINE_MIN = 180.0
+#: Relative tolerance of the start equivalence (reduced vs original arm, same values).
+START_RTOL = 1e-10
+
+
+def _metric(case: str, cc: Any, qsl: dict[str, Any], out: Path) -> tuple[Any, dict[str, Any]]:
+    """The case's diagonal scale: computed at the restart-0 (data-driven) start or
+    read back from ``<out>/metric/<case>.json`` after checking its reference and
+    pilot."""
+    import numpy as np
+
+    from experiments.likelihood_revision import profiled as PR
+
+    ref = PR.Profiled(cc, qsl, init=None, check_start=False)
+    x_ref = ref.get_x()
+    sha = PR._sha(dict(x=x_ref))
+    path = out / "metric" / f"{case}.json"
+    if path.is_file():
+        rec = json.loads(path.read_text())
+        if rec["x_ref_sha256"] != sha or rec["pilot_payload_sha256"] != qsl["pilot_payload_sha256"]:
+            raise SystemExit(f"{path}: reference or pilot differs from this restart-0 start")
+        return np.asarray(rec["scale"], dtype=np.float64), dict(rec, reused=True)
+    scale, rec = PR.diag_metric(ref, x_ref)
+    rec.update(case=case, reference="restart-0 data-driven QSLpw start, profiled",
+               pilot_unit=qsl["pilot_unit"], pilot_payload_sha256=qsl["pilot_payload_sha256"],
+               git=LF._git())  # fmt: skip
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(LF._finite(rec), indent=1))
+    return scale, dict(rec, reused=False)
+
+
+def _original_unit(case: str, restart: int, fits: Path) -> dict[str, Any] | None:
+    p = fits / "raw" / f"{ORIGINAL_UNIT.format(case=case, restart=restart)}.json"
+    if not p.is_file():
+        return None
+    row = json.loads(p.read_text())
+    return dict(uid=row["uid"], start_objective=row["start_objective"],
+                final_objective=row["final_objective"], qsl_phi=row["payload"]["qsl"]["phi"])  # fmt: skip
+
+
+def _readouts(prof: Any, ch: Any, fh: Any, uid: str, out: Path) -> dict[str, Any]:
+    """``lr_fit._readouts`` with the held-out fit ``fh`` given (exact natural values)."""
+    import numpy as np
+
+    fit, cc = prof.fit, prof.case
+    e_fit, fl_fit = fit.expected_mic_mean(), fit.floor_mic_mean()
+    exp_k, fl_k = LF._order_sums(fit, e_fit, fl_fit)
+    res: dict[str, Any] = dict(
+        convention="mean",
+        factor_one_cells=None,
+        fit_orders=dict(exp=exp_k, floor=fl_k),
+        floor_check=LF._floor_check(cc, fl_fit),
+        min_rotor_rps=float(np.min(cc.frame_rps)),
+        band_hz=cc.meta["band_hz"],
+    )
+    res["heldout"], exp_b, f_band = LF._heldout_readouts(fh.fit, ch, "mean")
+    spec_dir = out / "spectra"
+    spec_dir.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        spec_dir / f"{uid}.npz",
+        heldout_db=(10.0 * np.log10(exp_b)).astype(np.float32),
+        fit_db=LF._band_db(e_fit, fit.groups.band_idx),
+        freqs_hz=f_band,
+    )
+    return res
+
+
+def _fit_worker(unit: Unit) -> dict[str, Any]:
+    import numpy as np
+    import torch
+
+    from experiments.likelihood_revision import optim as OP
+    from experiments.likelihood_revision import profiled as PR
+
+    p = unit.params
+    case, restart, device = str(p["case"]), int(p["restart"]), str(p["device"])
+    out, fits = Path(p["out"]), Path(p["fits"])
+    torch.set_num_threads(int(p["threads"]))
+    t0 = time.time()
+    cc = LF._case(case, "fit", device)
+    build_s = time.time() - t0
+    LF._reset_peak(device)
+    pilot = PILOT.format(case=case)
+    qsl = LF._qsl_record(case, device, pilot, str(fits))
+    init = OP.restart_init(cc, PR.ARM, restart)
+    prof = PR.Profiled(cc, qsl, init=init)
+    assert prof.start_original is not None
+    x_start = prof.get_x()
+    # the same natural values with the raw (unprofiled) hierarchy: the original objective
+    prof.set_x(x_start, hierarchy=prof.raw_hierarchy)
+    same = prof.value()
+    rel = abs(same - prof.start_original) / abs(prof.start_original)
+    if not rel <= START_RTOL:
+        raise RuntimeError(f"{unit.uid}: reduced {same!r} vs original {prof.start_original!r} "
+                           f"at the raw start (rel {rel:.3g})")  # fmt: skip
+    resid_raw = prof.elimination_residual()
+    prof.set_x(x_start)
+    start_profiled = prof.value()
+    resid_start = prof.elimination_residual()
+    orig = _original_unit(case, restart, fits)
+    t1 = time.time()
+    scale, metric = _metric(case, cc, qsl, out)
+    metric_s = time.time() - t1
+    prof.set_x(x_start)
+    deadline = 60.0 * float(p["deadline_min"])
+    rec = PR.run_lbfgsb(prof, scale, deadline_s=deadline)
+    peak = LF._peak_gib(device)
+    x, g = rec.pop("x"), rec.pop("grad_natural")
+    resid_final = prof.elimination_residual()
+    prof.fit.record = dict(
+        {k: v for k, v in rec.items() if k != "trace"},
+        restart=restart, start_objective=prof.start_original, deadline_s=deadline,
+    )  # fmt: skip
+    pay = prof.fit.payload()
+    nat = prof.natural()
+    lo, hi = prof.bounds()
+    pay["profiled"] = dict(
+        module="experiments.likelihood_revision.profiled",
+        reduced=[
+            dict(name=n, model_key=k, unit=u, n=int(t.numel()))
+            for (n, k, u), t in zip(PR.REDUCED, prof.leaves, strict=True)
+        ],  # fmt: skip
+        not_original_flat_coordinates=True,
+        natural={k: np.asarray(v).tolist() for k, v in nat.items()},
+        grad_natural=g.tolist(),
+        bounds=dict(lower=lo.tolist(), upper=hi.tolist(), rule=dict(PR.BOUNDS)),
+        hierarchy_source=PR.HIERARCHY_SOURCE,
+        phase_variance="sigma2_phi = cap exp(ell - ln cap), ell bounded above at ln cap; "
+        "prior ln sigma2 ~ N(PHASE_SIGMA2_LN) as the original (no Jacobian)",
+        u_s2P="unused (NaN in the model); rebuild with profiled.Profiled.set_x, not "
+        "Fit.from_payload",
+    )
+    ch = LF._case(case, "heldout", device)
+    fh = PR.Profiled(ch, qsl, init=None, check_start=False)
+    fh.set_x(x, hierarchy=prof.hierarchy())
+    with torch.no_grad():
+        exact = bool(torch.equal(fh.model.s2P(), prof.model.s2P())) and all(
+            torch.equal(fh.model.params[k], prof.model.params[k])
+            for k in ("p_a", "pbar_a", "c_a", "p_m", "pbar_m", "c_m", "z", "log_sigma_nu")
+        )
+    if not exact:
+        raise RuntimeError(f"{unit.uid}: held-out model is not at the fit's natural values")
+    t2 = time.time()
+    readouts = _readouts(prof, ch, fh, unit.uid, out)
+    hw = pay["held_width"]
+    print(
+        f"{unit.uid}: {rec['termination']} after {rec['iterations']} it / {rec['evaluations']} ev, "
+        f"f {rec['final_objective']:.10g} (orig start {prof.start_original:.10g}), pg_inf "
+        f"scaled {rec['final_pg_inf_scaled']:.3g} natural {rec['final_pg_inf_natural']:.3g}, "
+        f"converged {rec['converged']}, {rec['wall_s']:.0f} s",
+        flush=True,
+    )
+    return LF._finite(
+        dict(
+            uid=unit.uid,
+            case=case,
+            arm=PR.ARM,
+            optimiser=PR.OPTIMISER,
+            restart=restart,
+            start_objective=prof.start_original,
+            **{k: v for k, v in rec.items() if k != "optimiser"},
+            start=dict(
+                raw_start_sha256=prof.raw_start_sha256,
+                rule="optim.restart_init(case, 'QSLpw', restart): the original arm's start",
+                original_arm_objective=prof.start_original,
+                reduced_same_values_objective=same,
+                reduced_same_values_rel_diff=rel,
+                profiled_objective=start_profiled,
+                original_unit=orig,
+                original_unit_start_rel_diff=None
+                if orig is None
+                else abs(orig["start_objective"] - prof.start_original) / abs(prof.start_original),
+                original_unit_same_phi=None if orig is None else orig["qsl_phi"] == qsl["phi"],
+            ),  # fmt: skip
+            elimination=dict(
+                raw_start=resid_raw,
+                profiled_start=resid_start,
+                final=resid_final,
+                source=PR.HIERARCHY_SOURCE,
+            ),  # fmt: skip
+            metric=dict(
+                {
+                    k: metric[k]
+                    for k in (
+                        "rule",
+                        "probes",
+                        "eps",
+                        "seed",
+                        "row_norm_clip",
+                        "evaluations",
+                        "seconds",
+                        "fingerprint",
+                        "x_ref_sha256",
+                        "interiorised",
+                        "n_clipped_low",
+                        "n_clipped_high",
+                        "per_name",
+                        "reused",
+                    )
+                },  # fmt: skip
+                file=f"metric/{case}.json",
+                wall_s_this_unit=metric_s,
+            ),
+            qsl_source=dict(
+                pilot_unit=qsl["pilot_unit"],
+                pilot_arm=qsl["pilot_arm"],
+                pilot_payload_sha256=qsl["pilot_payload_sha256"],
+                rule="fixed training O0p L-BFGS r0 of the case",
+            ),  # fmt: skip
+            held_width=dict(
+                width_phase_hz=hw["width_phase_hz"],
+                n_orders=len(hw["width_phase_hz"]),
+                unit="Hz",
+                rule=hw["rule"],
+                measured=False,
+            ),  # fmt: skip
+            heldout_rebuild="exact natural values (profiled.Profiled.set_x with the fit's "
+            "hierarchy), checked equal",
+            payload=pay,
+            readouts=readouts,
+            readout_s=time.time() - t2,
+            build_s=build_s,
+            peak_gib=peak,
+            **LF._device_info(device),
+            git=LF._git(),
+        )
+    )
+
+
+def _push(paths: list[Path]) -> None:
+    for path in paths:
+        if path.is_file():
+            r = subprocess.run([sys.executable, "scripts/r2sync.py", "push", str(path)])
+            if r.returncode:
+                print(f"!! push {path} failed ({r.returncode})", flush=True)
+
+
+def cmd_fit(args: argparse.Namespace) -> int:
+    out, fits = Path(args.out), Path(args.fits)
+    if out.resolve() == fits.resolve():
+        raise SystemExit("--out must not be the campaign fits directory")
+    for c in args.case:
+        if not (fits / "raw" / f"{PILOT.format(case=c)}.json").is_file():
+            raise SystemExit(f"no pilot {fits}/raw/{PILOT.format(case=c)}.json")
+    units = [
+        Unit(
+            uid=f"{c}__QSLpw__lbfgsb__r{r}",
+            params=dict(
+                case=c,
+                restart=r,
+                device=args.device,
+                threads=args.threads,
+                deadline_min=args.deadline_min,
+                out=str(out),
+                fits=str(fits),
+            ),
+        )  # fmt: skip
+        for c in args.case
+        for r in args.restarts
+    ]
+    code = 0
+    for u in units:
+        res = gridrun_from_args(args, [u], _fit_worker, out,
+                                summarize=lambda rows: dict(n_units=len(rows)))  # fmt: skip
+        code = max(code, res.exit_code)
+        if args.push:
+            case = u.params["case"]
+            _push([out / "raw" / f"{u.uid}.json", out / "raw" / f"{u.uid}.err",
+                   out / "spectra" / f"{u.uid}.npz", out / "metric" / f"{case}.json"])  # fmt: skip
+    return code
+
+
+def main(argv: list[str] | None = None) -> int:
+    from experiments.likelihood_revision.data import CASES
+
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    fp = sub.add_parser("fit", help="units = case x restart (L-BFGS-B, profiled QSLpw)")
+    fp.add_argument("--case", nargs="+", choices=CASES, required=True)
+    fp.add_argument("--restarts", nargs="+", type=int, default=[0, 1])
+    fp.add_argument("--device", default="cuda")
+    fp.add_argument("--threads", type=int, default=4)
+    fp.add_argument("--deadline-min", type=float, default=DEADLINE_MIN)
+    fp.add_argument("--fits", default=str(ROOT / "fits"), help="pilot / original units (read)")
+    fp.add_argument("--out", default=str(OUT))
+    fp.add_argument("--push", action="store_true", help="r2sync push each unit's files")
+    add_gridrun_args(fp, jobs=1)
+    args = ap.parse_args(argv)
+    return dict(fit=cmd_fit)[args.cmd](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
