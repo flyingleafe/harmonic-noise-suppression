@@ -183,6 +183,90 @@ def test_payload_roundtrip(tiny_case) -> None:
     assert sl["hop_s"] == pytest.approx(4 * 512 / 16000)
 
 
+# ── pinned speed laws ──
+
+_PRIOR_CENTRES = dict(alpha_a=5.5, alpha_m=0.0, b0=3.0, b1=0.5, a_sigma=1.0, s=2.5e-3)
+
+
+def _laws(fit) -> dict[str, float]:
+    v = fit.model.values()
+    return {k: float(v[k]) for k in _PRIOR_CENTRES}
+
+
+@pytest.mark.parametrize("arm", ["O0p", "SL2p", "SL2up"])
+def test_pinned_laws_survive_an_optimiser_step(tiny_case, arm: str) -> None:
+    from experiments.likelihood_revision import optim as OP
+
+    assert pytest.approx(_PRIOR_CENTRES, rel=1e-15) == OB.PINNED_LAWS
+    base = OB.Fit(tiny_case, arm[:-1])
+    fit = OB.Fit(tiny_case, arm, init=OP.restart_init(tiny_case, arm, 1))
+    assert fit.names() == [n for n in base.names() if n[0] not in OB.PINNED_KEYS]
+    x0 = fit.get_flat()
+    assert fit.prior_var().shape == x0.shape
+    assert fit.block_grads().shape == (fit.groups.n_blocks, x0.numel())
+    _, g = fit.value_and_grad()
+    opt = torch.optim.SGD([x := x0.clone().requires_grad_(True)], lr=1e-2 / float(g.norm()))
+    x.grad = g.clone()
+    opt.step()
+    fit.set_flat(x.detach())
+    assert not torch.equal(fit.get_flat(), x0)
+    assert _laws(fit) == pytest.approx(_PRIOR_CENTRES, rel=1e-12, abs=1e-15)
+
+
+def test_sl2p_is_sl2_restricted_to_the_free_coordinates(tiny_case, monkeypatch) -> None:
+    """SL2 cannot decode b0 = 3, b1 = 0.5 exactly (the low-edge exponent is
+    negative), so SL2's floor exponents are held there by patching the decoder."""
+    pin = OB.Fit(tiny_case, "SL2p")
+    x = pin.get_flat()
+    x = x + 0.05 * torch.randn(
+        x.shape, dtype=torch.float64, generator=torch.Generator().manual_seed(4)
+    )
+    pin.set_flat(x)
+    monkeypatch.setattr(
+        OB.V4,
+        "floor_exponents",
+        lambda u_lo, u_hi: (u_lo * 0.0 + OB.PINNED_LAWS["b0"], u_hi * 0.0 + OB.PINNED_LAWS["b1"]),
+    )
+    ref = OB.Fit(tiny_case, "SL2")
+    free_x, i = {}, 0
+    for k, n in pin.names():
+        free_x[k], i = x[i : i + n], i + n
+    pc = OB.pinned_coords("SL2")
+    ref.set_flat(
+        torch.cat([free_x[k] if k in free_x else T(pc[k]).reshape(-1) for k, _ in ref.names()])
+    )
+    assert _laws(ref) == pytest.approx(_laws(pin), rel=1e-12, abs=1e-15)
+    free = torch.cat(
+        [torch.full((n,), k not in OB.PINNED_KEYS, dtype=torch.bool) for k, n in ref.names()]
+    )
+    f_pin, g_pin = pin.value_and_grad()
+    f_ref, g_ref = ref.value_and_grad()
+    assert f_pin == pytest.approx(f_ref, rel=1e-12)
+    assert torch.allclose(g_pin, g_ref[free], rtol=1e-10, atol=1e-12 * float(g_ref.abs().max()))
+    b_ref = ref.block_grads()[:, free]
+    assert torch.allclose(
+        pin.block_grads(), b_ref, rtol=1e-10, atol=1e-12 * float(b_ref.abs().max())
+    )
+
+
+def test_pinned_payload_carries_the_pinned_laws(tiny_case) -> None:
+    for arm in ("O0p", "SL2up"):
+        fit = OB.Fit(tiny_case, arm)
+        fit.set_flat(fit.get_flat() + 0.1)
+        pay = fit.payload()
+        pr = pay["params"]
+        got = dict(
+            alpha_a=pr["alpha_aero"], alpha_m=pr["alpha_motor"], b0=pr["floor"]["b0"],
+            b1=pr["floor"]["b1"], a_sigma=pr["shaft"]["a_sigma"], s=pr["floor"]["static_rel"],
+        )  # fmt: skip
+        got = {k: float(np.asarray(v)) for k, v in got.items()}
+        assert got == pytest.approx(_PRIOR_CENTRES, rel=1e-12, abs=1e-15)
+        assert pay["arm"] == arm and pay["pinned"]["coords"] == list(OB.PINNED_KEYS)
+        assert pay["pinned"]["laws"] == pytest.approx(_PRIOR_CENTRES, rel=1e-15)
+        back = OB.Fit.from_payload(tiny_case, arm, pay)
+        assert back.value() == pytest.approx(fit.value(), rel=1e-8)
+
+
 def test_sl_level_gradient_matches_o1() -> None:
     """With v -> 1e-8 and phi = 1 the SL level part's gradient in a common level
     shift of the model equals O1's (the gamma level score) within 10 % for

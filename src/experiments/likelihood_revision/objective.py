@@ -16,6 +16,13 @@ Arms (cells ``c = (m, q, f)``, ``I`` the periodogram after the array response,
 UNCAPPED (``O0u``, ``CWu``): ``alpha_m = u`` (no tanh), ``sigma2_phi`` capped
 at 30 instead of 3, ``W_phi = e^u`` (no cap); priors unchanged.
 
+PINNED (suffix ``p``: ``O0p``, ``SL2p``, ``SL2up``): the speed laws held at
+their prior centres (:data:`PINNED_LAWS`: ``alpha_a``, ``alpha_m``, ``b0``,
+``b1``, ``a_sigma``, ``s``), their coordinates (:data:`PINNED_KEYS`) out of
+the flat vector, so never moved and their prior terms constant; ``b0``/``b1``
+are set in :meth:`PinnedV4Model.values` (the low-edge exponent ``b0 + b1
+log2(30/2000) < 0`` has no softplus edge coordinate).
+
 ``log nu`` per class (:data:`.groups.CLASS_NAMES`) and ``log sigma_c`` per
 kind are extra parameters in box coordinates ``lo + (hi - lo) sigmoid(v)``
 (choice: a smooth box, the analogue of flight_v4's capped coordinates; MAP in
@@ -51,17 +58,24 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ARMS",
+    "PINNED_KEYS",
+    "PINNED_LAWS",
     "Fit",
+    "PinnedUncappedV4Model",
+    "PinnedV4Model",
     "UncappedV4Model",
     "coords_from_natural",
     "cw_group_term",
     "cw2_block_term",
     "natural_from_payload",
     "natural_start",
+    "pinned_coords",
 ]
 
-ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u")
-_BASE = dict(weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False)
+ARMS = ("O0", "O0u", "O1", "CW", "CWu", "CWm", "CW2", "SL", "SL2", "SL2u", "O0p", "SL2p", "SL2up")
+_BASE = dict(
+    weight="kappa", cw=False, uncapped=False, two_level=False, sl=False, common=False, pinned=False
+)
 ARM_SPEC: dict[str, dict[str, Any]] = {
     "O0": dict(_BASE, weight="a"),
     "O0u": dict(_BASE, weight="a", uncapped=True),
@@ -73,7 +87,17 @@ ARM_SPEC: dict[str, dict[str, Any]] = {
     "SL": dict(_BASE, sl=True),
     "SL2": dict(_BASE, sl=True, common=True),
     "SL2u": dict(_BASE, sl=True, common=True, uncapped=True),
+    "O0p": dict(_BASE, weight="a", pinned=True),
+    "SL2p": dict(_BASE, sl=True, common=True, pinned=True),
+    "SL2up": dict(_BASE, sl=True, common=True, uncapped=True, pinned=True),
 }
+#: The pinned arms' speed laws: the prior centres (natural values).
+PINNED_LAWS = dict(
+    alpha_a=V4.ALPHA_AERO[0], alpha_m=V4.ALPHA_MOTOR[0], b0=V4.B0[0], b1=V4.B1[0],
+    a_sigma=V4.FLIGHT_A_SIGMA[0], s=math.exp(FV.STATIC_SHARE_LN[0]),
+)  # fmt: skip
+#: The model coordinates the pinned arms hold out of the flat vector.
+PINNED_KEYS = ("alpha_a", "u_alpha_m", "u_blo", "u_bhi", "a_sigma", "log_s")
 #: Flat-vector groups of the SL level hyperparameters (:mod:`.level`), in order.
 SL_KEYS = ("sl_log_v", "sl_logit_rho", "sl_log_phi", "sl_common")
 LOG_NU_PRIOR = (math.log(10.0), 2.0)
@@ -159,6 +183,25 @@ class UncappedV4Model(FV.FlightV4Model):
         return torch.exp(self.params["u_W"])
 
 
+class _PinnedFloor:
+    """Decoded floor exponents held at :data:`PINNED_LAWS` (the rest of the
+    pinned laws sit exactly in their coordinates)."""
+
+    def values(self) -> dict[str, Tensor]:
+        v = super().values()  # type: ignore[misc]
+        v["b0"] = v["b0"].new_tensor(PINNED_LAWS["b0"])
+        v["b1"] = v["b1"].new_tensor(PINNED_LAWS["b1"])
+        return v
+
+
+class PinnedV4Model(_PinnedFloor, FV.FlightV4Model):
+    """:class:`FlightV4Model` with ``b0``, ``b1`` at the prior centres."""
+
+
+class PinnedUncappedV4Model(_PinnedFloor, UncappedV4Model):
+    """:class:`UncappedV4Model` with ``b0``, ``b1`` at the prior centres."""
+
+
 # ── coordinates ─────────────────────────────────────────────────────────────
 
 
@@ -225,6 +268,21 @@ def coords_from_natural(nat: dict[str, Any], arm: str) -> dict[str, np.ndarray]:
     return out
 
 
+def pinned_coords(arm: str) -> dict[str, np.ndarray]:
+    """The coordinates of :data:`PINNED_KEYS` at :data:`PINNED_LAWS` (``u_blo``,
+    ``u_bhi`` only nominal: :class:`PinnedV4Model` overrides ``b0``/``b1``)."""
+    a_m = PINNED_LAWS["alpha_m"]
+    u_lo, u_hi = V4.floor_coords(PINNED_LAWS["b0"], PINNED_LAWS["b1"])
+    return dict(
+        alpha_a=np.asarray(PINNED_LAWS["alpha_a"]),
+        u_alpha_m=np.asarray(a_m) if ARM_SPEC[arm]["uncapped"] else FV.alpha_m_coord(a_m),
+        u_blo=np.asarray(u_lo),
+        u_bhi=np.asarray(u_hi),
+        a_sigma=np.asarray(PINNED_LAWS["a_sigma"]),
+        log_s=np.asarray(math.log(PINNED_LAWS["s"])),
+    )
+
+
 # ── the fit wrapper ─────────────────────────────────────────────────────────
 
 
@@ -242,8 +300,16 @@ class Fit:
         self.case, self.arm = case, arm
         self.spec = ARM_SPEC[arm]
         start = coords_from_natural(natural_start(case), arm) if init is None else dict(init)
-        cls = UncappedV4Model if self.spec["uncapped"] else FV.FlightV4Model
+        if self.spec["pinned"]:
+            start.update(pinned_coords(arm))
+            cls = PinnedUncappedV4Model if self.spec["uncapped"] else PinnedV4Model
+        else:
+            cls = UncappedV4Model if self.spec["uncapped"] else FV.FlightV4Model
         self.model = cls(case.data, case.measured, kappa=0.0, init=start, free_phase_pedestal=True)
+        #: Model coordinates held out of the flat vector (never moved).
+        self.pinned = PINNED_KEYS if self.spec["pinned"] else ()
+        for k in self.pinned:
+            self.model.params[k].requires_grad_(False)
         batch = case.batch
         dev, dt = batch.power.device, torch.float64
         self.device = dev
@@ -315,8 +381,11 @@ class Fit:
             self.extra[k] = torch.tensor(np.asarray(val, dtype=np.float64), device=self.device)
 
     # ── parameters ──
+    def _model_leaves(self) -> list[tuple[str, Tensor]]:
+        return [(k, t) for k, t in self.model.params.items() if k not in self.pinned]
+
     def _leaves(self) -> list[tuple[str, Tensor]]:
-        return list(self.model.params.items()) + list(self.extra.items())
+        return self._model_leaves() + list(self.extra.items())
 
     def names(self) -> list[tuple[str, int]]:
         return [(k, int(t.numel())) for k, t in self._leaves()]
@@ -673,7 +742,7 @@ class Fit:
         chunk one batched VJP through the forward model (a loop if the
         forward does not batch) gives every block's model-parameter row."""
         n_b = self.groups.n_blocks
-        model_leaves = list(self.model.params.values())
+        model_leaves = [t for _, t in self._model_leaves()]
         hyper_keys = list(self.sl_hyper())
         s, _ = self._sl_totals()
         fb = torch.as_tensor(self.groups.frame_block, device=self.device)
@@ -822,6 +891,9 @@ class Fit:
             )
         pay["arm"] = self.arm
         pay["uncapped"] = bool(self.spec["uncapped"])
+        pay["pinned"] = (
+            dict(laws=dict(PINNED_LAWS), coords=list(self.pinned)) if self.pinned else None
+        )
         pay["nu"] = (
             dict(
                 classes=list(GR.CLASS_NAMES),
