@@ -655,6 +655,18 @@ the best L-BFGS endpoint, yet its held-out V3 is 2.28 vs 1.88 dB. This
 demonstrates a better training value, **not** two proven local minima:
 neither endpoint meets the stationarity checks.
 
+An extra 600 L-BFGS iterations on FLY018 `O0p` lowered the objective
+without solving the problem (job `lr-condition-9f577a`). From the same r0
+endpoint, identity scaling gained 125 nats and the fixed pilot-Hessian
+metric gained 322. Final held-out V3 was 0.961 and 0.954 dB, respectively.
+The metric reduced late floor movement from 1.34 to 0.044 dB but missed
+the width and objective-change checks. From r1 the identity run also used
+all 600 steps without converging. The metric run returned **no endpoint**:
+a strong-Wolfe trial underflowed `exp(log_sigma_nu)` to zero, outside the
+log-normal prior's support. This is a numerical failure, not a fit with a
+physically zero shaft size. The metric cost 1,620 gradient evaluations to
+construct; it did not supply a robust replacement for the original solver.
+
 Time-block sandwich variances at the available `O0` endpoints tell a
 different story from repeated parametric twins. On FLY018 the variance
 ratios for `α_a`, `ln σ_ν`, `a_σ` are 872, 63 and 56; on MD2 they are 1,833,
