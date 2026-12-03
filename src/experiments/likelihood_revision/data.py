@@ -33,9 +33,12 @@ against the incumbent's staged PCM hashes.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import math
+import os
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
@@ -199,22 +202,63 @@ def inputs_manifest() -> dict[str, Any]:
     return json.loads((ASSETS / "inputs.json").read_text())
 
 
+def _atomic_fetch(
+    target: Path,
+    sha256: str,
+    download: Callable[[Path], object],
+    *,
+    size: int | None = None,
+    label: str | None = None,
+    attempts: int = 3,
+) -> Path:
+    """``target`` holding the pinned ``sha256`` (and ``size``), safe under
+    concurrent workers: ``download(part)`` writes ``<target>.part`` while an
+    exclusive ``flock`` on ``<target>.lock`` is held; a verified part is
+    ``os.replace``d onto ``target``, so readers never see a partial file. The
+    target is re-checked once the lock is held (another worker may have
+    finished); a mismatching download is deleted and retried up to ``attempts``
+    times."""
+
+    def ok(p: Path) -> bool:
+        return p.is_file() and (size is None or p.stat().st_size == size) and _sha256(p) == sha256
+
+    if ok(target):
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(target.name + ".part")
+    with target.with_name(target.name + ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            if ok(target):
+                return target
+            for _ in range(attempts):
+                part.unlink(missing_ok=True)
+                download(part)
+                if ok(part):
+                    os.replace(part, target)
+                    return target
+            part.unlink(missing_ok=True)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    raise ValueError(
+        f"{label or target}: downloaded bytes do not match the pinned sha256 {sha256} "
+        f"after {attempts} attempts"
+    )
+
+
 def fetch_input(rel: str) -> Path:
     """``results/likelihood_revision/inputs/<rel>``, pulled from R2 when absent
-    or when its sha256 differs from ``assets/inputs.json``."""
+    or when its sha256 differs from ``assets/inputs.json`` (:func:`_atomic_fetch`)."""
     entry = inputs_manifest()["r2_files"][rel]
     local = INPUTS_ROOT / rel
-    if local.is_file() and _sha256(local) == entry["sha256"]:
-        return local
-    from training.artifacts import mirror_store
 
-    store, subkey = mirror_store(f"{inputs_manifest()['r2_prefix']}/{rel}")
-    local.parent.mkdir(parents=True, exist_ok=True)
-    store.download_tree(subkey, local)
-    got = _sha256(local)
-    if got != entry["sha256"]:
-        raise ValueError(f"{local}: sha256 {got} != pinned {entry['sha256']}")
-    return local
+    def download(part: Path) -> None:
+        from training.artifacts import mirror_store
+
+        store, subkey = mirror_store(f"{inputs_manifest()['r2_prefix']}/{rel}")
+        store.download_tree(subkey, part)
+
+    return _atomic_fetch(local, entry["sha256"], download, label=str(local))
 
 
 def asset_path(key: str) -> Path:
@@ -305,15 +349,16 @@ def _d3_source() -> tuple[np.ndarray, int, np.ndarray, np.ndarray, np.ndarray, n
     key = CASE_SPECS["d3set"].recording
     pinned = {p: (n, h) for p, n, h in D3.pinned_files()}
     src = INPUTS_ROOT / "d3set" / "source"
-    src.mkdir(parents=True, exist_ok=True)
     for name in ("drone.wav", "actuator.csv", "isflying.csv", "StartTimestamp.csv"):
         size, expected = pinned[f"{key}/{name}"]
-        p = src / name
-        if not (p.is_file() and p.stat().st_size == size and _sha256(p) == expected):
+
+        def download(part: Path, name: str = name, size: int = size) -> None:
             with urlopen(D3.MEDIA_URL + quote(f"{key}/{name}"), timeout=90) as resp:
-                p.write_bytes(resp.read(size + 1))
-        if p.stat().st_size != size or _sha256(p) != expected:
-            raise ValueError(f"pinned D3SET file bytes do not match {key}/{name}")
+                part.write_bytes(resp.read(size + 1))
+
+        _atomic_fetch(
+            src / name, expected, download, size=size, label=f"pinned D3SET file {key}/{name}"
+        )
     audio, sr = sf.read(src / "drone.wav", dtype="float32", always_2d=True)
     if sr != 8000 or audio.shape != (1_096_000, 1):
         raise ValueError(f"D3SET drone.wav: {audio.shape} @ {sr}")

@@ -3,10 +3,71 @@
 
 from __future__ import annotations
 
+import hashlib
+import multiprocessing
+import time
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from experiments.likelihood_revision import data as D
+
+PAYLOAD = bytes(range(256)) * 4096  # 1 MiB
+PAYLOAD_SHA = hashlib.sha256(PAYLOAD).hexdigest()
+
+
+def _slow_download(part: Path, calls: Path) -> None:
+    """Writes ``PAYLOAD`` in chunks with pauses (a reader without the lock
+    would see a partial file) and logs one line per call."""
+    with calls.open("a") as f:
+        f.write("call\n")
+    with part.open("wb") as f:
+        for i in range(0, len(PAYLOAD), 1 << 18):
+            f.write(PAYLOAD[i : i + (1 << 18)])
+            f.flush()
+            time.sleep(0.05)
+
+
+def _fetch_worker(target: str, calls: str, barrier: object, out: object) -> None:
+    barrier.wait()  # type: ignore[attr-defined]
+    path = D._atomic_fetch(
+        Path(target), PAYLOAD_SHA, lambda p: _slow_download(p, Path(calls)), size=len(PAYLOAD)
+    )
+    out.put(hashlib.sha256(path.read_bytes()).hexdigest())  # type: ignore[attr-defined]
+
+
+def test_atomic_fetch_two_processes(tmp_path: Path) -> None:
+    ctx = multiprocessing.get_context("fork")
+    target, calls = tmp_path / "src" / "drone.wav", tmp_path / "calls.txt"
+    barrier, out = ctx.Barrier(2), ctx.Queue()
+    procs = [
+        ctx.Process(target=_fetch_worker, args=(str(target), str(calls), barrier, out))
+        for _ in range(2)
+    ]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join(30)
+    assert [p.exitcode for p in procs] == [0, 0]
+    assert sorted(out.get(timeout=5) for _ in procs) == [PAYLOAD_SHA, PAYLOAD_SHA]
+    assert calls.read_text().count("call") == 1  # the second worker found the target
+    assert not target.with_name(target.name + ".part").exists()
+
+
+def test_atomic_fetch_retries_then_fails(tmp_path: Path) -> None:
+    target = tmp_path / "f.bin"
+    tries: list[int] = []
+
+    def flaky(part: Path) -> None:
+        tries.append(1)
+        part.write_bytes(PAYLOAD[:-1] if len(tries) < 2 else PAYLOAD)
+
+    assert D._atomic_fetch(target, PAYLOAD_SHA, flaky).read_bytes() == PAYLOAD
+    assert len(tries) == 2
+    with pytest.raises(ValueError, match="after 3 attempts"):
+        D._atomic_fetch(tmp_path / "g.bin", PAYLOAD_SHA, lambda p: p.write_bytes(b"x"))
+    assert not (tmp_path / "g.bin").exists() and not (tmp_path / "g.bin.part").exists()
 
 
 def _stub_windows(case: str, split: str) -> list[D.Window]:
