@@ -1341,3 +1341,54 @@ uses the saved encoder vectors and replays the four validation clips per
 rig from `eone-nr-t4-replay-44ed66`, with all three archived validation
 scores reproduced exactly. The worker publishes generated audio and
 score receipts only; recorded audio and the assembled gallery stay local.
+
+## Cross-recording Adam with a conditional AM/PM likelihood (2026-12-04)
+
+**Question registered before scoring.** Does training the low-order
+amplitude/phase split improve the unified proposed generator on a second
+recording? This transfers the [joint window likelihood](likelihood-revision.md#current-decision-physical-fit-with-adam-2026-12-03),
+not the earlier within-flight test, D3SET April labels or eight-window fits.
+Target: lower **equal-rig mean test Welch LSD** than the matched baselines;
+also report whether it beats each rig's best baseline. Report all three rigs,
+per-clip paired differences and ties against the unified Adam source.
+
+- **Data and source model.** Main's locked 16 training / 4 validation /
+  16 test clips of four seconds each, native microphones, seed zero.
+  MD2 FLY125 → FLY124; November FLY018 → FLY022; D3SET `31 oct vol 1` →
+  `23_oct_vol2`. Preserve the 128 shaft orders, six motor orders, training
+  support masks, relative rotor distances, channel response and renderer.
+  Keep 953 nominal coordinates for the ordinary Adam source fit on every rig
+  (859/932/872 supported, respectively). The conditional stage estimates six
+  log variances with all other coordinates held. Each accepted pair replaces
+  one group's individual phase variances and training-held amplitude values;
+  it does not add a line or six unconstrained parameters to the full model.
+- **Training and cost.** Reserve 20% of the original per-rig fitting FLOP
+  ceiling for the conditional calibration; select the base using only main's
+  validation history in the affordable 80% prefix, including patience and
+  all checks up to that stop. Reuse the saved physical checkpoint only if it
+  is that prefix's winner and its four validation scores replay. Charge the
+  prefix rather than treating checkpoint reuse as free. Freeze those rates,
+  levels, floor and geometry. On 16 *training* windows calibrate the radial
+  and angular summary response (34 parameter settings × three seeds); a
+  window, not an individual mic or Fourier bin, counts as a replicate.
+  Fit with ordinary Adam, unchanged variance priors, opposing starts and
+  opposing prior centres. Retain only supported, informed, admissible groups.
+- **Selection and test isolation.** The unchanged source is step zero.
+  Monitor every five conditional Adam steps, ≤600, with the same four
+  validation clips, one fixed draw per clip, 30-check patience and .001 dB
+  reset threshold. Choose the lowest validation LSD; ties retain the earlier
+  checkpoint. Fixed-step-600 validation is diagnostic only. Charge the
+  full posterior calculation even if monitoring stops earlier. Store and
+  replay the chosen portable checkpoint before opening the test PCM. Score
+  once on the second recording, four paired draws per clip, 125–3,600 Hz
+  Welch distance, no evaluation gain. Do not retune after seeing test.
+- **References, fixed before this run.** Unified proposed Adam: 3.380 /
+  3.817 / 4.310 dB, mean **3.836**. Strongest single matched baseline by
+  mean: independently fitted EONE, **3.531 dB**. Per-rig best: **2.607**
+  (MD2, encoder EONE), **3.524** (November, independent EONE), **3.833**
+  (D3SET, Yang). The per-rig combination is not one deployable baseline.
+  Older same-flight and different-band paper scores do not enter the ranking.
+
+R2 group `crossflight-polar-128`; entry point
+`scripts/crossflight_worker.sh polar RIG WORKERS`. The three recordings are
+case studies, not three independent airframe designs.
