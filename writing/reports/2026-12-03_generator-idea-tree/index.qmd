@@ -1,6 +1,6 @@
 ---
 title: "From rotor speed to sound"
-subtitle: "An idea tree for fitting the paper’s generator · 3 December 2026 · evidence through 16:42 UTC"
+subtitle: "An idea tree for fitting the paper’s generator · 3 December 2026"
 lang: en
 format:
   html:
@@ -14,11 +14,9 @@ execute:
 ---
 
 ::: {.status-lead}
-**We can reproduce a cruise spectrum without recovering the parameters that produced it.** No objective has yet passed full acceptance on D3SET, MD2 and the November flights. This tests a replacement for the paper’s staged calibration, not that calibration itself.
+**One bounded solve, no fitted pilot.** `QSLrelpw` passes strict stationarity from both tested starts on D3SET hover, MD2 and FLY018; all three meet both held-out error margins. On FLY022 the first start converges but misses the third-octave margin. All four first starts have evidence for conditional local minima.
 
-**Latest, 16:42 UTC: a single solve converges.** One bounded L-BFGS-B solve, with no 2,000-iteration pilot (`QSLrelpw`), passes strict stationarity from both starts on each primary recording: D3SET hover, MD2 and FLY018. All three pass both held-out error margins. FLY022 r0 converges too but misses the third-octave margin. With the pilot, the bounded fit now converges from four starts on each primary recording. On synthetic draws with known truth, both versions converge on 4/6 starts and fit the same two false caps. There is no full physical or common-rig acceptance: the two November flights still disagree. [What changed in the fit ↓](#n-relpw) · [Results and limits ↓](#single-solve)
-
-In the original coordinates, none of the 286 ordinary fits passes the convergence test. Earlier steps, dated: [bounded fit with pilot, 14:57 ↓](#update-1416) · [13:20 ↓](#update) · [10:13 snapshot ↓](#status) · [External baselines ↓](#external)
+**Good spectra do not establish source recovery.** The November profiles still fail the same-rig check. Even with exact training power and a start at the planted truth, the synthetic FLY018 fit moves away from truth without settling. [Fit results ↓](#single-solve) · [Exact-power test ↓](#n-exact-power) · [External baselines ↓](#external)
 :::
 
 ::: {.column-screen-inset}
@@ -105,7 +103,8 @@ In the original coordinates, none of the 286 ordinary fits passes the convergenc
 </tbody>
 </table>
 <p>Frames are correlated (lag-1 correlation 0.18–0.64). Line clusters in the same block rise and fall together (correlation 0.40–0.69). The microphones are close to one look: rank-one share 0.78 on MD2 and 0.76 on FLY018.</p>
-<p class="more">Artifact <code>dispersion/summary.md</code>.</p>
+<p><b>What if we remove each group's level?</b> The remaining frequency shapes still fluctuate more than the counted-gamma reference on each primary recording. But the dispersion for MD2 orders 9–20 drops from 6.40 at the start to 2.63 at the endpoint, beyond the allowed factor of two. We therefore did not fit a shape-weighted objective.</p>
+<p class="more">Artifacts <code>dispersion/summary.md</code> and <code>shape-dispersion/summary.md</code> · <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/ca1a1e8abde4dca1f98cf1410a895ace7ca827bd/docs/experiments/likelihood-revision.md?plain=1#L782-L796">shape screen</a>.</p>
 </div>
 </details>
 <ul class="kids">
@@ -419,9 +418,26 @@ In the original coordinates, none of the 286 ordinary fits passes the convergenc
 <p>The pinned-bootstrap forward check is complete for FLY018 and D3SET hover. At the planted truth their reported octave-mean power offsets are within 0.4 dB in populated bands (some gap bands have wide errors). That is a check on the generator, not yet on recovery or calibrated uncertainty.</p>
 </div>
 </details>
+<ul class="kids">
+<li>
+<details class="node s-partial" id="n-exact-power">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Give the fit exact power, not a noisy spectrum</span></span>
+  <span class="badge-row"><span class="st st-partial">matched synthetic test</span></span>
+  <span class="gist">The two false phase caps disappear. FLY018 still drifts even when started at truth.</span>
+</summary>
+<div class="body">
+<p>Replay the same three planted draws with the same frozen weights and scaling. Match the fixed nuisance values to truth and replace the training periodogram with the model's exact per-microphone power at truth. There, the largest scaled data-gradient component is below 8×10⁻¹⁴ in magnitude. D3SET hover and MD2 converge both from the measured start and from truth; neither of their earlier false phase-variance caps returns. The test removes noise and nuisance mismatch together, so it cannot separate their effects.</p>
+<p><b>FLY018 still misses strict stationarity at 2,000 iterations, even from truth.</b> From that start the data term rises by 10.14 nats, but the prior term falls by 33.51: the penalised objective falls by 23.37 nats. From the measured start the fitted floor is 9.74 dB too high at the 607 Hz control, whose bins get only 0.017% of their true power from the floor. The held-out spectrum is off by only about 0.058 dB RMS.</p>
+<p>Starting at truth does not resolve the trade-off: the data barely constrain the floor there, and the prior can reward leaving truth. This is one controlled draw per case, not A3 or evidence that the unsettled endpoint is the exact MAP.</p>
+<p class="more"><a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/ca1a1e8abde4dca1f98cf1410a895ace7ca827bd/docs/experiments/likelihood-revision.md?plain=1#L1595-L1631">Matched control</a> · artifact <code>bounded-recovery-expected/&lt;case&gt;/s0/summary.json</code>.</p>
+</div>
+</details>
 </li>
 </ul>
-<p class="outcome"><strong>For the decision</strong>The AM/PM split still has to come from separate measurement, as in the paper. No in-fit test separates the two on every case.</p>
+</li>
+</ul>
+<p class="outcome"><strong>For the decision</strong>Keep the separate AM measurement. Even exact training power need not recover a weak floor component: a close spectrum is evidence about sound, not every source parameter.</p>
 </li>
 
 </ul>
@@ -431,7 +447,7 @@ In the original coordinates, none of the 286 ordinary fits passes the convergenc
 
 :::
 
-## Latest, 16:42 UTC: one solve, no pilot {#single-solve}
+## One solve, no fitted pilot {#single-solve}
 
 [`QSLrelpw`](#n-relpw) from the data-driven start r0. The perturbed start r1 runs only if r0 passes stationarity, the amended per-start checks and both held-out margins. Neither error may rise by more than 0.30 dB against the case's best original-objective fit.
 
@@ -444,11 +460,15 @@ In the original coordinates, none of the 286 ordinary fits passes the convergenc
 
 FLY022 r0 failed the band margin, so its r1 was not run. On the primary recordings, the two independent starts' held-out spectra differ by at most 0.0000103, 0.0584 and 0.101 dB RMS.
 
+**The pilot-free endpoints themselves have local support.** On all four r0 fits, the free Hessian is positive and numerically resolved (339, 446, 571 and 568 free coordinates in table order); every active bound has the correct KKT sign and a strong multiplier. This supports constrained local minima for the given labels, weights and priors. It does not prove global optimality or that the recordings measured every fitted value. Evidence: `profiled-relative-curvature-verdict/summary.md`.
+
 **Numerical is not physical validation.**
 
 - **Synthetic interior draws, scored with and without the pilot by 16:42:** one seed-0 draw per primary case, every planted σ^2^~φ~ ≤ 2, so not A3. Both versions show the same pattern. 4/6 starts strictly converge. D3SET (order 5) and MD2 (order 22) each fit a false cap of 3 where the truth is 2. Without the pilot, the held-out spectra lie 0.61 and 0.36 dB RMS from truth. FLY018 converges 0/2: both starts stop at 2,000 iterations with late floor movement of 0.314 and 2.574 dB, against a 0.1 dB tolerance. Yet the two held-out predictions are 0.202 and 0.203 dB RMS from truth and differ from each other by only 0.0093 dB.
-- **November agreement (A4):** the formal test of the original bounded `QSLpw` compares 91 visible orders and fails: 6.69 dB RMS against 2 dB. Only 9 of those orders pass the own-order removal test (≥ 3 dB) on both flights; they differ by 2.54 dB. The 71 orders weak on both flights carry 96.4 % of the squared mismatch. Swapping only their levels still worsens held-out order error, by +0.655 dB on FLY018 and +0.761 dB on FLY022. `QSLrelpw`'s own A4 is 6.66 dB over 91 orders, still a fail.
-- Neither fit is claimed to recover the source parameters.
+- **November agreement (A4):** at its own endpoints, `QSLrelpw` passes the shaft-scale comparison (1.65 combined standard errors against a limit of 3); the visible profiles still differ by **6.663 dB RMS over 91 orders**, against 2 dB. In the earlier pilot-fit comparison (6.69 dB), only 9 of 91 orders lose at least 3 dB of power when their own contribution is removed on both flights; those nine differ by 2.54 dB. The 71 orders weak on both account for 96.4% of the squared mismatch, yet swapping only their levels worsens held-out order error by +0.655/+0.761 dB. Collectively they affect the sound; weak high orders still lack reliable independent absolute levels. The measured prior centres differ by only 1.35 dB, and a local prediction with a common centre leaves 98.1% of the squared mismatch (6.62 dB). No pooled or common-centre refit was run. Evidence: `profile-prior-response/summary.md`.
+- **Exact power still does not identify the source.** In the [matched synthetic control](#n-exact-power), the false caps disappear but FLY018 still misses stationarity from truth, with a large floor error despite a close spectrum.
+
+[Current campaign conclusion](https://github.com/flyingleafe/harmonic-noise-suppression/blob/ca1a1e8abde4dca1f98cf1410a895ace7ca827bd/docs/experiments/likelihood-revision.md?plain=1#L1633)
 
 [Updated campaign record at `80553450`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/805534509a14c25215f235a51b33c50e7f98814b/docs/experiments/likelihood-revision.md?plain=1#L1296-L1374) (synthetic panel and Conclusion) · [single-solve record at `c1e410a0`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/docs/experiments/likelihood-revision.md?plain=1#L1167-L1286) · normalised weights [`start_relative_qsl`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/src/experiments/likelihood_revision/objective.py#L1265-L1304) · reducer [`lr_profiled_summary.py`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/scripts/lr_profiled_summary.py) · artifacts `profiled-relative-verdict/summary.md`, `profiled-verdict/summary.md`, `profile-transport-partition/summary.md`, `bounded-recovery/<case>/s0/summary.json`, `bounded-recovery-relative/<case>/s0/summary.json`
 
