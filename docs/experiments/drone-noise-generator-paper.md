@@ -1462,3 +1462,38 @@ another second-flight evaluation, measure on training/validation audio
 how much of the remaining spectral error is harmonic **level** versus
 broadband **floor**. Those were frozen during the six-variance update;
 another change of the AM/PM prior alone has not been justified.
+
+### Why Yang wins the matched D3SET test
+
+Post-hoc replay, no refit: both frozen generators reproduced all 16 published
+test clip scores exactly (four paired draws per clip). Yang beats proposed
+on 11/16 clips; its mean advantage is 0.477 dB. The proposed model here is
+the unchanged unified Adam checkpoint, not an adopted AM/PM update.
+
+**Where the advantage comes from.** For each clip and draw, split each
+model's squared log-PSD error into the squared mean across frequency bins,
+variation of the third-octave band means, and variation within the bands.
+Divide the model differences by the sum of the two RMS errors before
+averaging; the three contributions add to the original LSD difference.
+They are **0.363, 0.097 and 0.017 dB** respectively. Thus 96.5% of the
+net test advantage is in the mean log level and broad spectral shape,
+not fine within-band detail. Mean log level is not total acoustic power:
+the signed error in *summed* band power averaged +0.01 dB for proposed
+and −0.47 dB for Yang. By frequency, proposed actually did better at
+125–500 Hz; Yang's gains came from 500 Hz–3.6 kHz.
+
+| Fixed Yang renderer; one change at a time | Same-flight validation LSD (dB) | Second-flight test LSD (dB) |
+|---|---:|---:|
+| Original pulses, noise and 20-band EQ | 3.938 | 3.833 |
+| Hold EQ at its reference speed (zero all speed slopes) | 3.791 | 4.212 |
+| Flatten EQ across frequency, preserving the mean dB gain and speed slope | 5.495 | 6.684 |
+| Carry fractional pulse periods instead of rounding each interval | 3.954 | 3.818 |
+| Remove pulses, keep the identical white-noise draw and EQ | 6.276 | 6.806 |
+
+The harmonic excitation matters, but the integer timing convention is not
+why it beats proposed. On the second flight the learned speed slopes account
+for 0.378 dB at fixed excitation; on the four same-flight validation clips
+they make Yang **worse** by 0.148 dB. These counterfactuals isolate switches
+in the saved renderer, not the physical causes in the aircraft, and none is
+a new fitted or ranked method. Source: job `why-yang-d3-81104e`, release
+`bacb3527b1`, R2 `artifacts/crossflight-polar-128/diagnostics/d3set-yang-gap.json`.
