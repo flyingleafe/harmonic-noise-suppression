@@ -1,0 +1,572 @@
+---
+title: "From rotor speed to sound"
+subtitle: "An idea tree for fitting the paper’s generator · 3 December 2026"
+lang: en
+format:
+  html:
+    theme: [cosmo, styles.scss]
+    html-math-method: mathml
+    embed-resources: true
+    toc: false
+    anchor-sections: true
+execute:
+  echo: false
+---
+
+::: {.status-lead}
+**One bounded solve, no fitted pilot.** `QSLrelpw` passes strict stationarity from both tested starts on D3SET hover, MD2 and FLY018; all three meet both held-out error margins. On FLY022 the first start converges but misses the third-octave margin. All four first starts have evidence for conditional local minima.
+
+**Good spectra do not establish source recovery.** The November profiles still fail the same-rig check. Even with exact training power and a start at the planted truth, the synthetic FLY018 fit moves away from truth without settling. [Fit results ↓](#single-solve) · [Exact-power test ↓](#n-exact-power) · [External baselines ↓](#external)
+:::
+
+::: {.column-screen-inset}
+
+```{=html}
+<div class="tree-tools">
+  <button type="button" id="toggle-all" hidden>Open all evidence</button>
+  <span>Open a node for its evidence. Status labels:</span>
+  <ul class="legend" aria-label="Status labels">
+    <li><span class="st st-paper">in paper</span></li>
+    <li><span class="st st-supported">supported</span></li>
+    <li><span class="st st-partial">partial</span></li>
+    <li><span class="st st-short">fell short</span></li>
+    <li><span class="st st-testing">testing</span></li>
+    <li><span class="st st-proposed">proposed</span></li>
+  </ul>
+</div>
+
+<nav class="idea-tree" aria-label="Tree of ideas, from the paper's generator to the open questions">
+
+<div class="tier">
+<details class="node root" id="n-root">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">The paper's generator: <i>x</i> = 𝒢<sub>Θ</sub>(<i>r</i>; ξ)</span></span>
+  <span class="badge-row"><span class="st st-paper">in paper</span></span>
+  <span class="gist">Given rotor speeds and a random seed, generate microphone sound: harmonic lines, their fluctuations, and a broadband floor.</span>
+</summary>
+<div class="body">
+<p><b>Model.</b> Each supplied rate drives aerodynamic and motor harmonics. One shaft-phase jitter is shared by every order of a rotor. Each aerodynamic order has its own independent amplitude and phase fluctuation. A coloured floor that follows rotor speed and the receiver response complete each microphone signal. ξ seeds the random draws.</p>
+<p><b>Fit.</b> An exposure-weighted Whittle contrast plus priors. The paper calls this a <i>quasi</i>-likelihood. It does not claim that the Fourier cells are independent measurements, and it notes that amplitude and phase modulation enter the expected periodogram in the same form, so the amplitude part is <b>measured separately</b> from frame-to-frame levels.</p>
+<p><b>Staged MD2 cruise algorithm.</b> Amplitude is measured first. The floor is seeded from gaps and the lines from the excess above it. Phase widths and variances are held while Adam and subset/full L-BFGS run, followed by polishing. The phase pedestal is then released and the fit is polished again.</p>
+<p><b>What the paper tests.</b> MD2 FLY125 calibration is replayed on FLY124's supplied speeds on the same installation (2.48 dB mean log-PSD distance; EONE-RPS 2.45 dB). A separate benchmark covers steady reconstruction. These are tests of the sound. Neither tests rotor-speed tracking, a new installation or optimiser stationarity.</p>
+<p class="more">Manuscript: <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L193-L217">objective, §Model fitting</a> · <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L274-L303">staged algorithm</a> · <a href="https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator.tex#L39-L57">abstract</a> (private repository).</p>
+</div>
+</details>
+</div>
+
+<div class="tier">
+<details class="node trunk" id="n-trunk">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Campaign: can one objective and a plain optimiser replace the staging?</span></span>
+  <span class="badge-row"><span class="st st-question">open question</span></span>
+  <span class="gist">Keep the acoustic generator. Change how its parameters are inferred from cruise recordings.</span>
+</summary>
+<div class="body">
+<p><b>Supports.</b> MD2 FLY125 cruise (8 mics), D3SET (onboard mono), and two November M100 cruise flights of one rig, FLY018 and FLY022 (2 mics). <code>O0</code> is the paper's objective without its stages. The model is unchanged in every arm.</p>
+<p><b>Acceptance on every dataset.</b> A1: at least 3 of 4 starts agree within 0.5 dB on held-out spectra and pass the sense checks, under both optimisers. A2: held-out error no worse than <code>O0</code> by more than 0.3 dB. A3: twin variance ratios within [1/3, 3] for every parameter group. A4: FLY018 and FLY022 agree.</p>
+<p>The three questions below grew out of the first fits. Each one ends with what it means for the decision.</p>
+<p class="more"><a href="#status">Status of the four supports ↓</a> · <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/26989265ce1066ef31a612b584bdf2644d926781/docs/experiments/likelihood-revision.md?plain=1#L208-L235">pre-registered predictions and acceptance</a></p>
+</div>
+</details>
+</div>
+
+<ul class="branches">
+
+<!-- ================= Branch 1 ================= -->
+<li class="branch">
+<details class="node question" id="n-q1">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">1 · Does each Fourier cell count as a new look?</span></span>
+  <span class="badge-row"><span class="st st-question">question</span></span>
+  <span class="gist">If a harmonic gets louder in every microphone together, how many independent observations is that?</span>
+</summary>
+<div class="body">
+<p>If cells move together, the fit claims too much information. Priors are swamped, weak directions run off, and hard caps hold them back.</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-supported" id="n-dep">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">No: cells move together</span></span>
+  <span class="badge-row"><span class="st st-supported">supported</span></span>
+  <span class="gist">Block scatter, orders 4–8: 171× (D3SET), 577× (MD2), 8.83× (FLY018) the independent-cell value</span>
+</summary>
+<div class="body">
+<p>The table gives the variance of block-level line-cluster totals relative to the independent-cell (Whittle) prediction, at the paper's fitted parameters.</p>
+<table>
+<thead><tr><th>orders</th><th>D3SET</th><th>MD2</th><th>FLY018</th></tr></thead>
+<tbody>
+<tr><td>1–3</td><td>109×</td><td>127×</td><td>25×</td></tr>
+<tr><td>4–8</td><td>171×</td><td>577×</td><td>8.83×</td></tr>
+<tr><td>9–20</td><td>116×</td><td>395×</td><td>26×</td></tr>
+</tbody>
+</table>
+<p>Frames are correlated (lag-1 correlation 0.18–0.64). Line clusters in the same block rise and fall together (correlation 0.40–0.69). The microphones are close to one look: rank-one share 0.78 on MD2 and 0.76 on FLY018.</p>
+<p><b>What if we remove each group's level?</b> The remaining frequency shapes still fluctuate more than the counted-gamma reference on each primary recording. But the dispersion for MD2 orders 9–20 drops from 6.40 at the start to 2.63 at the endpoint, beyond the allowed factor of two. We therefore did not fit a shape-weighted objective.</p>
+<p class="more">Artifacts <code>dispersion/summary.md</code> and <code>shape-dispersion/summary.md</code> · <a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/ca1a1e8abde4dca1f98cf1410a895ace7ca827bd/docs/experiments/likelihood-revision.md?plain=1#L782-L796">shape screen</a>.</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-short" id="n-o1">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Count fewer looks: fixed structural weight (<code>O1</code>)</span></span>
+  <span class="badge-row"><span class="st st-short">fell short</span></span>
+  <span class="gist">A uniform down-weight rescales evidence but does not model the shared movement</span>
+</summary>
+<div class="body">
+<p>Weights κ = <i>a</i>·18/35·<i>M</i><sub>eff</sub>/<i>M</i> cover the Hann taper and redundant microphones. On D3SET the best <code>O1</code> fit lies 0.12 dB from <code>O0</code>, with the same floor-exponent edge hits and phase widths at their cap.</p>
+</div>
+</details>
+</li>
+<li>
+<details class="node s-short" id="n-cw">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">A random gain per group (<code>CW</code>, <code>CW2</code>)</span></span>
+  <span class="badge-row"><span class="st st-short">fell short · set aside</span></span>
+  <span class="gist">The gain was not mean-one; even a shared block gain missed the observed time dependence.</span>
+</summary>
+<div class="body">
+<p>Each group gets an inverse-gamma gain. Its mean was ν/(ν−1) for ν &gt; 1, not one, biasing fitted levels down by about 1 dB at ν = 5. CW2 lets groups share a gain within a block; neither version models how a cluster’s gain persists across frames.</p>
+<p>On D3SET the dispersions hit their box and the clean-gap floor missed by 11 dB. CW was not rerun.</p>
+</div>
+</details>
+</li>
+<li>
+<details class="node s-partial" id="n-sl">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Split shape from level (<code>SL</code>, <code>SL2</code>)</span></span>
+  <span class="badge-row"><span class="st st-partial">partial</span></span>
+  <span class="gist">On the D3SET twin, the shaft-exponent variance ratio falls from 37 to 2.0. It still fails the all-group rule</span>
+</summary>
+<div class="body">
+<p>Each group's spectral shape is kept exactly. Its log level is modelled as an AR(1) chain over frames, and <code>SL2</code> adds a common gain per kind. Variance ratios on the D3SET twin, polished, eight seeds (1 = calibrated):</p>
+<table>
+<thead><tr><th>group</th><th>O0</th><th>SL</th><th>SL2</th></tr></thead>
+<tbody>
+<tr><td>shaft exponent</td><td>37</td><td>2.0</td><td>2.4</td></tr>
+<tr><td>line exponent</td><td>20</td><td>2.4</td><td>5.0</td></tr>
+<tr><td>shaft size</td><td>8.7</td><td>0.54</td><td>1.1</td></tr>
+<tr><td>line levels</td><td>2.3</td><td>0.57</td><td>0.58</td></tr>
+<tr><td>pedestal variance</td><td>817</td><td>5100</td><td>208</td></tr>
+</tbody>
+</table>
+<p>Uncertainty improved for the shaft law, not for every parameter. The hierarchical level means have conservative ratios (0.17–0.27); floor-exponent coordinates and pedestal variances fall outside [1/3, 3]. Under <code>SL2</code>, so does the line exponent.</p>
+<p>On MD2, relaxing the old bounds sent the original fit’s motor exponent to −92. With <code>SL2u</code> it stayed between −1.8 and −1.2. This fixes that particular runaway, not the whole fit: Adam still gave inconsistent levels under <code>SL2</code>.</p>
+<p class="more">Artifact <code>twins2/summary.md</code>.</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-testing" id="n-sl2zp">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Zero-centred gains (<code>SL2zp</code>)</span></span>
+  <span class="badge-row"><span class="st st-testing">testing</span></span>
+  <span class="gist">Aimed at the Adam failure. Mean-power readout pending</span>
+</summary>
+<div class="body">
+<p>Zero is the mean of the <em>log</em> gain. Removing the explicit variance-dependent shift tests one explanation for Adam’s drifting line levels; it does not guarantee that the levels are identified.</p>
+<p>This fit predicts a <i>median</i> group spectrum Λ. With a class gain and a common gain, its arithmetic mean is Λ·exp((<i>v</i><sub>class</sub> + <i>v</i><sub>common</sub>)/2). The 15 stored units from this arm still lack that corrected readout. <a href="#pending">Pending checks ↓</a></p>
+</div>
+</details>
+</li>
+<li>
+<details class="node s-testing" id="n-qsl">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Weight the evidence once (<code>QSL</code>, <code>QSLp</code>)</span></span>
+  <span class="badge-row"><span class="st st-testing">testing</span></span>
+  <span class="gist">D3SET hover: starts agree on the spectrum. Too many fitted widths still hit their limit.</span>
+</summary>
+<div class="body">
+<p>This arm keeps the counted shape term and multiplies each class's level term by a fixed η. The weights are estimated once from a training-only <code>O0p</code> pilot, and no AR(1) gains are fitted. It tests whether weighting alone keeps held-out accuracy and makes the optimiser more consistent.</p>
+<p>On D3SET hover, the pinned version gave a largest spectral spread of 0.15 dB under Adam and 0.25 dB under L-BFGS. Only 2/4 and 0/4 starts, respectively, passed the physical-and-agreement check. The eight runs all used their full step budget. <a href="#pending">Other datasets ↓</a></p>
+</div>
+</details>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<p class="outcome"><strong>For the decision</strong>Counting shared fluctuations improves uncertainty estimates for several parameters. It has not produced a fit that passes across datasets.</p>
+</li>
+
+<!-- ================= Branch 2 ================= -->
+<li class="branch">
+<details class="node question" id="n-q2">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">2 · What do cruise data and the supplied tracks identify?</span></span>
+  <span class="badge-row"><span class="st st-question">question</span></span>
+  <span class="gist">Speed laws need speed change, and the tracks must be the speeds</span>
+</summary>
+<div class="body">
+<p>Speed exponents can only be read where speed varies. Line positions can only be trusted where the supplied track is the true rotor rate.</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-supported" id="n-speed">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Cruise gives almost no speed leverage</span></span>
+  <span class="badge-row"><span class="st st-supported">supported</span></span>
+  <span class="gist">Between-window sd of log speed: 0.002 (FLY018), 0.004 (FLY022)</span>
+</summary>
+<div class="body">
+<p>Across windows, the November mean speeds vary by only 0.2–0.4%. Free <code>SL2</code> gives aerodynamic exponents of −1.75 on FLY018 and 5.56 on FLY022, on the same rig. At the speeds actually observed its shaft-jitter estimates are much closer: 5.39 and 5.54 rad/s.</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-supported" id="n-bounds">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Old bounds hid a runaway</span></span>
+  <span class="badge-row"><span class="st st-supported">supported</span></span>
+  <span class="gist">Without its ±4 bound, MD2's motor exponent goes to −92</span>
+</summary>
+<div class="body">
+<p>Under <code>O0</code>, the motor exponent ends at or near its cap on all twelve MD2/November L-BFGS starts. Without the cap (<code>O0u</code>), all four MD2 estimates are near −92, yet the held-out spectra of those starts agree within 0.12 dB. A reproducible spectrum does not validate the exponent.</p>
+</div>
+</details>
+</li>
+<li>
+<details class="node s-partial" id="n-pin">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Hold the speed laws fixed (<code>O0p</code>, <code>SL2p</code>)</span></span>
+  <span class="badge-row"><span class="st st-partial">partial</span></span>
+  <span class="gist">This prevents runaway exponents. With the original contrast, 12–37 phase widths per fit still reach 24 Hz.</span>
+</summary>
+<div class="body">
+<p>The speed laws and static share are held at the prior centres (α<sub>a</sub> 5.5, α<sub>m</sub> 0, <i>b</i><sub>0</sub> 3, <i>b</i><sub>1</sub> 0.5, <i>a</i><sub>σ</sub> 1). The law runaways disappear by construction, and held-out spectra agree across starts within 0.13–0.32 dB.</p>
+<p>With <code>O0p</code>, phase widths still reach their 24 Hz cap. On MD2 restart 0 this includes every odd shaft order from 3 to 19. None of the four supports passes the corrected A1c check for this arm. <a href="#status">Table ↓</a> · <a href="#widths">why widths fail ↓</a></p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-testing" id="n-cond">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Better-conditioned L-BFGS, same objective</span></span>
+  <span class="badge-row"><span class="st st-testing">testing</span></span>
+  <span class="gist">At 10:13 UTC, the FLY018 continuation was waiting for a fresh Hessian</span>
+</summary>
+<div class="body">
+<p>This continues FLY018 <code>O0p</code> starts 0 and 1 with a fixed metric from a pilot Hessian, compared against identity scaling. It separates a numerical stall from a flat objective. A lower objective alone would not certify convergence.</p>
+</div>
+</details>
+</li>
+<li>
+<details class="node s-partial" id="n-qslpw">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Hold widths at a bench template (<code>QSLpw</code>)</span></span>
+  <span class="badge-row"><span class="st st-partial">screen passed · 13:20</span></span>
+  <span class="gist">Per-start checks pass on three supports; 0/6 converged. Not full acceptance</span>
+</summary>
+<div class="body">
+<p>Holds <i>W</i><sub>φ</sub> at the bench median of 4.681 Hz on top of the held speed laws and the fixed <code>QSL</code> weights, and fits everything else. It was proposed only at 10:13 UTC.</p>
+<p><b>Screen, 13:20 UTC.</b> L-BFGS starts 0 and 1 on D3SET hover, MD2 and FLY018: all 6 pass the per-start physical-and-agreement check and the held-out margins, but none converged. Acceptance still needs four starts under both optimisers. A held width is an assumption, not a recovered parameter. <a href="#update">Details ↓</a></p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-supported" id="n-qslpw-b">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Same target, bounded solver (<code>QSLpw</code>, L-BFGS-B)</span></span>
+  <span class="badge-row"><span class="st st-supported">converged · with pilot</span></span>
+  <span class="gist">Every tried start converges on all four recordings. Cross-flight physics still disagrees.</span>
+</summary>
+<div class="body">
+<p><b>What changed.</b> The physical objective and priors are those of <code>QSLpw</code>. Only the solve differs:</p>
+<ul>
+<li>The hierarchical level means and per-rotor offsets enter only a quadratic prior, so they are eliminated exactly at every evaluation.</li>
+<li>Phase variance is bounded in its natural coordinate, ln σ²<sub>φ</sub> ≤ ln 3, instead of approaching the bound through a logit.</li>
+<li>Stock L-BFGS-B runs with a diagonal scaling.</li>
+</ul>
+<p><b>What passed.</b> Every tried start passed both the objective-change and physical-movement tests, and the amended per-start checks. D3SET hover passed 4/4, with the largest held-out spread 0.069 dB; the earlier 0.000018 dB agreement held for the first pair only. MD2 passed 4/4 in a separate cohort sharing one diagonal metric (largest spread 0.059 dB). FLY018 passed 4/4 by 16:42 UTC, after r2 and r3 were verified (largest spread 0.0000311 dB). FLY022 passed 2/2.</p>
+<p><b>What did not.</b> FLY022 missed one held-out margin, and its reference-speed profile differs from FLY018's. The speed laws and widths are held. AM is fixed to a separate measurement; fitted phase variances still hit their upper bound. The amended per-start checks pass, but not the original no-bound-hit test. This is not independent recovery of AM and PM or proof of a global minimum.</p>
+<p>Only the dispersion weights come from the 2,000-iteration <code>O0p</code> pilot, itself not converged. The bounded solver starts from the data-driven guess or its independent perturbation, not the pilot endpoint. <a href="#n-relpw">The next step drops that pilot ↓</a></p>
+<p class="more"><a href="#update-1416">14:57 iterations and errors ↓</a></p>
+</div>
+</details>
+</li>
+<li>
+<details class="node s-supported" id="n-relpw">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Drop the fitted pilot: <code>QSLrelpw</code> vs <code>O1pw</code></span></span>
+  <span class="badge-row"><span class="st st-supported">converged · 16:42</span></span>
+  <span class="gist">Builds on the bounded fit above. One solve converges with weights from one forward pass; no weights at all does not converge.</span>
+</summary>
+<div class="body">
+<p><b>Builds on</b> <a href="#n-qslpw-b">the bounded solve ↑</a>. The physical model, priors, held laws and widths, and stock L-BFGS-B are unchanged. Is the fitted pilot needed at all, if its only role is to set the dispersion weights?</p>
+<p><b><code>QSLrelpw</code>: weights from one training forward.</b> The fixed class weights are estimated once at the unfitted start. Each group's scatter is measured relative to its own mean, so the weights no longer scale with the level; one bounded solve follows. There are zero pilot optimiser evaluations and one 0.33–0.58 s forward pass. The standard measurements and 24 diagonal-metric gradients remain. Both starts converge on D3SET hover, MD2 and FLY018, and all three pass both held-out margins. FLY022 r0 converges but misses the third-octave margin.</p>
+<p><b><code>O1pw</code>: no weights.</b> Every class weight is set to one. 0/4 starts are stationary after 2,000 iterations, yet all four pass both held-out margins, FLY022 included. Keeping 128 curvature pairs instead of 20 still does not rescue FLY018 r0, whose floor drifts by 0.474 dB. The spectrum is good but has no numerical certificate.</p>
+<p>On synthetic draws with known truth, <code>QSLrelpw</code> repeats the pilot version's pattern: 4/6 starts converge, with the same two false caps. Removing the pilot solves a practical problem, not identifiability. <a href="#single-solve">Results and limits ↓</a></p>
+</div>
+</details>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>
+<details class="node s-short" id="n-d3set">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">D3SET agile flight, commanded tracks</span></span>
+  <span class="badge-row"><span class="st st-short">fell short · negative control</span></span>
+  <span class="gist">The labels are a throttle map, and 6 of 8 windows are manoeuvres</span>
+</summary>
+<div class="body">
+<p>The publisher's labels are a static map from commanded throttle to blade-pass frequency. Inside six of the eight fit windows, the label changes by 6–28 %. On steady stretches of other flights, the harmonic comb peaks 1–3 % away from the label. Starts disagree on shaft jitter, giving either 0.16 or 20 rad/s. This flight is now kept only as a negative control.</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-partial" id="n-d3hover">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Same recipe on steady hover, audio-referenced labels</span></span>
+  <span class="badge-row"><span class="st st-partial">partial</span></span>
+  <span class="gist">Spectra are stable (0.32 dB), but A1c is 0/4. This is not a causal label test</span>
+</summary>
+<div class="body">
+<p>The D3SET front end is applied to steady windows of another flight, with speeds refined from the audio. Commands are off by a rotor-specific factor of 0.96–0.99.</p>
+<p>The test changes the flight and the labels together, so it cannot isolate a label effect. The labels are checked against the same audio that produced them. Rotor 2 shows no lines, and the weak rotors are not verified.</p>
+</div>
+</details>
+</li>
+</ul>
+</li>
+</ul>
+<p class="outcome"><strong>For the decision</strong>Fix a speed law that the cruise windows cannot measure. Report it as held, not learned. Even then the phase widths and floor remain unresolved.</p>
+</li>
+
+<!-- ================= Branch 3 ================= -->
+<li class="branch">
+<details class="node question" id="n-q3">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">3 · How can amplitude noise be told from phase noise?</span></span>
+  <span class="badge-row"><span class="st st-question">question</span></span>
+  <span class="gist">Both widen a line in the average spectrum in the same way</span>
+</summary>
+<div class="body">
+<p>The paper measures amplitude modulation separately because the averaged spectrum cannot separate the two. Can anything inside the fit do it?</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-short" id="n-mirror">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Adjacent Fourier-bin (mirror-cell) test</span></span>
+  <span class="badge-row"><span class="st st-short">fell short</span></span>
+  <span class="gist">Modulation at 0.12–0.34 Hz lies mostly inside one 7.8 Hz Fourier bin.</span>
+</summary>
+<div class="body">
+<p>Compare the in-phase and quadrature energy on either side of a line after removing its carrier. The slow amplitude fluctuations leave little energy at those offsets. On MD2, only 88 of 775,656 real rotor–order–frame combinations pass the isolation gates. A phase-only MD2 twin gives the predicted sign, but the amplitude-dominant twin does not: this is not a reliable discriminator.</p>
+<p class="more">Artifact <code>structure2/summary.md</code>.</p>
+</div>
+</details>
+</li>
+<li>
+<details class="node s-short" id="n-order">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Phase factor proportional to order</span></span>
+  <span class="badge-row"><span class="st st-short">fell short</span></span>
+  <span class="gist">0.693 ± 0.026 on MD2 against the required 0.70. No data elsewhere</span>
+</summary>
+<div class="body">
+<p>One factor with loadings ∝ <i>k</i> should carry shaft and label error. On D3SET and FLY018, no rotor has enough isolated low even orders to test this.</p>
+</div>
+</details>
+</li>
+<li>
+<details class="node s-partial" id="n-env">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Envelope and level-series tests (E1, E2)</span></span>
+  <span class="badge-row"><span class="st st-partial">partial</span></span>
+  <span class="gist">They detect strong planted AM, but also report AM in phase-only twins</span>
+</summary>
+<div class="body">
+<p>On corrected twins, these tests recover strong planted AM. On the amplitude-dominant twin B, E2 passes 2/2 groups on both MD2 and FLY018.</p>
+<p>On the near-phase-only control, the planted log-amplitude variance is 0.001. E2 exceeds the allowed 0.01 in every tested group (MD2 0/3 passing, D3SET 0/2, FLY018 0/2). An envelope can detect strong amplitude modulation without measuring it reliably when phase modulation dominates.</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-partial" id="n-slam">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Level variance inside the <code>SL</code> fit</span></span>
+  <span class="badge-row"><span class="st st-partial">partial</span></span>
+  <span class="gist">Returns 0.4–0.75 of the planted AM variance</span>
+</summary>
+<div class="body">
+<p>On D3SET twins A and B, the AR(1) of the log level recovers the AM rate within ×2 below order 41. The variance comes back at 0.4–0.75 of the planted value, partly outside the ×1.5 band that was asked for.</p>
+</div>
+</details>
+</li>
+</ul>
+</li>
+<li>
+<details class="node s-testing" id="n-twins">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Twins and held-out windows: diagnostics, not a new generator</span></span>
+  <span class="badge-row"><span class="st st-testing">testing</span></span>
+  <span class="gist">A matched synthetic spectrum checks the forward model. Recovering its planted parameters is a different test.</span>
+</summary>
+<div class="body">
+<p>Twins render the paper's generator at a known truth to test whether a fit recovers it. Correcting the twins showed that the renderer omits the decimator roll-off that the forward model includes (−4.9 dB at 7.9 kHz).</p>
+<p>On a sensible twin, <code>SL2</code> under L-BFGS recovers the spectrum to 0.25 dB, yet its visible phase widths are off by a median |ln ratio| of 4.2–4.5. Stable predictions are not parameter recovery.</p>
+<p>The pinned-bootstrap forward check is complete for FLY018 and D3SET hover. At the planted truth their reported octave-mean power offsets are within 0.4 dB in populated bands (some gap bands have wide errors). That is a check on the generator, not yet on recovery or calibrated uncertainty.</p>
+</div>
+</details>
+<ul class="kids">
+<li>
+<details class="node s-partial" id="n-exact-power">
+<summary>
+  <span class="head"><span class="chev" aria-hidden="true">▸</span><span class="title">Give the fit exact power, not a noisy spectrum</span></span>
+  <span class="badge-row"><span class="st st-partial">matched synthetic test</span></span>
+  <span class="gist">The two false phase caps disappear. FLY018 still drifts even when started at truth.</span>
+</summary>
+<div class="body">
+<p>Replay the same three planted draws with the same frozen weights and scaling. Match the fixed nuisance values to truth and replace the training periodogram with the model's exact per-microphone power at truth. There, the largest scaled data-gradient component is below 8×10⁻¹⁴ in magnitude. D3SET hover and MD2 converge both from the measured start and from truth; neither of their earlier false phase-variance caps returns. The test removes noise and nuisance mismatch together, so it cannot separate their effects.</p>
+<p><b>FLY018 still misses strict stationarity at 2,000 iterations, even from truth.</b> From that start the data term rises by 10.14 nats, but the prior term falls by 33.51: the penalised objective falls by 23.37 nats. From the measured start the fitted floor is 9.74 dB too high at the 607 Hz control, whose bins get only 0.017% of their true power from the floor. The held-out spectrum is off by only about 0.058 dB RMS.</p>
+<p>Starting at truth does not resolve the trade-off: the data barely constrain the floor there, and the prior can reward leaving truth. This is one controlled draw per case, not A3 or evidence that the unsettled endpoint is the exact MAP.</p>
+<p class="more"><a href="https://github.com/flyingleafe/harmonic-noise-suppression/blob/ca1a1e8abde4dca1f98cf1410a895ace7ca827bd/docs/experiments/likelihood-revision.md?plain=1#L1595-L1631">Matched control</a> · artifact <code>bounded-recovery-expected/&lt;case&gt;/s0/summary.json</code>.</p>
+</div>
+</details>
+</li>
+</ul>
+</li>
+</ul>
+<p class="outcome"><strong>For the decision</strong>Keep the separate AM measurement. Even exact training power need not recover a weak floor component: a close spectrum is evidence about sound, not every source parameter.</p>
+</li>
+
+</ul>
+</nav>
+<script src="tree.js"></script>
+```
+
+:::
+
+## One solve, no fitted pilot {#single-solve}
+
+[`QSLrelpw`](#n-relpw) from the data-driven start r0. The perturbed start r1 runs only if r0 passes stationarity, the amended per-start checks and both held-out margins. Neither error may rise by more than 0.30 dB against the case's best original-objective fit.
+
+| Support | Converged / tried | Δ band / order error (dB) |
+|---|---:|---:|
+| D3SET hover | 2/2 | +0.0585 / −0.2798 |
+| MD2 cruise | 2/2 | +0.2056 / −0.1117 |
+| FLY018 | 2/2 | +0.0572 / +0.1049 |
+| FLY022 | 1/1 | **+0.3819** / +0.2829 |
+
+FLY022 r0 failed the band margin, so its r1 was not run. On the primary recordings, the two independent starts' held-out spectra differ by at most 0.0000103, 0.0584 and 0.101 dB RMS.
+
+**The pilot-free endpoints themselves have local support.** On all four r0 fits, the free Hessian is positive and numerically resolved (339, 446, 571 and 568 free coordinates in table order); every active bound has the correct KKT sign and a strong multiplier. This supports constrained local minima for the given labels, weights and priors. It does not prove global optimality or that the recordings measured every fitted value. Evidence: `profiled-relative-curvature-verdict/summary.md`.
+
+**Numerical is not physical validation.**
+
+- **Synthetic interior draws, scored with and without the pilot by 16:42:** one seed-0 draw per primary case, every planted σ^2^~φ~ ≤ 2, so not A3. Both versions show the same pattern. 4/6 starts strictly converge. D3SET (order 5) and MD2 (order 22) each fit a false cap of 3 where the truth is 2. Without the pilot, the held-out spectra lie 0.61 and 0.36 dB RMS from truth. FLY018 converges 0/2: both starts stop at 2,000 iterations with late floor movement of 0.314 and 2.574 dB, against a 0.1 dB tolerance. Yet the two held-out predictions are 0.202 and 0.203 dB RMS from truth and differ from each other by only 0.0093 dB.
+- **November agreement (A4):** at its own endpoints, `QSLrelpw` passes the shaft-scale comparison (1.65 combined standard errors against a limit of 3); the visible profiles still differ by **6.663 dB RMS over 91 orders**, against 2 dB. In the earlier pilot-fit comparison (6.69 dB), only 9 of 91 orders lose at least 3 dB of power when their own contribution is removed on both flights; those nine differ by 2.54 dB. The 71 orders weak on both account for 96.4% of the squared mismatch, yet swapping only their levels worsens held-out order error by +0.655/+0.761 dB. Collectively they affect the sound; weak high orders still lack reliable independent absolute levels. The measured prior centres differ by only 1.35 dB, and a local prediction with a common centre leaves 98.1% of the squared mismatch (6.62 dB). No pooled or common-centre refit was run. Evidence: `profile-prior-response/summary.md`.
+- **Exact power still does not identify the source.** In the [matched synthetic control](#n-exact-power), the false caps disappear but FLY018 still misses stationarity from truth, with a large floor error despite a close spectrum.
+
+[Current campaign conclusion](https://github.com/flyingleafe/harmonic-noise-suppression/blob/ca1a1e8abde4dca1f98cf1410a895ace7ca827bd/docs/experiments/likelihood-revision.md?plain=1#L1633)
+
+[Updated campaign record at `80553450`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/805534509a14c25215f235a51b33c50e7f98814b/docs/experiments/likelihood-revision.md?plain=1#L1296-L1374) (synthetic panel and Conclusion) · [single-solve record at `c1e410a0`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/docs/experiments/likelihood-revision.md?plain=1#L1167-L1286) · normalised weights [`start_relative_qsl`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/src/experiments/likelihood_revision/objective.py#L1265-L1304) · reducer [`lr_profiled_summary.py`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/c1e410a0e9c7ec060ccaae9d378fd643f1c24124/scripts/lr_profiled_summary.py) · artifacts `profiled-relative-verdict/summary.md`, `profiled-verdict/summary.md`, `profile-transport-partition/summary.md`, `bounded-recovery/<case>/s0/summary.json`, `bounded-recovery-relative/<case>/s0/summary.json`
+
+## Where the four supports stood at 10:13 UTC {#status}
+
+The same comparison on all four supports: hold the speed laws at their prior centres, keep the paper’s fitting objective (`O0p`), and run L-BFGS from four starts.
+
+{{< include assets/status.md >}}
+
+: **Spread** is the largest rms difference in held-out mean spectrum between a start and the best start (`D_fn`). **Phase widths at the cap** counts fitted widths at or above 23.76 Hz (99 % of the 24 Hz cap), as the range over starts. **Floor still moving** is the largest change of a floor control in the final 200 of 2,000 iterations. All units stopped at the iteration limit. {.striped}
+
+The same rig can give different verdicts: with pinned shape–level fitting (`SL2p`), **4/4** L-BFGS starts pass the corrected physical-and-agreement check on FLY022, but only **1/4** on FLY018. With the pinned paper objective the four supports all fail on widths. The earlier [law-only count](https://github.com/flyingleafe/harmonic-noise-suppression/commit/75c94ee6d6c0144479533ef2dfdaaf90b7d8e378) dropped required checks and is not a pass.
+
+## Stable spectra are not stationarity {#stationarity}
+
+Stable spectra
+: Different starts predict nearly the same held-out mean spectrum: 0.13–0.32 dB in the table. This concerns predictions.
+
+Stationarity (convergence)
+: Compare the endpoint with the stored parameter snapshot at or just before 90% of the run. The relative objective change must be below 10⁻⁹. Over the same window, the median |Δ line level| must be ≤ 0.1 dB and the worst floor-control movement ≤ 0.1 dB. The largest exponent change must be ≤ 0.02. Where fitted, |Δ log shaft scale| and the median |Δ log phase variance or width| must each be ≤ 0.05. Because line levels and phase terms are judged by their medians, this does not guarantee that every harmonic has stopped moving. [Fits that passed ↑](#single-solve) · [External baselines under the same test ↓](#external)
+
+`A1c` is not a stationarity test
+: It counts starts that agree within 0.5 dB, have no fitted bound or edge, and pass the physical sense checks. Those checks are the clean-gap floor, phase-pedestal limits at visible orders, and plausible exponents and shaft size. A pedestal *variance* at its cap is exempt. A1c can fail while spectra are stable, and it can pass for fits that never converged: FLY022 `SL2p` passes 4/4.
+
+[Why widths fail]{#widths}
+: A broadened line can put power between harmonics that could otherwise be attributed to the broadband floor. Where neighbouring skirts overlap, the total is better constrained than that split. Even on a D3SET twin with known parameters, a quarter-dB error in spectrum coexisted with large phase-width errors. A width at its 24 Hz cap is a limit of the fit, not a measurement of 24 Hz.
+
+## Outside the tree: two external baselines, same test {#external}
+
+These generators come from other papers. They are **not** branches of the tree above and do not descend from the paper’s generator. The generator comparison adapted them and fitted them on the same supports. The only question here is whether their fits pass the campaign's stationarity test: relative objective change below 10⁻⁹ over the last 10 % of iterations, with every parameter group's movement within tolerance.
+
+**Conclusion:** pulse = solved on its grid, iterative test not applicable; GP = objective test failed.
+
+Yang 2025 pulse model, adapted ([fit code](https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/baselines.py#L326-L419))
+: There is no iterative fit to test. Calibration enumerates a fixed 6 × 8 grid: six micromodulation ranges times eight white-noise ratios. For each candidate, the band equaliser is solved directly by least squares. The candidate with the smallest calibration Welch log-spectral distance is kept. With no optimiser trajectory, neither stationarity nor continuous identifiability of the chosen point is claimed. The minimum is shallow: on FLY022, with the published integer pulse spacing, the next-best candidate is only +0.00636 dB worse (`results/freeflight_generator_comparison/november_m100_fly022/yang/yang2025/fit.json`, `native_report.calibration_candidates`).
+
+Lee 2026 coefficient GP, adapted ([fit loop](https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/gp_baseline.py#L585-L622), [adaptation scope](https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/gp_baseline.py#L1-L19), [MD2 cruise fit](https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/regime_baselines.py#L1-L35))
+: The fit runs 200 Adam steps on the exact negative marginal log-likelihood, summed over the tasks of each chunk. The loss is logged before each update. Summing the chunk traces gives *J*. Its relative change over the last 10 % of steps misses 10⁻⁹ on every support, by five to six orders of magnitude (table). The D3SET fit is the original October flight, not the April hover. Only the final hyperparameters are stored, so the movement half of the test cannot be checked. The white and coloured broadband variants share this one fit. Nothing here concerns Lee et al.’s original joint waveform GP, which was not run.
+
+| Case | Relative loss change (test: below 10⁻⁹) |
+|---|--:|
+| D3SET · 25 Oct | 1.93 × 10⁻³ (fails) |
+| MD2 · FLY125 cruise | 2.76 × 10⁻⁴ (fails) |
+| FLY018 | 4.92 × 10⁻⁴ (fails) |
+| FLY022 | 5.07 × 10⁻⁴ (fails) |
+
+<details>
+<summary>Fit records and calculation</summary>
+
+Relative loss change = \|*J*~200~ − *J*~180~\| / \|*J*~200~\|, where *J*~*n*~ is the loss logged before update *n*, summed over the task chunks. Steps 180–200 are the last 10 % of the 200 steps.
+
+- D3SET (`d3set_25_oct`), FLY018 (`november_m100_fly018`), FLY022 (`november_m100_fly022`): `native_report.gp.loss_traces` in `results/freeflight_generator_comparison/<case>/lee/lee2026_gp/fit.json`.
+- MD2 FLY125 cruise: omnirun artifacts `genpaper-r7-regimes-cpu-170b8a`, file `outputs/results/noise_generator_paper/regime_round7_cpu/eval/fits/regime_baselines/lee2026_gp__cruise.json`; the traces are under `fit.gp.loss_traces`, not `native_report.gp`. sha256 `4bbbc33bb786442b2e6639f76b265ac9f341036e2c20d697bda38160484af424`.
+- Full precision: D3SET 0.0019260024, MD2 0.0002758618, FLY018 0.0004915439, FLY022 0.0005073545.
+
+</details>
+
+The original publications are distinct from these benchmark fits. [Yang et al., §II](https://doi.org/10.23919/EUSIPCO63237.2025.11226465) describe a synthesis recipe; the target-calibration grid is our adaptation. [Lee et al., Eq. 17 and §IV.A](https://doi.org/10.1121/10.0043469) maximise predictive log likelihood for a waveform GP. Their ≈1% diminishing improvement is the reason to stop **adding training locations**, not a hyperparameter stopping criterion. The original GP is unscored under our rule.
+
+## Pending at the snapshot {#pending}
+
+As of 10:13 UTC, unchanged. Later results are in the [13:20 UTC update ↓](#update).
+
+- **Fixed weights (`QSL`):** [implemented](https://github.com/flyingleafe/harmonic-noise-suppression/commit/bc36ad3e4f00c6b3ac701cb7dcb7db16471127d5). D3SET has the first full pinned comparison; no corresponding verdict on MD2 or the November flights in this snapshot.
+- **Median-centred gains (`SL2zp`):** the [mean-power conversion](https://github.com/flyingleafe/harmonic-noise-suppression/commit/fc9c84a68f467e9f4ca9ba96143d6ac82f3bdd69) exists; stored predictions still need re-scoring before comparison. This changes the readout, not the fit.
+- **Conditioned L-BFGS:** waits for a fresh pilot Hessian.
+- **Pinned-model bootstrap P:** forward checks complete on FLY018 and D3SET hover; recovery and uncertainty calibration still unverified.
+- **Width-template screen (`QSLpw`):** proposed only.
+
+## Later update, 13:20 UTC {#update}
+
+The snapshot above is kept as it was. Since then:
+
+- **Fit count:** 239 real-data fits, up from 186. Still none meets the strict convergence test. All 28 eligible `SL2zp` mean-power readouts are re-scored and match; none is pending.
+- **Width held at the bench template (`QSLpw`), screen only:** *W*~φ~ is held at 4.681 Hz. On D3SET hover, MD2 and FLY018, all 6 L-BFGS starts (two per support) pass the per-start physical-and-agreement check and the 0.3 dB held-out margins. MD2's third-octave margin is close (+0.27 dB). **0/6** starts met the strict convergence test; all stopped at 2,000 iterations. Passing the screen calls for the full four-start, two-optimiser test; it is not an acceptance. A held width is an assumption, not a recovered parameter. [Record](https://github.com/flyingleafe/harmonic-noise-suppression/blob/6bd305544660b78d9c8293cd8f69c32d40b5498d/docs/experiments/likelihood-revision.md?plain=1#L728-L746)
+- **Matched-modulation test, conditional:** renders share one mean spectrum (orders 1–20, σ^2^~A~ + σ^2^~φ~ = 0.06, both rates 0.18 Hz) and differ only in the AM share. The lag-one covariance of log cluster power classifies that share in **6/9** predeclared case × order-class cells. D3SET hover orders 1–3 have no visible chains; D3SET hover 4–8 and FLY018 4–8 fail. The rates and the total variance were given, so the observable carries the split only under those assumptions. This is not AM/PM recovery on real audio. [Pre-registration](https://github.com/flyingleafe/harmonic-noise-suppression/blob/2b46e38f7488f90a5cdf2710634c317e61399d1a/docs/experiments/likelihood-revision.md?plain=1#L385-L402) · artifact `matched-modulation/summary.md`.
+
+## Bounded fits with the pilot, 14:57 UTC {#update-1416}
+
+Historical: these fits still take their weights from the fitted pilot; the [single solve ↑](#single-solve) removes it. At 14:57 the [bounded-solver branch](#n-qslpw-b) had an endpoint on every recording. Counts include completed starts only. The two errors measure third-octave bands and harmonic orders against held-out audio; neither may increase by more than 0.30 dB relative to the best original-objective fit.
+
+| Support | Converged / tried | Δ band / order error (dB) |
+|---|---:|---:|
+| D3SET hover | 2/2 | +0.041 / −0.313 |
+| MD2 cruise | 1/1 | +0.270 / −0.086 |
+| FLY018 | 1/1 | +0.036 / +0.085 |
+| FLY022 | 2/2 | **+0.312** / +0.255 |
+
+**Cross-flight check:** the two November reference-speed mean profiles differ by **6.69 dB RMS over 91 commonly visible orders**, against a 2 dB limit. Both optimizations passing the convergence test does not make those source estimates agree.
+
+The data-driven fits have 7, 10, 4 and 6 phase variances at their cap, respectively. Those orders carry about 1.0%, 10.2%, 0.055% and 0.027% of fitted in-band aerodynamic source power. The cap is not equally important acoustically on the four recordings. Recovery on synthetic draws with known parameters is a separate test.
+
+[Campaign record](https://github.com/flyingleafe/harmonic-noise-suppression/blob/ad404a6dadaf376dd77a2c5fe89b9c90f9638120/docs/experiments/likelihood-revision.md) · artifact `results/likelihood_revision/profiled-verdict/summary.md` · reproduce with `python scripts/lr_profiled_summary.py --expect d3hover md2 nov18 nov22`.
+
+## Sources and reproduction {#sources}
+
+- Manuscript (local private draft): D. Mukhutdinov and L. Wang, *A calibrated rotor-synchronous stochastic source model of multirotor noise*, [`src/generator.tex`](https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator.tex#L39-L57) and `src/generator-method.tex` at commit `76d4f994` (private repository): [interface L11–19](https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L11-L19), [harmonics and shaft L53–114](https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L53-L114), [floor L134–156](https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L134-L156), [quasi-likelihood L193–217](https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L193-L217), [staged algorithm L274–303](https://github.com/flyingleafe/drone-rps-wrapup-paper/blob/76d4f9940cbe41a45964da80fc0e151c5821e8bf/src/generator-method.tex#L274-L303).
+- External baselines at commit `f4e360a5`: Yang adaptation [`baselines.py`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/baselines.py), Lee coefficient GP [`gp_baseline.py`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/gp_baseline.py), MD2 regime fits [`regime_baselines.py`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/f4e360a5d76e050974752070a61c1f9b3609f7ae/src/experiments/generator_paper/regime_baselines.py).
+- Campaign record: [`docs/experiments/likelihood-revision.md` at `26989265`](https://github.com/flyingleafe/harmonic-noise-suppression/blob/26989265ce1066ef31a612b584bdf2644d926781/docs/experiments/likelihood-revision.md) (branch `likelihood-revision`).
+- Artifacts (`results/likelihood_revision/`, mirrored on R2 under `artifacts/likelihood_revision/`): `dispersion/summary.md` (block scatter), `structure2/summary.md` (mirror cells, envelopes, order factor), `twins2/summary.md` (twin uncertainty and recovery), `fits/summary.md` (real-data fits). `snapshot.json` preserves the status-table inputs and source hashes at 10:13 UTC.
+- Rebuild this page: `make -C writing/reports/2026-12-03_generator-idea-tree`. Regenerate the fit summary from the fit units: `python scripts/lr_fit.py summarize`.
