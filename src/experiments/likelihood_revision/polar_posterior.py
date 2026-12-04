@@ -8,6 +8,7 @@ score and its local information describe these summaries, not raw audio.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -152,7 +153,14 @@ def _panel(cal: np.ndarray, obs: np.ndarray, features: tuple[int, ...]) -> _Pane
     )
 
 
-def _adam(panel: _Panel, starts: tuple, priors: tuple) -> tuple[Tensor, np.ndarray, np.ndarray]:
+def _adam(
+    panel: _Panel,
+    starts: tuple,
+    priors: tuple,
+    *,
+    snapshot: Callable[[int, Tensor, np.ndarray, np.ndarray], None] | None = None,
+    snapshot_every: int = 5,
+) -> tuple[Tensor, np.ndarray, np.ndarray]:
     start = torch.tensor(starts, dtype=torch.float64).log()
     log_m = torch.tensor(priors, dtype=torch.float64).log()[:, None, :]
     logits = torch.logit((start - _LOG_LOW) / _LOG_SPAN)[:, None, :]
@@ -174,6 +182,11 @@ def _adam(panel: _Panel, starts: tuple, priors: tuple) -> tuple[Tensor, np.ndarr
         _, jdata, jprior = objective()
         (jdata + jprior).sum().backward()
         optimizer.step()
+        done = step + 1
+        if snapshot is not None and done < _STEPS and done % snapshot_every == 0:
+            with torch.no_grad():
+                log_v, jdata, jprior = objective()
+            snapshot(done, log_v, jdata.numpy(), jprior.numpy())
     with torch.no_grad():
         log_v, jdata, jprior = objective()
     return log_v, jdata.numpy(), jprior.numpy()
@@ -340,12 +353,82 @@ def _halves(cal: np.ndarray, obs: np.ndarray, features: tuple[int, ...]) -> dict
     return dict(status=status, even=even, odd=odd, comparison=comparison)
 
 
+def _fit_state(
+    panel: _Panel,
+    log_v: Tensor,
+    jd: np.ndarray,
+    jp: np.ndarray,
+    usable: list[list[int] | None],
+    windows: int,
+) -> dict[str, Any]:
+    """Evaluate all optimization-dependent gates on one shared Adam iterate."""
+    fits = [_summary(v, d, p, usable, windows) for v, d, p in zip(log_v, jd, jp, strict=True)]
+    central = fits[0]
+    var, contraction = _local_information(panel, log_v[0])
+    result: dict[str, Any] = dict(
+        status="fit",
+        default=central,
+        information=dict(
+            prior_only_log_ratio_variance=2 * _PRIOR_SD**2,
+            log_ratio_local_variance=_class_values(var.tolist(), usable),
+            log_ratio_contraction=_class_values(contraction.tolist(), usable),
+            correlation_shrinkage=_SHRINKAGE,
+        ),
+    )
+    max_shift: list[float | None] = [None] * _G
+    if len(fits) == 5:
+        _, start_lo, start_hi, prior_lo, prior_hi = fits
+        start_comparison = _comparison(central, start_lo, start_hi)
+        compatible = [
+            bool(spread <= 0.10 and am_ratio <= 1.5 and pm_ratio <= 1.5)
+            if spread is not None
+            else None
+            for spread, am_ratio, pm_ratio in zip(*start_comparison.values(), strict=True)
+        ]
+        start_comparison["compatible"] = compatible
+        central["start_compatible"] = compatible
+        shifts = {
+            label: [
+                fit["fraction"][g] - central["fraction"][g] if usable[g] else None
+                for g in range(_G)
+            ]
+            for label, fit in (("am_low", prior_lo), ("am_high", prior_hi))
+        }
+        max_shift = _comparison(central, prior_lo, prior_hi)["fraction_spread"]
+        result.update(
+            starts=dict(am_low=start_lo, am_high=start_hi, comparison=start_comparison),
+            prior_sensitivity=dict(
+                am_low=prior_lo,
+                am_high=prior_hi,
+                fraction_shift=shifts,
+                max_fraction_shift=max_shift,
+            ),
+        )
+
+    informed: list[bool | None] = [None] * _G
+    for g, own in enumerate(usable):
+        if not own:
+            continue
+        has_axes = 0 in own and any(feature != 0 for feature in own)
+        shift = max_shift[g]
+        if not has_axes or contraction[g] < 0.5 or central["at_edge"][g]:
+            informed[g] = False
+        elif shift is not None:
+            informed[g] = shift <= 0.20
+        # Otherwise the prior sensitivity gate was not evaluated.
+    central["informed"] = informed
+    return result
+
+
 def fit_windows(
     cal: np.ndarray,
     obs: np.ndarray,
     *,
     features: tuple[int, ...] = (0, 1, 2, 3),
     diagnostics: bool = True,
+    quadrature: bool = True,
+    on_snapshot: Callable[[int, dict[str, Any]], None] | None = None,
+    snapshot_every: int = 5,
 ) -> dict[str, Any]:
     """Fit only the supplied summary records; there is no planted truth input.
 
@@ -355,6 +438,11 @@ def fit_windows(
     ``diagnostics=False`` omits the auxiliary fits, not the fixed Adam schedule.
     Full fits include numerical integration under the bounded neutral prior;
     an unresolved integration is not a narrow or calibrated interval.
+    ``quadrature=False`` skips just Sobol integration. ``on_snapshot`` receives
+    the step and stock fit gates after every ``snapshot_every`` Adam updates,
+    plus the terminal step if the interval divides it. It is called only when
+    there is a data panel; no prediction, quadrature or half fits are computed
+    for snapshot readouts.
     """
     cal = np.asarray(cal, dtype=np.float64)
     obs = np.asarray(obs, dtype=np.float64)
@@ -370,6 +458,8 @@ def fit_windows(
     if any(feature not in range(_F) for feature in features):
         raise ValueError("feature indices must be in 0..3")
 
+    if on_snapshot is not None and snapshot_every < 1:
+        raise ValueError("snapshot_every must be positive")
     result: dict[str, Any] = dict(
         status="no_data",
         n_windows=windows,
@@ -377,7 +467,7 @@ def fit_windows(
         information=None,
         posterior_prediction=None,
     )
-    integrate = diagnostics and set(features) == set(range(_F))
+    integrate = quadrature and diagnostics and set(features) == set(range(_F))
     if integrate:
         result["posterior_integration"] = None
     panel = _panel(cal, obs, features)
@@ -407,64 +497,24 @@ def fit_windows(
     starts = (_NEUTRAL, (0.01, 0.18), (0.18, 0.01), _NEUTRAL, _NEUTRAL)
     priors = (_NEUTRAL, _NEUTRAL, _NEUTRAL, (0.025, 0.10), (0.10, 0.025))
     n = 5 if diagnostics else 1
-    log_v, jd, jp = _adam(panel, starts[:n], priors[:n])
-    fits = [_summary(log_v[i], jd[i], jp[i], usable, windows) for i in range(n)]
-    central = fits[0]
-    var, contraction = _local_information(panel, log_v[0])
-    result.update(
-        status="fit",
-        default=central,
-        information=dict(
-            prior_only_log_ratio_variance=2 * _PRIOR_SD**2,
-            log_ratio_local_variance=_class_values(var.tolist(), usable),
-            log_ratio_contraction=_class_values(contraction.tolist(), usable),
-            correlation_shrinkage=_SHRINKAGE,
-        ),
-        posterior_prediction=_posterior_prediction(panel, log_v[0]),
+
+    def snapshot(step: int, log_v: Tensor, jd: np.ndarray, jp: np.ndarray) -> None:
+        if on_snapshot is not None:
+            on_snapshot(step, _fit_state(panel, log_v, jd, jp, usable, windows))
+
+    log_v, jd, jp = _adam(
+        panel,
+        starts[:n],
+        priors[:n],
+        snapshot=snapshot if on_snapshot is not None else None,
+        snapshot_every=snapshot_every,
     )
+    state = _fit_state(panel, log_v, jd, jp, usable, windows)
+    if on_snapshot is not None and _STEPS % snapshot_every == 0:
+        on_snapshot(_STEPS, state)
+    result.update(state, posterior_prediction=_posterior_prediction(panel, log_v[0]))
     if integrate:
         result["posterior_integration"] = _integrate(panel, usable)
-    max_shift: list[float | None] = [None] * _G
     if diagnostics:
-        _, start_lo, start_hi, prior_lo, prior_hi = fits
-        start_comparison = _comparison(central, start_lo, start_hi)
-        compatible = [
-            bool(spread <= 0.10 and am_ratio <= 1.5 and pm_ratio <= 1.5)
-            if spread is not None
-            else None
-            for spread, am_ratio, pm_ratio in zip(*start_comparison.values(), strict=True)
-        ]
-        start_comparison["compatible"] = compatible
-        central["start_compatible"] = compatible
-        shifts = {
-            label: [
-                fit["fraction"][g] - central["fraction"][g] if usable[g] else None
-                for g in range(_G)
-            ]
-            for label, fit in (("am_low", prior_lo), ("am_high", prior_hi))
-        }
-        max_shift = _comparison(central, prior_lo, prior_hi)["fraction_spread"]
-        result.update(
-            starts=dict(am_low=start_lo, am_high=start_hi, comparison=start_comparison),
-            prior_sensitivity=dict(
-                am_low=prior_lo,
-                am_high=prior_hi,
-                fraction_shift=shifts,
-                max_fraction_shift=max_shift,
-            ),
-            halves=_halves(cal, obs, features),
-        )
-
-    informed: list[bool | None] = [None] * _G
-    for g, own in enumerate(usable):
-        if not own:
-            continue
-        has_axes = 0 in own and any(feature != 0 for feature in own)
-        shift = max_shift[g]
-        if not has_axes or contraction[g] < 0.5 or central["at_edge"][g]:
-            informed[g] = False
-        elif shift is not None:
-            informed[g] = shift <= 0.20
-        # Otherwise the prior sensitivity gate was not evaluated.
-    central["informed"] = informed
+        result["halves"] = _halves(cal, obs, features)
     return result

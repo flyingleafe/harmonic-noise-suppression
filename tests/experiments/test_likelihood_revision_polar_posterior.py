@@ -69,7 +69,15 @@ def test_design_order_and_bilinear_cross_class_response() -> None:
 def test_distinct_axes_recover_allocation_with_compatible_starts() -> None:
     truth = np.array([[0.028, 0.082], [0.092, 0.035], [0.047, 0.125]])
     cal, obs = _case(truth)
-    result = PP.fit_windows(cal, obs)
+    snapshots = {}
+    result = PP.fit_windows(cal, obs, on_snapshot=snapshots.__setitem__)
+    assert list(snapshots) == list(range(5, 601, 5))
+    early = snapshots[5]
+    assert early["default"]["start_compatible"] == [False] * 3
+    assert early["default"]["a"] != result["default"]["a"]
+    assert "halves" not in early and "posterior_integration" not in early
+    for key in ("default", "information", "starts", "prior_sensitivity"):
+        assert snapshots[600][key] == result[key]
     fit = result["default"]
     np.testing.assert_allclose(np.column_stack((fit["a"], fit["p"])), truth, atol=0.004, rtol=0)
     np.testing.assert_allclose(fit["fraction"], truth[:, 0] / truth.sum(axis=1), atol=0.025)

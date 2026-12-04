@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Run under omnirun from a pinned checkout: value of $1 is pilot or fit; no WAV/NPZ leaves scratch.
+# Run under omnirun from a pinned checkout. Recorded audio never leaves scratch.
 # pilot RIG: stage immutable data, meter all three arms on the same GPU, publish pilot receipts.
 # unified RIG ARM: meter the new arm, then train with the published split and FLOP ceiling.
+# polar RIG [WORKERS]: replay a budget-eligible unified fit, fit AM/PM, seal then test.
 # fit RIG ARM: recheck receipts, fit & early stop, restore best, open the test flight once.
 set -euo pipefail
-mode=${1:?pilot or fit}; rig=${2:?md2, november, or d3set}
+mode=${1:?pilot, fit, unified or polar}; rig=${2:?md2, november, or d3set}
 case "$rig" in md2|november|d3set) ;; *) exit 2 ;; esac
 export PYTHONPATH="$PWD/src:$PWD/scripts" OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
 export CROSSFLIGHT_REVISION=${CROSSFLIGHT_REVISION:-$(git rev-parse HEAD)}
 group=${CROSSFLIGHT_GROUP:-crossflight-adam-64s}
 if [[ $mode == unified ]]; then group=crossflight-unified-128; fi
+if [[ $mode == polar ]]; then group=crossflight-polar-128; fi
 scratch=${CROSSFLIGHT_SCRATCH:-${SCRATCH:-$HOME/.cache}/hns-crossflight}
 key=$(sha256sum scripts/crossflight_data.py | cut -c1-16)
 data=$scratch/inputs-$key
@@ -28,6 +30,21 @@ work=$(mktemp -d "$scratch/$rig-$mode.XXXXXXXX"); root=$work/results
 folder=$root/$group; mkdir -p "$folder"
 sync_results() { python scripts/r2sync.py --results-root "$root" "$@"; }
 case "$mode" in
+    polar)
+        workers=${3:-${SLURM_CPUS_PER_TASK:-1}}
+        export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+        base=crossflight-unified-128/$rig/proposed
+        receipts=crossflight-adam-64s/splits/gracehopper/$rig
+        sync_results pull "$base/config.json" "$base/history.jsonl" "$base/best.ckpt.fit.json" \
+            "crossflight-unified-128/pilots/$rig/proposed/pilot.json" \
+            "$receipts/manifest.json" "$receipts/arrays.json"
+        out=$folder/$rig/proposed
+        opts=(--rig "$rig" --workers "$workers" --data "$data" --results-root "$root" --revision "$CROSSFLIGHT_REVISION")
+        python -u scripts/crossflight_polar_fit.py fit "${opts[@]}"
+        sync_results push "$out"
+        python -u scripts/crossflight_polar_fit.py test "${opts[@]}"
+        sync_results push "$out/result.json"
+        ;;
     unified)
         arm=${3:?proposed or gp}; case "$arm" in proposed|gp) ;; *) exit 2 ;; esac
         old=crossflight-adam-64s/$rig/$arm/config.json
@@ -60,5 +77,5 @@ case "$mode" in
             --group "$group" --pilots "$folder/pilots"
         sync_results push "$out"
         ;;
-    *) echo 'expected pilot or fit' >&2; exit 2 ;;
+    *) echo 'expected pilot, fit, unified or polar' >&2; exit 2 ;;
 esac
