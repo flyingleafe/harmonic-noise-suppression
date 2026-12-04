@@ -76,7 +76,8 @@ import torch
 from torch import Tensor
 
 from data_processing.noise_model.ou import integrated_ou_increment_var
-from data_processing.noise_model.v4 import FLOOR_RULE_ONE
+from data_processing.noise_model.resample import AA_PASS_HZ, AA_STOP_HZ
+from data_processing.noise_model.v4 import FLOOR_RULE_ONE, LineBand
 from data_processing.sources.michaels import ROTOR_ORDER, get_geometry
 from experiments.stochastic_fit.revised_phase import (
     MODEL_FLOOR,
@@ -268,6 +269,19 @@ class FlightData:
     mics: list[int]
     blades: int = MD2_BLADES
     pole_pairs: int = MD2_POLE_PAIRS
+    line_band: LineBand | None = None
+
+
+def train_line_band(batch: MD.SupportBatch, k_max: int) -> tuple[LineBand, np.ndarray]:
+    """Support on retained TRAIN frames: any nonzero Hann sample below stop.
+
+    The cubic taper is positive strictly below 8 kHz. The sole zero of the
+    periodic Hann is its first sample; it provides no evidence by itself.
+    """
+    assert batch.rate_work is not None
+    rate_min = batch.rate_work[..., 1:].amin(dim=(1, 2)).cpu().numpy()
+    eligible = np.arange(1, k_max + 1)[None, :] * rate_min[:, None] < AA_STOP_HZ
+    return LineBand(eligible), rate_min
 
 
 def prepare(
@@ -325,15 +339,47 @@ def _unit_autocorr(
         kph = torch.remainder(k[None, :, None, None] * phase[:, None], 2.0 * math.pi)
         unit = torch.polar(env[:, None].expand_as(kph), kph)
         del kph
-        spec = torch.fft.fft(unit, n=2 * n, dim=-1)
-        g = torch.fft.ihfft(spec.real**2 + spec.imag**2, dim=-1)[..., :n]
-        dg = None
-        if log_half is not None:
-            d_spec = torch.fft.fft(unit * log_half[:, None], n=2 * n, dim=-1)
-            cross = 2.0 * (d_spec.real * spec.real + d_spec.imag * spec.imag)
-            del d_spec
-            dg = torch.fft.ihfft(cross, dim=-1)[..., :n]
+        return _unit_atom_autocorr(unit, n, None if log_half is None else log_half[:, None])
+
+
+def _unit_atom_autocorr(
+    unit: Tensor, n: int, log_half: Tensor | None
+) -> tuple[Tensor, Tensor | None]:
+    spec = torch.fft.fft(unit, n=2 * n, dim=-1)
+    g = torch.fft.ihfft(spec.real**2 + spec.imag**2, dim=-1)[..., :n]
+    dg = None
+    if log_half is not None:
+        d_spec = torch.fft.fft(unit * log_half, n=2 * n, dim=-1)
+        cross = 2.0 * (d_spec.real * spec.real + d_spec.imag * spec.imag)
+        del d_spec
+        dg = torch.fft.ihfft(cross, n=2 * n, dim=-1)[..., :n]
     return g, dg
+
+
+def _taper_amplitude(freq: Tensor) -> Tensor:
+    """Torch twin of :func:`data_processing.noise_model.v4.line_taper`."""
+    x = ((AA_STOP_HZ - freq) / (AA_STOP_HZ - AA_PASS_HZ)).clamp_(0.0, 1.0)
+    return x.square() * (3.0 - 2.0 * x)
+
+
+@torch.no_grad()
+def _gated_autocorr(
+    phase: Tensor,
+    rate: Tensor,
+    env: Tensor,
+    orders: Tensor,
+    rotor: Tensor,
+    frame: Tensor,
+    log_half: Tensor | None,
+) -> tuple[Tensor, Tensor | None]:
+    """Packed rotor/order/frame atoms; taper before the FFT, not at the bins."""
+    amp = _taper_amplitude(orders[:, None] * rate[rotor, frame])
+    amp *= env[rotor, frame]
+    kph = torch.remainder(orders[:, None] * phase[rotor, frame], 2.0 * math.pi)
+    unit = torch.polar(amp, kph)
+    return _unit_atom_autocorr(
+        unit, int(rate.shape[-1]), None if log_half is None else log_half[rotor, frame]
+    )
 
 
 def _family_lag_sum(
@@ -376,6 +422,50 @@ def _family_lag_sum(
     if tangent is not None:
         lag = lag + (alpha - alpha.detach()) * tangent
     return lag
+
+
+def _gated_family_lag_sum(
+    grid: SP.FlightGrid,
+    phase: Tensor,
+    rate: Tensor,
+    speed: Tensor,
+    rate_min: Tensor,
+    orders: Tensor,
+    support: Tensor,
+    power: Tensor,
+    sigma2: Tensor,
+    v_unit: Tensor,
+    ped: Tensor | None,
+    alpha: Tensor,
+    chunk: int,
+) -> Tensor:
+    """As :func:`_family_lag_sum`, FFT only rotor/order/frame atoms with support."""
+    r, n_c, n = speed.shape
+    fitted = bool(alpha.requires_grad)
+    with torch.no_grad():
+        env = torch.sqrt(speed ** alpha.detach()) * grid.window_work
+        log_half = 0.5 * torch.log(speed) if fitted else None
+        rotor, order, frame = (
+            support[:, :, None] & (rate_min[:, None] * orders[None, :, None] < AA_STOP_HZ)
+        ).nonzero(as_tuple=True)
+    lag = torch.zeros(r * n_c, n, dtype=torch.complex128, device=speed.device)
+    tangent = torch.zeros_like(lag) if fitted else None
+    for sl in _frame_slices(rotor.numel(), max(1, chunk) * r * n_c):
+        ri, ki, ni = rotor[sl], order[sl], frame[sl]
+        k = orders[ki]
+        g, dg = _gated_autocorr(phase, rate, env, k, ri, ni, log_half)
+        rho = torch.exp(-0.5 * k[:, None] ** 2 * sigma2[ri, ni, None] * v_unit)
+        if ped is not None:
+            rho = rho * ped[ki]
+        weight = power[ri, ki, None] * rho
+        fi = ri * n_c + ni
+        lag = lag.index_add(0, fi, g * weight)
+        if tangent is not None and dg is not None:
+            with torch.no_grad():
+                tangent.index_add_(0, fi, dg * weight)
+    if tangent is not None:
+        lag = lag + (alpha - alpha.detach()) * tangent
+    return lag.reshape(r, n_c, n)
 
 
 def _lag_to_bins(grid: SP.FlightGrid, lag: Tensor) -> Tensor:
@@ -523,6 +613,40 @@ def _frame_slices(n: int, step: int | None) -> list[slice]:
     return [slice(i, min(i + s, n)) for i in range(0, n, s)]
 
 
+@torch.no_grad()
+def _gated_measure_centres(data: FlightData, sbar: np.ndarray, orders: Tensor) -> np.ndarray:
+    """Representative line frequencies for floor gaps and line reads.
+
+    Keep the v4 window-mean carrier on untapered frames. At a crossing, use
+    the window-and-taper power-weighted carrier of the surviving atom; a
+    shut or unsupported line has no bin.
+    """
+    batch = data.batch
+    grid = batch.grid
+    assert data.line_band is not None
+    assert isinstance(grid, SP.FlightGrid) and batch.rate_work is not None
+    win2 = grid.window_work.square()
+    support = torch.as_tensor(data.line_band.supported_aero, device=orders.device)
+    hz = (sbar[:, None, :] * SP.AMP_RPS_REF) * orders.cpu().numpy()[None, :, None]
+    for sl in _frame_slices(sbar.shape[1], batch.chunk_frames):
+        rate = batch.rate_work[:, sl]
+        reachable = support[:, :, None] & (
+            orders[None, :, None] * rate[..., 1:].amin(dim=-1)[:, None] < AA_STOP_HZ
+        )
+        block = hz[:, :, sl]
+        block[~reachable.cpu().numpy()] = np.inf
+        crossing = reachable & (orders[None, :, None] * rate.amax(dim=-1)[:, None] > AA_PASS_HZ)
+        rotor, order, frame = crossing.nonzero(as_tuple=True)
+        if rotor.numel():
+            freq = orders[order, None] * rate[rotor, frame]
+            weight = _taper_amplitude(freq).square_() * win2
+            centre = (weight * freq).sum(dim=-1) / weight.sum(dim=-1)
+            block[rotor.cpu().numpy(), order.cpu().numpy(), frame.cpu().numpy()] = (
+                centre.cpu().numpy()
+            )
+    return hz
+
+
 def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
     """Spec § Initialisation steps 1-3 and step B1's ``sigma_B`` and ``F-hat``.
 
@@ -585,12 +709,16 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
     sbar_mean = np.exp(log_sbar_mean)  # (N,)
     obs = batch.power.detach().cpu().numpy()  # (M, N, F)
     orders = np.arange(1, kk + 1, dtype=np.float64)
+    band_limit = data.line_band
+    gated_hz = None if band_limit is None else _gated_measure_centres(data, sbar, k_a)
 
     # ── step 1: the floor from the gap minima ──
     sums = np.zeros(n_bins)
     counts = np.zeros(n_bins)
     for n in range(n_frames):
-        lf = np.outer(sbar[:, n] * SP.AMP_RPS_REF, orders).ravel()
+        lf = (
+            np.outer(sbar[:, n] * SP.AMP_RPS_REF, orders) if gated_hz is None else gated_hz[:, :, n]
+        ).ravel()
         lf = lf[lf <= f_top + df]
         excl = np.zeros(n_bins, dtype=bool)
         idx = np.rint(lf / df).astype(np.int64)
@@ -630,8 +758,10 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
     line_ok = np.zeros((r_n, kk, n_frames), dtype=bool)
     jbin = np.zeros((r_n, kk, n_frames), dtype=np.int64)
     for r in range(r_n):
-        fl = orders[:, None] * sbar[r][None, :] * SP.AMP_RPS_REF  # (K, N)
-        jbin[r] = np.clip(np.rint(fl / df).astype(np.int64), 0, n_bins - 1)
+        fl = (
+            orders[:, None] * sbar[r][None, :] * SP.AMP_RPS_REF if gated_hz is None else gated_hz[r]
+        )
+        jbin[r] = np.clip(np.rint(fl / df), 0, n_bins - 1).astype(np.int64)
         line_ok[r] = (fl >= SP.BAND_F_MIN) & (fl <= f_top)
     unit_a = np.zeros((r_n, kk, n_frames))
     floor_at = np.zeros((r_n, kk, n_frames))
@@ -647,7 +777,8 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
         v_unit = _v_unit(grid, V4.FLIGHT_LAM)
         fs = SP.floor_frames_from_autocov(grid, g1_static, c_init)
         for sl in _frame_slices(n_frames, batch.chunk_frames):
-            phase, speed = _phase_speed(grid, batch.rate_work[:, sl])
+            rate = batch.rate_work[:, sl]
+            phase, speed = _phase_speed(grid, rate)
             fr = _floor_one(grid, speed, c_init, b0_t, b1_t, l_f)
             fl_mean = ((fr + s_init * fs) * grid.transfer_power).cpu().numpy()  # (n_c, F)
             frames = np.arange(sl.start, sl.stop)
@@ -659,6 +790,27 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
                 if kt.numel() == 0:
                     continue
                 env = torch.sqrt(speed ** float(alpha)) * grid.window_work
+                if band_limit is not None:
+                    kidx = np.arange(kk) if fam == "a" else mo_idx
+                    ra, ka, na = np.nonzero(line_ok[:, kidx, sl])
+                    for atom in _frame_slices(ra.size, chunk_orders * r_n * frames.size):
+                        r, k, n = ra[atom], ka[atom], na[atom]
+                        jj = jbin[r, kidx[k], frames[n]]
+                        ri, ki, ni, ji = (torch.as_tensor(x, device=dev) for x in (r, k, n, jj))
+                        order = kt[ki]
+                        g, _ = _gated_autocorr(phase, rate, env, order, ri, ni, None)
+                        rho = torch.exp(-0.5 * order[:, None] ** 2 * sigma2[ri, ni, None] * v_unit)
+                        if fam_ped is not None:
+                            rho = rho * fam_ped[ki]
+                        spec = _lag_to_bins(grid, 2.0 * g * rho)
+                        power = (
+                            spec[torch.arange(ji.numel(), device=dev), ji] * grid.transfer_power[ji]
+                        )
+                        sink[r, k, frames[n]] = power.cpu().numpy() * gbar[r]
+                        if fam == "a":
+                            floor_at[r, k, frames[n]] = fl_mean[n, jj]
+                            obs_at[r, k, frames[n]] = obs_mean[frames[n], jj]
+                    continue
                 for c0 in range(0, int(kt.numel()), chunk_orders):
                     c1 = min(c0 + chunk_orders, int(kt.numel()))
                     g, _ = _unit_autocorr(phase, env, kt[c0:c1], n_work, None)
@@ -682,14 +834,27 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
     with np.errstate(divide="ignore", invalid="ignore"):
         fhat_lin = np.where(valid, floor_at / np.where(valid, unit_a, 1.0), 0.0).sum(axis=2) / cnt
         fhat = 10.0 * np.log10(fhat_lin)
-    for r in range(r_n):
-        okk = np.isfinite(fhat[r])
-        if np.any(okk):
-            fhat[r] = np.interp(orders, orders[okk], fhat[r][okk])
-    if not np.all(np.isfinite(fhat)):
-        fill = float(np.nanmean(np.where(np.isfinite(fhat), fhat, np.nan)))
-        fhat = np.where(np.isfinite(fhat), fhat, fill)
-    fhat_k = fhat.mean(axis=0)
+    measured = np.isfinite(fhat)
+    if band_limit is not None:
+        # Only measured rows enter the per-order centres. Fill the nominal
+        # arrays afterwards, for storage and starts, never as observations.
+        seen = measured.any(axis=0)
+        sums = np.where(measured, fhat, 0.0).sum(axis=0)
+        fhat_k = (
+            np.interp(orders, orders[seen], sums[seen] / measured[:, seen].sum(axis=0))
+            if np.any(seen)
+            else np.full(kk, mu)
+        )
+        for r, okk in enumerate(measured):
+            fhat[r] = np.interp(orders, orders[okk], fhat[r, okk]) if np.any(okk) else fhat_k
+    else:
+        for r, okk in enumerate(measured):
+            if np.any(okk):
+                fhat[r] = np.interp(orders, orders[okk], fhat[r, okk])
+        if not np.all(np.isfinite(fhat)):
+            fill = float(np.nanmean(np.where(np.isfinite(fhat), fhat, np.nan)))
+            fhat = np.where(np.isfinite(fhat), fhat, fill)
+        fhat_k = fhat.mean(axis=0)
     odd = (np.arange(1, kk + 1) % int(data.blades) != 0).astype(np.float64)
     centre_a = fhat_k - V4.C4_OFFSET_DB - V4.C4_ODD_PENALTY_DB * odd
     centre_m = fhat_k[mo_idx] - V4.C4_OFFSET_DB
@@ -709,6 +874,11 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
         lo, hi = k - 1 - data.blades, k - 1 + data.blades
         nb = [j for j in (lo, hi) if 0 <= j < kk]
         aero = p_a[:, nb].mean(axis=1) if nb else centre_a[k - 1] * np.ones(r_n)
+        if band_limit is not None and nb:
+            valid_nb = cnt[:, nb] > 0
+            total = valid_nb.sum(axis=1)
+            aero = np.where(valid_nb, p_a[:, nb], 0.0).sum(axis=1) / np.maximum(total, 1)
+            aero = np.where(total > 0, aero, centre_a[k - 1])
         rest = excess[:, k - 1] - 10.0 ** (aero / 10.0) * den_a[:, k - 1]
         p_a[:, k - 1] = aero
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -719,13 +889,25 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
                 centre_m[i],
             )
 
-    def hier(p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        pbar = p.mean(axis=0)
-        c = (p - pbar[None, :]).mean(axis=1)
+    def hier(
+        p: np.ndarray, centre: np.ndarray, support: np.ndarray | None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if not p.shape[1]:
+            return np.zeros(0), np.zeros(r_n)
+        if support is None:
+            pbar = p.mean(axis=0)
+            c = (p - pbar[None, :]).mean(axis=1)
+        else:
+            n = support.sum(axis=0)
+            pbar = np.where(n > 0, np.where(support, p, 0.0).sum(axis=0) / np.maximum(n, 1), centre)
+            c = np.where(support, p - pbar[None, :], 0.0).sum(axis=1)
+            c /= np.maximum(support.sum(axis=1), 1)
         return pbar, c - c.mean()
 
-    pbar_a, c_a = hier(p_a)
-    pbar_m, c_m = hier(p_m) if p_m.shape[1] else (np.zeros(0), np.zeros(r_n))
+    pbar_a, c_a = hier(p_a, centre_a, None if band_limit is None else band_limit.supported_aero)
+    pbar_m, c_m = hier(
+        p_m, centre_m, None if band_limit is None else band_limit.supported_motor(data.motor_orders)
+    )
     init = dict(
         p_a=p_a,
         pbar_a=pbar_a,
@@ -762,6 +944,12 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
         init_a_sigma=V4.FLIGHT_A_SIGMA[0],
         sbar_range_rev_s=[float(sbar.min() * SP.AMP_RPS_REF), float(sbar.max() * SP.AMP_RPS_REF)],
     )
+    if band_limit is not None:
+        record["line_measurement_rule"] = (
+            "train-supported, nonzero tapered atoms only; read the gated window-power carrier "
+            "centre at crossings, skip centres outside the analysis band, and interpolate "
+            "unmeasured floor entries only after aggregating measured rotor/order rows"
+        )
     return FlightMeasured(
         floor_mean_db=mu,
         floor_shape_sd_db=sigma_b,
@@ -774,6 +962,24 @@ def measure(data: FlightData, *, chunk_orders: int = 32) -> FlightMeasured:
 
 
 # ── the model ───────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class _FamilySupport:
+    mask: Tensor
+    rotor: Tensor
+    order: Tensor
+    any_order: Tensor
+
+    @classmethod
+    def from_mask(cls, mask: np.ndarray, device: torch.device) -> _FamilySupport:
+        rotor, order = np.nonzero(mask)
+        return cls(
+            torch.as_tensor(mask, device=device),
+            torch.as_tensor(rotor, device=device),
+            torch.as_tensor(order, device=device),
+            torch.as_tensor(np.flatnonzero(mask.any(axis=0)), device=device),
+        )
 
 
 class FlightV4Model:
@@ -806,6 +1012,16 @@ class FlightV4Model:
         kk = data.k_max
         self.k_a = torch.arange(1, kk + 1, dtype=torch.float64, device=ref.device)
         self.k_m = _t(data.motor_orders, ref)
+        self.aero_support: _FamilySupport | None = None
+        self.motor_support: _FamilySupport | None = None
+        band = data.line_band
+        if band is not None:
+            if grid.sr_work <= 2 * AA_STOP_HZ:
+                raise ValueError("instantaneous line-band taper requires an oversampled work grid")
+            self.aero_support = _FamilySupport.from_mask(band.supported_aero, ref.device)
+            self.motor_support = _FamilySupport.from_mask(
+                band.supported_motor(data.motor_orders), ref.device
+            )
         self.free_phase_pedestal = bool(free_phase_pedestal)
         ped = data.pedestal
         if self.free_phase_pedestal:
@@ -813,6 +1029,9 @@ class FlightV4Model:
             self.s2a_held = _t(ped["sigma2_amp"], ref)
             self.ga_held = _t(ped["gamma_amp_hz"], ref)
             self.c_w = V4.width_scale(np.arange(1, kk + 1))
+            self._phase_prior_scale = (
+                self.c_w if band is None else self.c_w[band.supported_aero.any(axis=0)]
+            )
         else:
             self.ped = pedestal_lag(grid, ped)
         self.gain = _t(10.0 ** (data.geometry_db.T / 10.0), ref)  # (M, R)
@@ -909,31 +1128,49 @@ class FlightV4Model:
         rate = rate_work.to(dtype=self.ref.dtype, device=self.ref.device)
         phase, speed = _phase_speed(grid, rate)
         sigma2 = _sigma2_frames(grid, speed, v["log_sigma_nu"], v["a_sigma"])
-        lag = _family_lag_sum(
-            grid,
-            phase,
-            speed,
-            self.k_a,
-            2.0 * 10.0 ** (v["p_a"] / 10.0),
-            sigma2,
-            self.v_unit,
-            self.pedestal(),
-            v["alpha_a"],
-            self.harmonic_chunk,
-        )
-        if self.k_m.numel():
-            lag = lag + _family_lag_sum(
+        rate_min = rate[..., 1:].amin(dim=-1) if self.aero_support is not None else None
+
+        def family(
+            orders: Tensor,
+            profile: Tensor,
+            ped: Tensor | None,
+            alpha: Tensor,
+            support: _FamilySupport | None,
+        ) -> Tensor:
+            power = 2.0 * 10.0 ** (profile / 10.0)
+            if support is None:
+                return _family_lag_sum(
+                    grid,
+                    phase,
+                    speed,
+                    orders,
+                    power,
+                    sigma2,
+                    self.v_unit,
+                    ped,
+                    alpha,
+                    self.harmonic_chunk,
+                )
+            assert rate_min is not None
+            return _gated_family_lag_sum(
                 grid,
                 phase,
+                rate,
                 speed,
-                self.k_m,
-                2.0 * 10.0 ** (v["p_m"] / 10.0),
+                rate_min,
+                orders,
+                support.mask,
+                power,
                 sigma2,
                 self.v_unit,
-                None,
-                v["alpha_m"],
+                ped,
+                alpha,
                 self.harmonic_chunk,
             )
+
+        lag = family(self.k_a, v["p_a"], self.pedestal(), v["alpha_a"], self.aero_support)
+        if self.k_m.numel():
+            lag = lag + family(self.k_m, v["p_m"], None, v["alpha_m"], self.motor_support)
         c = self.floor_c()
         return dict(
             lines_r=_lag_to_bins(grid, lag),
@@ -963,13 +1200,24 @@ class FlightV4Model:
                 .sum()
             )
 
+        def profile(key: str, centre: Tensor, support: _FamilySupport | None) -> Tensor:
+            pbar, offsets, line = v[f"pbar_{key}"], v[f"c_{key}_full"], v[f"p_{key}"]
+            if support is None:
+                line_mean = pbar[None, :] + offsets[:, None]
+            else:
+                r, k, seen = support.rotor, support.order, support.any_order
+                line_mean = pbar[k] + offsets[r]
+                line = line[r, k]
+                pbar, centre = pbar[seen], centre[seen]
+            return (
+                n_(centre, V4.C4_SD_DB, pbar)
+                + n_(0.0, V4.PROFILE_ROTOR_SD_DB, offsets)
+                + n_(line_mean, V4.PROFILE_LINE_SD_DB, line)
+            )
+
         parts = dict(
-            profile_aero=n_(self.centre_a, V4.C4_SD_DB, v["pbar_a"])
-            + n_(0.0, V4.PROFILE_ROTOR_SD_DB, v["c_a_full"])
-            + n_(v["pbar_a"][None, :] + v["c_a_full"][:, None], V4.PROFILE_LINE_SD_DB, v["p_a"]),
-            profile_motor=n_(self.centre_m, V4.C4_SD_DB, v["pbar_m"])
-            + n_(0.0, V4.PROFILE_ROTOR_SD_DB, v["c_m_full"])
-            + n_(v["pbar_m"][None, :] + v["c_m_full"][:, None], V4.PROFILE_LINE_SD_DB, v["p_m"]),
+            profile_aero=profile("a", self.centre_a, self.aero_support),
+            profile_motor=profile("m", self.centre_m, self.motor_support),
             alpha=n_(V4.ALPHA_AERO[0], V4.ALPHA_AERO[1], v["alpha_a"])
             + n_(V4.ALPHA_MOTOR[0], V4.ALPHA_MOTOR[1], v["alpha_m"]),
             floor_exp=n_(V4.B0[0], V4.B0[1], v["b0"]) + n_(V4.B1[0], V4.B1[1], v["b1"]),
@@ -982,8 +1230,12 @@ class FlightV4Model:
             floor_push=self.kappa * self.ctrl_db().sum(),
         )
         if self.free_phase_pedestal:
+            variance, width = self.s2P(), self.width_phase()
+            if self.aero_support is not None:
+                idx = self.aero_support.any_order
+                variance, width = variance[idx], width[idx]
             parts["phase_pedestal"] = -phase_pedestal_neg_log_prior(
-                self.s2P(), self.width_phase(), self.c_w
+                variance, width, self._phase_prior_scale
             )
         total = torch.stack([t.reshape(()) for t in parts.values()]).sum()
         return total, {k: float(t.detach()) for k, t in parts.items()}
@@ -1412,6 +1664,7 @@ def payload(
             profile_aero_db=_np(v["p_a"]).tolist(),
             motor_orders=data.motor_orders.tolist(),
             profile_motor_db=_np(v["p_m"]).tolist(),
+            **({} if data.line_band is None else {"line_band": data.line_band.as_dict()}),
             alpha_aero=float(v["alpha_a"]),
             alpha_motor=float(v["alpha_m"]),
             pedestal=dict(

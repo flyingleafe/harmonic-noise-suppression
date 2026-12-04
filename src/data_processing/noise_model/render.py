@@ -116,7 +116,7 @@ from data_processing.noise_model.line_phase import phase_rows
 from data_processing.noise_model.ou import simulate_state, simulate_state_path
 from data_processing.noise_model.params import array_response_db, gamma_from_params
 from data_processing.noise_model.params import check_schema as _check_schema
-from data_processing.noise_model.resample import AA_PASS_HZ, antialias, decimate_audio
+from data_processing.noise_model.resample import AA_PASS_HZ, AA_STOP_HZ, antialias, decimate_audio
 from data_processing.noise_model.v3 import Wander, ou_blocks, wind_shape
 from data_processing.noise_model.v4 import FLOOR_RULE_ONE, WIND_OFF_DB, V4Params, Wind
 from data_processing.noise_model.v4 import WORK_RATE_HZ as V4_WORK_RATE_HZ
@@ -230,6 +230,7 @@ def _line_kernel(
     ck: np.ndarray,
     sk: np.ndarray,
     orders: np.ndarray,
+    band_rate: np.ndarray | None,
 ) -> None:
     """Fill ``zbuf[:, :n]`` (``(2 L, block)`` float32) with ``Re`` and ``Im`` of
     ``Z_l(t) = E_l(t) e^{i k_l phi(t)}`` for work samples ``t0 .. t0 + n`` and
@@ -240,7 +241,9 @@ def _line_kernel(
     sin phi)`` (``ck``, ``sk``: block-length scratch), ``E_l`` linearly
     interpolated from the envelope grid (``hop_env`` work samples per knot;
     ``t0`` is a knot). Loops are line outer, ``t`` inner within a knot
-    segment: every ``t`` is an independent lane."""
+    segment. ``band_rate``, when given, is the rotor's work-sample speed for the
+    7.9–8 kHz amplitude taper, evaluated after envelope interpolation;
+    every ``t`` is an independent lane."""
     L = e_re.shape[0]
     inv = np.float32(1.0 / hop_env)
     for i in range(n):
@@ -270,6 +273,16 @@ def _line_kernel(
                 fr = np.float32(i - i0)
                 er = a_re + d_re * fr
                 ei = a_im + d_im * fr
+                if band_rate is not None:
+                    x = (AA_STOP_HZ - k * band_rate[t0 + i]) / (AA_STOP_HZ - AA_PASS_HZ)
+                    if x <= 0.0:
+                        zbuf[line, i] = 0.0
+                        zbuf[L + line, i] = 0.0
+                        continue
+                    if x < 1.0:
+                        taper = np.float32(x * x * (3.0 - 2.0 * x))
+                        er *= taper
+                        ei *= taper
                 zbuf[line, i] = er * ck[i] - ei * sk[i]
                 zbuf[L + line, i] = er * sk[i] + ei * ck[i]
 
@@ -319,6 +332,7 @@ def _render_lines_ri(
     orders: np.ndarray,
     *,
     start: tuple[np.ndarray, np.ndarray, int] | None = None,
+    band_rate: np.ndarray | None = None,
 ) -> None:
     """:func:`_render_lines` on the envelope's C-contiguous float32 ``Re`` and
     ``Im`` planes; the kernel's block is mixed by one BLAS product
@@ -336,7 +350,9 @@ def _render_lines_ri(
     sk = np.empty(LINE_BLOCK, dtype=np.float32)
     for t0 in range(0, T, LINE_BLOCK):
         n = min(LINE_BLOCK, T - t0)
-        _line_kernel(c1, s1, c0, s0, int(k_init), e_re, e_im, hop_env, t0, n, zbuf, ck, sk, k_l)
+        _line_kernel(
+            c1, s1, c0, s0, int(k_init), e_re, e_im, hop_env, t0, n, zbuf, ck, sk, k_l, band_rate
+        )
         audio[:, t0 : t0 + n] += a @ zbuf[:, :n]
 
 
@@ -1026,8 +1042,15 @@ def _render_noise_v4(
     correlation over one knot: 0.97 at a 5 Hz, 1 rad^2 phase OU, 0.86 at
     25 Hz); each aerodynamic envelope is raised by the inverse, so the
     rendered MEAN power is the payload's.
+
+    A payload with ``params.line_band`` retains its nominal order grid.
+    Only train-supported lines that enter the output band are rendered, and
+    every crossing is tapered on the oversampled carrier grid.
     """
     par = V4Params.from_payload(fit)
+    band_limit = par.line_band
+    if band_limit is not None and sr_work <= 2 * AA_STOP_HZ:
+        raise ValueError("instantaneous line-band taper requires an oversampled work grid")
     rps = np.atleast_2d(np.asarray(rps_rev_s, dtype=np.float64))
     n_rotors, n_out = rps.shape
     if n_rotors != par.n_rotors:
@@ -1049,8 +1072,12 @@ def _render_noise_v4(
     t_src = np.arange(n_out) / float(sr)
     t_work = np.arange(n_work) / float(sr_work)
     f0 = np.maximum(np.stack([np.interp(t_work, t_src, r) for r in rps]), SPEED_FLOOR_RPS)
-    k_max = min(par.k_max, SP.k_max_for_carrier(f0.max(axis=1), sr_work, k_cap=par.k_max))
-    k_lo = min(k_max, SP.k_max_for_carrier(f0.max(axis=1), int(2 * AA_PASS_HZ), k_cap=k_max))
+    f_max = f0.max(axis=1)
+    if band_limit is None:
+        k_max = min(par.k_max, SP.k_max_for_carrier(f_max, sr_work, k_cap=par.k_max))
+        k_lo = min(k_max, SP.k_max_for_carrier(f_max, int(2 * AA_PASS_HZ), k_cap=k_max))
+    else:
+        k_max, k_lo = par.k_max, 0  # choose the rendered rows per rotor below
     rng_state, rng_alpha, rng_amp, rng_phase, rng_floor, rng_wind, rng_scatter = _v4_streams(seed)
 
     f_bar = f0.mean(axis=1)
@@ -1113,10 +1140,18 @@ def _render_noise_v4(
     row[by_order] = np.arange(by_order.size)  # each line's row in order
     orders = orders[by_order]
     n_lo = int(np.searchsorted(orders, k_lo, side="right"))  # rows rendered at sr
+    active = None
+    if band_limit is None:
+        render_high = n_lo < orders.size
+    else:
+        active = band_limit.supported_aero[:, orders - 1] & (
+            f0.min(axis=1)[:, None] * orders < AA_STOP_HZ
+        )
+        render_high = bool(np.any(active & (f_max[:, None] * orders > AA_PASS_HZ)))
     e_re = np.zeros((orders.size, n_env), dtype=np.float32)
     e_im = np.zeros_like(e_re)  # the motor rows stay real
     audio = np.zeros((n_mics, n_out), dtype=np.float32)
-    audio_hi = np.zeros((n_mics, n_work), dtype=np.float32) if n_lo < orders.size else None
+    audio_hi = np.zeros((n_mics, n_work), dtype=np.float32) if render_high else None
     for r in range(n_rotors):
         e_re[row[:k_max]] = mod_aero[r] * np.cos(psi[r])
         e_im[row[:k_max]] = mod_aero[r] * np.sin(psi[r])
@@ -1131,34 +1166,43 @@ def _render_noise_v4(
                     idx = row[k - 1]  # aerodynamic line, not its possible motor-order duplicate
                     alpha[:, idx] = alpha[0, idx] + offsets[:n_mics]
         mix = 10.0 ** (gain_db / 20.0) * np.exp(1j * alpha)
+        ro, er, ei, lo = orders, e_re, e_im, n_lo
+        if active is not None:
+            keep = np.flatnonzero(active[r])
+            if not keep.size:
+                continue
+            if keep.size != orders.size:
+                ro, er, ei, mix = orders[keep], e_re[keep], e_im[keep], mix[:, keep]
+            lo = int(np.searchsorted(ro * f_max[r], AA_PASS_HZ, side="right"))
         ph = phase[r]
         ph_out = ph[::oversample]
         _render_lines_ri(
             audio,
             np.cos(ph_out).astype(np.float32),
             np.sin(ph_out).astype(np.float32),
-            e_re[:n_lo],
-            e_im[:n_lo],
+            er[:lo],
+            ei[:lo],
             hop_env,
-            mix[:, :n_lo],
-            orders[:n_lo],
+            mix[:, :lo],
+            ro[:lo],
         )
-        if audio_hi is not None:
-            k_hi = int(orders[n_lo])
+        if audio_hi is not None and lo < ro.size:
+            k_hi = int(ro[lo])
             _render_lines_ri(
                 audio_hi,
                 np.cos(ph).astype(np.float32),
                 np.sin(ph).astype(np.float32),
-                e_re[n_lo:],
-                e_im[n_lo:],
+                er[lo:],
+                ei[lo:],
                 hop_env * oversample,
-                mix[:, n_lo:],
-                orders[n_lo:],
+                mix[:, lo:],
+                ro[lo:],
                 start=(
                     np.cos(k_hi * ph).astype(np.float32),
                     np.sin(k_hi * ph).astype(np.float32),
                     k_hi,
                 ),
+                band_rate=None if band_limit is None else f0[r],
             )
     if par.motor_ratio != 1.0:
         effective = par.motor_ratio * par.motor_orders
@@ -1262,6 +1306,11 @@ def _render_noise_v4(
         rms=np.sqrt((rendered**2).mean(axis=1)).tolist(),
         normalisation="none (absolute fitted level)",
     )
+    if active is not None:
+        diagnostics["line_band"] = dict(
+            n_active_aero_by_rotor=active[:, row[:k_max]].sum(axis=1).tolist(),
+            n_active_motor_by_rotor=active[:, row[k_max:]].sum(axis=1).tolist(),
+        )
     return rendered, diagnostics
 
 

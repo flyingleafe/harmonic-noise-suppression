@@ -74,11 +74,12 @@ import warnings
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 import numpy as np
 import torch
-from scipy import signal
+from scipy import linalg, signal
+from scipy.linalg.blas import dsyrk  # pyright: ignore[reportAttributeAccessIssue]
 
 from data_processing.egonoise_gp import _make_gp
 from data_processing.noise_model.resample import AA_PASS_HZ, AA_STOP_HZ, antialias, decimate_audio
@@ -235,6 +236,51 @@ def _design(phase: np.ndarray, n_harm: int) -> np.ndarray:
     return a
 
 
+def _tapered_design(
+    phase: np.ndarray,
+    rps: np.ndarray,
+    n_harm: int,
+    n_blades: int,
+    carrier_band: tuple[float, float],
+    keep_orders: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Reduced DC/sin/cos design and nominal task indices, with a per-sample carrier gate."""
+    pass_hz, stop_hz = carrier_band
+    n_rot, n = phase.shape
+    k = np.arange(1, n_harm + 1)
+    blade_rate = n_blades * rps
+    in_band = blade_rate.min(axis=1)[:, None] * k < stop_hz
+    if keep_orders is not None:
+        in_band &= keep_orders
+    ds = np.flatnonzero(in_band.ravel())
+    cols = np.empty(1 + 2 * ds.size, dtype=np.int64)
+    cols[0] = 0
+    cols[1::2] = 1 + 2 * ds
+    cols[2::2] = 2 + 2 * ds
+    design = np.empty((n, cols.size), order="F")
+    design[:, 0] = 1.0
+    start = 1
+    for r in range(n_rot):
+        kr = k[in_band[r]]
+        if not kr.size:
+            continue
+        end = start + 2 * kr.size
+        sin, cos = design[:, start:end:2], design[:, start + 1 : end : 2]
+        arg = np.multiply.outer(phase[r], kr)
+        np.sin(arg, out=sin)
+        np.cos(arg, out=cos)
+        transitioning = blade_rate[r].max() * kr > pass_hz
+        if transitioning.any():
+            t = stop_hz - np.multiply.outer(blade_rate[r], kr[transitioning])
+            t /= stop_hz - pass_hz
+            np.clip(t, 0.0, 1.0, out=t)
+            gate = t**2 * (3.0 - 2.0 * t)
+            sin[:, transitioning] *= gate
+            cos[:, transitioning] *= gate
+        start = end
+    return design, cols
+
+
 def _rotate(block: np.ndarray, phi1: float, n_harm: int) -> np.ndarray:
     """``align_coeffs`` rotation of ``(M, 2H)`` rotor blocks by an external ``phi1``."""
     k = np.arange(1, n_harm + 1, dtype=np.float64)
@@ -260,16 +306,21 @@ def _align_rotors(
     for r in range(n_rot):
         sl = slice(1 + 2 * n_harm * r, 1 + 2 * n_harm * (r + 1))
         block = coef[:, sl]
-        ref = block.mean(axis=0)
-        phi1 = float(np.arctan2(ref[1], ref[0]))
+        fund = block[:, :2].mean(axis=0)
+        if not np.isfinite(fund).all():
+            raise RuntimeError("per-rotor alignment needs a finite fundamental term")
+        phi1 = float(np.arctan2(fund[1], fund[0]))
         rotated = _rotate(block, phi1, n_harm)
-        expected = J.align_coeffs(np.concatenate(([0.0], ref)), n_harm)[1:]
-        scale = max(float(np.abs(block).max()), np.finfo(np.float64).tiny)
-        if not np.allclose(rotated.mean(axis=0), expected, rtol=1e-9, atol=1e-9 * scale):
-            raise RuntimeError("per-rotor alignment diverged from jasa_gp.align_coeffs")
-        out[:, sl] = rotated
-        amp = float(np.hypot(ref[0], ref[1]))
+        amp = float(np.hypot(fund[0], fund[1]))
         per_mic = float(np.hypot(block[:, 0], block[:, 1]).mean())
+        if np.isfinite(block).all():
+            ref = block.mean(axis=0)
+            expected = J.align_coeffs(np.concatenate(([0.0], ref)), n_harm)[1:]
+            scale = max(float(np.abs(block).max()), np.finfo(np.float64).tiny)
+            if not np.allclose(rotated.mean(axis=0), expected, rtol=1e-9, atol=1e-9 * scale):
+                raise RuntimeError("per-rotor alignment diverged from jasa_gp.align_coeffs")
+        # Masked (out-of-band) orders stay NaN; their rotation is not used.
+        out[:, sl] = rotated
         diag.append(
             {
                 "rotor": r,
@@ -288,11 +339,14 @@ def _predict_standardized(
     import gpytorch
 
     q, d = xs.shape
+    ref = next(models[0].parameters())
+    xs = xs.to(device=ref.device)
     out = np.empty((q, chunks[-1][1]))
     with torch.no_grad(), gpytorch.settings.skip_posterior_variances(True):
         for (lo, hi), model in zip(chunks, models, strict=True):
+            model.eval()  # clears stale prediction caches after an optimiser step
             xb = xs.unsqueeze(0).expand(hi - lo, q, d).contiguous()
-            out[:, lo:hi] = model(xb).mean.numpy().T
+            out[:, lo:hi] = model(xb).mean.detach().cpu().numpy().T
     return out
 
 
@@ -321,8 +375,19 @@ class LeeFit:
     """Loaded GP state. Build with :func:`fit_lee` or :meth:`LeeFit.load`."""
 
     def __init__(
-        self, payload: dict[str, Any], report: dict[str, Any], checkpoint_sha256: str
+        self,
+        payload: dict[str, Any],
+        report: dict[str, Any],
+        checkpoint_sha256: str,
+        models: list[Any] | None = None,
     ) -> None:
+        """``models``: live GP modules (e.g. the ones an online fit optimises).
+
+        Given them, no state is rebuilt from ``payload``; the caller owns the
+        modules and its optimiser, and prediction invalidates gpytorch's
+        eval-mode caches after every training step. Without them the models
+        are rebuilt from ``train_x``/``train_y`` and ``gp_states``.
+        """
         self.settings = LeeSettings(**payload["settings"])
         self.shared_phase = bool(payload.get("shared_phase", True))
         self.native_sr = int(payload["native_sr"])
@@ -338,15 +403,22 @@ class LeeFit:
         self.bb_sigma = payload["bb_sigma"].numpy()
         self.psd_freqs = payload["psd_freqs"].numpy()
         self.psd_shape = payload["psd_shape"].numpy()
-        train_x, train_y = payload["train_x"], payload["train_y"]
-        self._models = []
-        for (lo, hi), state in zip(self.task_chunks, payload["gp_states"], strict=True):
-            model, likelihood, _, _ = _make_gp(train_x, train_y[:, lo:hi])
-            model.to(dtype=torch.float64)
-            model.load_state_dict(state)
-            model.eval()
-            likelihood.eval()
-            self._models.append(model)
+        if models is not None:
+            if len(models) != len(self.task_chunks):
+                raise ValueError("one live model per task chunk is required")
+            self._models = list(models)
+            for model in self._models:
+                model.eval()
+        else:
+            train_x, train_y = payload["train_x"], payload["train_y"]
+            self._models = []
+            for (lo, hi), state in zip(self.task_chunks, payload["gp_states"], strict=True):
+                model, likelihood, _, _ = _make_gp(train_x, train_y[:, lo:hi])
+                model.to(dtype=torch.float64)
+                model.load_state_dict(state)
+                model.eval()
+                likelihood.eval()
+                self._models.append(model)
         self.report = report
         self.checkpoint_sha256 = checkpoint_sha256
 
@@ -439,6 +511,168 @@ def _frame_rps(clip: FlightClip, start: int, n: int) -> np.ndarray:
     return np.stack([np.interp(t, grid, np.asarray(row, dtype=np.float64)) for row in clip.rps])
 
 
+def _ranked_gated_lstsq(
+    design: np.ndarray, yw: np.ndarray, rcond: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """Truncated least squares and coordinate identifiability in the retained row space.
+
+    This opt-in design is tall and float64. SYRK plus a small eigensolve is
+    sufficient for the 1e-3 relative singular cutoff (1e-6 on the Gram).
+    The discarded eigenvectors identify ambiguous coordinates, not just
+    how many there are: coincident carriers do not each become GP targets.
+    """
+    gram = dsyrk(1.0, design, trans=1, lower=1)
+    ev, vec = linalg.eigh(gram, lower=True, overwrite_a=True, check_finite=False, driver="evd")
+    start = int(np.searchsorted(ev, rcond**2 * ev[-1], side="right"))
+    right = vec[:, start:]
+    coef = right @ ((right.T @ (design.T @ yw)) / ev[start:, None])
+    discarded = vec[:, :start]
+    observed = np.einsum("ij,ij->i", discarded, discarded) <= rcond**2
+    return coef, observed, np.sqrt(np.maximum(ev[::-1], 0.0)), ev.size - start
+
+
+def _project_gated(
+    phase: np.ndarray,
+    rps: np.ndarray,
+    yw: np.ndarray,
+    weight: np.ndarray,
+    cfg: LeeSettings,
+    carrier_band: tuple[float, float],
+    keep_orders: np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, int]:
+    design, cols = _tapered_design(
+        phase, rps, cfg.n_harmonics, cfg.n_blades, carrier_band, keep_orders
+    )
+    design *= weight[:, None]
+    kept, identifiable, sv, rank = _ranked_gated_lstsq(design, yw, cfg.lsq_rcond)
+    resid = yw - design @ kept
+    n_tasks = 1 + 2 * rps.shape[0] * cfg.n_harmonics
+    coef = np.zeros((n_tasks, yw.shape[1]))
+    coef[cols] = kept
+    observed = np.zeros(n_tasks, dtype=bool)
+    observed[cols] = identifiable
+    pairs = observed[1:].reshape(rps.shape[0], cfg.n_harmonics, 2)
+    orders = np.asarray(pairs.all(axis=-1))
+    # Every aligned pair depends on the rotor's fundamental phase. If its
+    # pair is ambiguous, no aligned coefficient from that rotor is observed.
+    pairs[:] = (orders & orders[:, :1])[:, :, None]
+    return coef, observed, resid, sv, rank, cols.size
+
+
+def _project_legacy(
+    phase: np.ndarray,
+    yw: np.ndarray,
+    weight: np.ndarray,
+    cfg: LeeSettings,
+    keep_orders: np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    design = _design(phase, cfg.n_harmonics)
+    design *= weight[:, None]
+    if keep_orders is None or keep_orders.all():
+        coef, _, rank, sv = np.linalg.lstsq(design, yw, rcond=cfg.lsq_rcond)
+        return coef, yw - design @ coef, sv, int(rank)
+    keep_cols = np.flatnonzero(np.concatenate(([True], np.repeat(keep_orders.ravel(), 2))))
+    design_kept = design[:, keep_cols]
+    kept, _, rank, sv = np.linalg.lstsq(design_kept, yw, rcond=cfg.lsq_rcond)
+    coef = np.full((design.shape[1], yw.shape[1]), np.nan)
+    coef[keep_cols] = kept
+    return coef, yw - design_kept @ kept, sv, int(rank)
+
+
+def _project_frame(
+    y: np.ndarray,
+    rps: np.ndarray,
+    native_sr: int,
+    cfg: LeeSettings,
+    shared_phase: bool,
+    keep_orders: np.ndarray | None = None,
+    *,
+    carrier_band: tuple[float, float] | None = None,
+) -> dict[str, Any]:
+    """Project one native frame ``y`` ``(n, M)`` with RPS ``(R, n)`` onto the rotor combs.
+
+    Hann-weighted joint least squares for all microphones (relative cutoff
+    ``cfg.lsq_rcond``); the weighted residual statistics are taken BEFORE the
+    per-rotor phase alignment. Returns the aligned coefficients ``(M, 1+2RH)``,
+    residual SD/energy fraction ``(M,)``, Welch ``freqs``/``psd`` ``(M, F)``
+    and the rank diagnostics.
+
+    ``keep_orders`` ``(R, H)`` optionally selects the orders solved for. Orders
+    the observation clock cannot represent (their carrier would alias) are
+    left OUT OF THE LEAST SQUARES and their coefficient slots come back NaN,
+    so they neither fold onto in-band coefficients nor enter a likelihood.
+
+    ``carrier_band=(pass_hz, stop_hz)`` instead tapers every order sample by
+    sample. An order can be observed for only part of the frame. The design
+    omits zero columns and the rank mask censors ambiguous aligned pairs.
+    """
+    n_frame, n_rot = y.shape[0], rps.shape[0]
+    H = cfg.n_harmonics
+    weight = np.asarray(signal.get_window("hann", n_frame), dtype=np.float64)
+    w2_sum = float(weight @ weight)
+    phase = _integrate_phase(rps, native_sr, cfg.n_blades, np.zeros(n_rot))
+    yw = y * weight[:, None]
+    observed = None
+    if keep_orders is not None:
+        keep_orders = np.asarray(keep_orders, dtype=bool)
+        if keep_orders.shape != (n_rot, H):
+            raise ValueError(f"keep_orders must be ({n_rot}, {H}), got {keep_orders.shape}")
+    if carrier_band is None:
+        coef, resid, sv, rank = _project_legacy(phase, yw, weight, cfg, keep_orders)
+        design_width = sv.size
+    else:
+        coef, observed, resid, sv, rank, design_width = _project_gated(
+            phase, rps, yw, weight, cfg, carrier_band, keep_orders
+        )
+    energy = np.sum(resid**2, axis=0)
+    sd = np.sqrt(energy / w2_sum)
+    target_energy = np.sum(yw**2, axis=0)
+    if observed is None:
+        frac = energy / target_energy
+    else:
+        frac = np.divide(energy, target_energy, out=np.zeros_like(energy), where=target_energy > 0)
+    freqs, psd = signal.welch(
+        resid.T,
+        fs=native_sr,
+        window="hann",
+        nperseg=cfg.welch_nperseg,
+        noverlap=cfg.welch_nperseg // 2,
+        detrend="constant",
+        axis=-1,
+    )
+    if shared_phase:
+        aligned, rot_diag = _align_rotors(coef.T, n_rot, H)
+    else:
+        per_mic = [_align_rotors(row[None, :], n_rot, H) for row in coef.T]
+        aligned = np.concatenate([array for array, _ in per_mic], axis=0)
+        rot_diag = [{"microphone": m, "rotors": diag} for m, (_, diag) in enumerate(per_mic)]
+    if observed is not None:
+        aligned[:, ~observed] = np.nan
+    kept = sv[sv > cfg.lsq_rcond * sv[0]]
+    return {
+        "aligned": aligned,
+        "residual_sd": sd,
+        "residual_energy_fraction": frac,
+        "freqs": freqs,
+        "psd": psd,
+        "rank": int(rank),
+        "design_width": int(design_width),
+        "observed_tasks": observed,
+        "kept_singular_ratio_min": float(kept[-1] / sv[0]),
+        "rotor_alignment": rot_diag,
+    }
+
+
+def _broadband_table(levels: np.ndarray, sds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per-microphone residual SD table ``(M, G)`` over sorted unique levels ``(G,)``.
+
+    ``sds`` is ``(M, n_frames)``; exact duplicate levels are merged by RMS.
+    """
+    grid, inverse = np.unique(levels, return_inverse=True)
+    table = np.stack([np.sqrt(np.bincount(inverse, row**2) / np.bincount(inverse)) for row in sds])
+    return grid, table
+
+
 def fit_lee(
     clips: list[FlightClip],
     *,
@@ -512,10 +746,8 @@ def fit_lee(
         f["selected"] = f["frame"] in sel_set
 
     # Frame-at-a-time projection.
-    weight = np.asarray(signal.get_window("hann", n_frame), dtype=np.float64)
-    w2_sum = float(weight @ weight)
     xs, ws, bb_level, bb_sd, extraction = [], [], [], [], []
-    psd_sum = None
+    psd_sum = freqs = None
     t_extract = time.monotonic()
     for idx in selected:
         f = frames[int(idx)]
@@ -528,36 +760,14 @@ def fit_lee(
         if top >= native_sr / 2:
             raise ValueError(f"{clip.key}: order {H} reaches {top:.0f} Hz >= native Nyquist")
         y = np.asarray(clip.native_audio[:, a0 : a0 + n_frame], dtype=np.float64).T
-        design = _design(_integrate_phase(rps, native_sr, B, np.zeros(n_rot)), H)
-        design *= weight[:, None]
-        yw = y * weight[:, None]
-        coef, _, rank, sv = np.linalg.lstsq(design, yw, rcond=cfg.lsq_rcond)
-        resid = yw - design @ coef  # weighted residual, before alignment
-        del design
-        sd = np.sqrt(np.sum(resid**2, axis=0) / w2_sum)
-        frac = np.sum(resid**2, axis=0) / np.sum(yw**2, axis=0)
-        freqs, psd = signal.welch(
-            resid.T,
-            fs=native_sr,
-            window="hann",
-            nperseg=cfg.welch_nperseg,
-            noverlap=cfg.welch_nperseg // 2,
-            detrend="constant",
-            axis=-1,
-        )
-        psd_sum = psd if psd_sum is None else psd_sum + psd
-        if shared_phase:
-            aligned, rot_diag = _align_rotors(coef.T, n_rot, H)
-        else:
-            per_mic = [_align_rotors(row[None, :], n_rot, H) for row in coef.T]
-            aligned = np.concatenate([array for array, _ in per_mic], axis=0)
-            rot_diag = [{"microphone": m, "rotors": diag} for m, (_, diag) in enumerate(per_mic)]
+        proj = _project_frame(y, rps, native_sr, cfg, shared_phase)
+        freqs = proj["freqs"]
+        psd_sum = proj["psd"] if psd_sum is None else psd_sum + proj["psd"]
         frame_rps = rps.mean(axis=1)
         xs.append(np.concatenate([mic_pos, np.broadcast_to(frame_rps, (n_mics, n_rot))], axis=1))
-        ws.append(aligned)
+        ws.append(proj["aligned"])
         bb_level.append(float(frame_rps.mean()))
-        bb_sd.append(sd)
-        kept = sv[sv > cfg.lsq_rcond * sv[0]]
+        bb_sd.append(proj["residual_sd"])
         extraction.append(
             {
                 "frame": int(idx),
@@ -565,25 +775,22 @@ def fit_lee(
                 "frame_mean_rps": frame_rps,
                 "max_harmonic_hz": top,
                 "design_columns": n_tasks,
-                "rank": int(rank),
-                "kept_singular_ratio_min": float(kept[-1] / sv[0]),
-                "residual_sd": sd,
-                "residual_energy_fraction": frac,
-                "rotor_alignment": rot_diag,
+                "rank": proj["rank"],
+                "kept_singular_ratio_min": proj["kept_singular_ratio_min"],
+                "residual_sd": proj["residual_sd"],
+                "residual_energy_fraction": proj["residual_energy_fraction"],
+                "rotor_alignment": proj["rotor_alignment"],
             }
         )
     extract_seconds = time.monotonic() - t_extract
     X, W = np.concatenate(xs, axis=0), np.concatenate(ws, axis=0)
-    assert psd_sum is not None
+    assert psd_sum is not None and freqs is not None
     psd_shape = psd_sum / len(selected)
 
     # Broadband table: sorted operating points, exact duplicates merged by RMS.
     levels = np.asarray(bb_level)
     sds = np.stack(bb_sd, axis=1)  # (M, n_frames)
-    grid, inverse = np.unique(levels, return_inverse=True)
-    table = np.stack(
-        [np.sqrt(np.bincount(inverse, sds[m] ** 2) / np.bincount(inverse)) for m in range(n_mics)]
-    )
+    grid, table = _broadband_table(levels, sds)
 
     # Standardisation from calibration frames only; constant columns keep unit scale.
     x_mean, x_sd = X.mean(axis=0), X.std(axis=0)
@@ -843,13 +1050,29 @@ def _shape_noise(white: np.ndarray, freqs: np.ndarray, psd: np.ndarray, rate: in
     return np.fft.irfft(spec, n, axis=-1)
 
 
+class _LeeRenderFit(Protocol):
+    settings: LeeSettings
+    native_sr: int
+    n_rotors: int
+    n_mics: int
+    shared_phase: bool
+    psd_freqs: np.ndarray
+    psd_shape: np.ndarray
+
+    def predict_coeffs(self, rotor_rps: np.ndarray) -> np.ndarray: ...
+
+    def broadband_sigma(self, mean_rps: float) -> np.ndarray: ...
+
+
 def render_lee(
-    fit: LeeFit,
+    fit: _LeeRenderFit,
     rps: np.ndarray,
     *,
     sr: int,
     rng: np.random.Generator,
     colored: bool = False,
+    carrier_band: tuple[float, float] | None = None,
+    supported_orders: np.ndarray | None = None,
 ) -> np.ndarray:
     """Render ``(M, T)`` float32 audio at ``sr`` for supplied per-rotor RPS ``(R, T)``."""
     cfg = fit.settings
@@ -873,6 +1096,8 @@ def render_lee(
     stop_hz = sr / 2.0
     pass_hz = stop_hz - (AA_STOP_HZ - AA_PASS_HZ)
     top = H * B * float(track.max())
+    if carrier_band is not None:
+        top = min(top, carrier_band[1])
     mult = 1
     while native * mult < cfg.min_work_sr or top >= native * mult - stop_hz:
         mult += 1
@@ -887,21 +1112,39 @@ def render_lee(
     rps_work = np.stack([np.interp(t_work, t_track, row) for row in track])
     tonal = np.empty((fit.n_mics, n_work))
     block = 8192
+
+    def comb(coef: np.ndarray, phase: np.ndarray, rates: np.ndarray, sl: slice) -> np.ndarray:
+        if carrier_band is None:
+            return coef @ _design(phase[:, sl], H).T
+        design, cols = _tapered_design(
+            phase[:, sl], rates[:, sl], H, B, carrier_band, supported_orders
+        )
+        return coef[..., cols] @ design.T
+
     if fit.shared_phase:
         phase = _integrate_phase(rps_work, work_sr, B, phi0)
         for i in range(0, n_work, block):
-            tonal[:, i : i + block] = coeffs @ _design(phase[:, i : i + block], H).T
+            sl = slice(i, i + block)
+            tonal[:, sl] = comb(coeffs, phase, rps_work, sl)
     else:
         for m in range(fit.n_mics):
             phase = _integrate_phase(rps_work, work_sr, B, phi0[m])
             for i in range(0, n_work, block):
-                tonal[m, i : i + block] = coeffs[m] @ _design(phase[:, i : i + block], H).T
+                sl = slice(i, i + block)
+                tonal[m, sl] = comb(coeffs[m], phase, rps_work, sl)
     del phase, rps_work
 
     n_native = math.ceil(n_out * native / sr)
     noise = rng.standard_normal((fit.n_mics, n_native))
     if colored:
-        noise = _shape_noise(noise, fit.psd_freqs, fit.psd_shape, native)
+        if carrier_band is None or (sigma > 0).all():
+            noise = _shape_noise(noise, fit.psd_freqs, fit.psd_shape, native)
+        else:
+            active = sigma > 0
+            if active.any():
+                noise[active] = _shape_noise(
+                    noise[active], fit.psd_freqs, fit.psd_shape[active], native
+                )
     noise *= sigma[:, None]
 
     def observe(x: np.ndarray, rate: int) -> np.ndarray:

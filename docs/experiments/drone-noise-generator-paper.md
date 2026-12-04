@@ -1193,3 +1193,151 @@ the former per-step scripts (`stcmp_*_dispatch.sh`, `stcmp_audit.py`,
 `stcmp_atlas_v4.py`, deck `flight_*.py`, …); the code that produced them is
 archived in each `source-*/overlay.tgz`. The Isambard relay path was retired.
 
+
+## Cross-recording cruise fits: Adam only (2026-12-03)
+
+**Status:** done, 2026-12-03. Does the proposed model retain competitive held-out spectral distance without L-BFGS when compared with coloured GP and EONE under a common fitting-compute ceiling?
+
+One seed, all native microphone channels. Per dataset: sixteen non-overlapping four-second training clips; four **different** validation clips on that recording for early stopping; sixteen clips on a second recording reserved for one final evaluation per selected model. Training/validation windows have a ≥2 s guard. MD2: FLY125 → FLY124 (the historical cruise test windows); November M100: FLY018 → FLY022; D3SET: `Flights/Training/31 oct vol 1` → `Flights/Validation/23_oct_vol2` (both 16 kHz). Fit-derived parameters, normalization, channel response and wander must come from the training clips only. FLY124 is recording-held-out, not historically blind.
+
+`scripts/crossflight_data.py` stages pinned inputs; only split metadata, not the PCM, is published. `scripts/crossflight_fit.py` uses one epoch = one gradient-bearing pass over the 64 s training support: a permutation of retained Whittle frames (proposed), one full coefficient-data pass per exact GP (coloured GP), or 16 four-second updates (EONE). Additional scheduler/selection passes cost compute but do not count as extra training data. Loss values are native to each method; only the common Welch distance (125 Hz–3.6 kHz, no fitted evaluation gain) is directly comparable across methods.
+
+Before training, one real pilot per arm and rig verifies a training epoch and fixed-draw validation checkpoint replay; it never loads test targets. `crossflight_compute.py` estimates fitting FLOPs from executed tensor operations plus analytic counts for NumPy/SciPy preprocessing. One multiply-add counts as two FLOPs; these are not device hardware-counter measurements. The common per-rig ceiling is the largest of the three pilot estimates for setup + 150 proposed, 300 GP or 150 EONE epochs, respectively. Stop before an epoch would exceed it. Monitoring is charged separately. Wall time and actual estimated spend are reported; early stopping does not imply equal spend.
+
+W&B group `crossflight-adam-64s`: full train/validation losses, validation LSD (one fixed draw per clip), cumulative estimated fitting FLOPs and wall time at initialization and every five epochs. Patience is 30 validation checks with a 0.001 dB meaningful-improvement threshold, subject to the compute ceiling and a 2,000-epoch safety limit. Restore the lowest observed validation LSD, then score the other recording with four fixed draws per clip. `scripts/crossflight_table.py` also compares the validation curves at their **shared observed** compute budget; it does not select on test audio.
+
+**Results.** Nine completed single-seed GH200 fits. Selected checkpoints, histories and per-clip test scores are in `r2://ml-data/artifacts/crossflight-adam-64s/`. Each test mean covers 16 clips and four draws per clip. In each method column: test LSD in dB / selected epoch / total estimated fitting TFLOP (including epochs after the selected checkpoint).
+
+|Held-out recording|Proposed Adam|Coloured GP|EONE|
+|---|---:|---:|---:|
+|MD2 FLY124|3.397 / 5 / 50.78|3.262 / 10 / 31.45|2.636 / 50 / 83.01|
+|November M100 FLY022|3.818 / 75 / 60.91|5.077 / 320 / 1.79|3.524 / 235 / 39.36|
+|D3SET `23_oct_vol2`|4.382 / 130 / 32.51|7.657 / 0 / 0.12|4.433 / 315 / 32.51|
+
+The proposed fits spent 3.37 / 3.53 / 2.97 min on adapter setup and optimization, respectively, excluding periodic monitoring and final test. MD2 stopped on patience; November and D3SET reached the FLOP ceiling. GP stopped on patience on all three; epoch zero means its training coefficient extraction and noise estimation had already run. EONE won MD2 and November; proposed narrowly won D3SET (0.050 dB). Equal-dataset means: EONE 3.531, proposed 3.866, GP 5.332 dB. There is only one test recording per dataset.
+
+**Interpretation.** Adam-only fits are fast. They do not establish optimizer equivalence: the historical proposed MD2 cruise score was 2.974 dB on these same test clips, but the new fit also changed calibration of auxiliary quantities, windowing and checkpoint selection. Historical November and D3SET within-recording results are not comparison controls. A common compute ceiling is not equalized realized spend. For example, D3SET GP stopped before consuming even the proposed arm's setup FLOPs, so no three-way equal-spend conclusion follows there.
+
+**Provenance.** Formal fits ran from SHA-256-verified source bundle `11f301814042528203b132bda5ec4b3cdd1342a97150d0465393cf679a909c41` under the campaign R2 root. All nine used Isambard GH200s. A GP pilot's validation likelihood initially omitted the posterior mean; its corrected pilot and formal fit were rerun. The correction affects the diagnostic loss, not training or the spectral-distance selection criterion. See the [W&B group](https://wandb.ai/flyingleafe/harmonic-noise-suppression/groups/crossflight-adam-64s).
+
+**Subsequent configuration decision:** new cross-flight proposed fits use seven *pole pairs* (14 poles) for D3SET by assumption, not as verified kit metadata. The motor family occupies shaft orders 21, 42, … up to the fit's order cap. The D3SET checkpoint and scores above used no separate motor family; they were not refitted.
+
+**Geometry for subsequent cross-flight fits:** `scripts/crossflight_geometry.py` is shared by GP (mic XYZ) and proposed (relative rotor-to-mic distance gain). November uses MD2's M100 hub layout and speed row order. The nominal Zoom H1n capsule centres in WAV L/R order are `(0.073,-0.010,0.050)` / `(0.072,0.003,0.050)` m, inferred from the face-up, forward-facing 14 Nov recorder and its crossed pickup directions; Zoom's H1n manual confirms 90° XY, not an acoustic-centre or wiring survey. Reuse on FLY022 is assumed. D3SET uses `(0.10,0.09,-0.26)` m relative to the rotor square with nominal camera-facing nose and PX4 Quad-X row assignment RF/LB/LF/RB. These assumptions were not used to produce the results above.
+
+## Pooled EONE with encoder-initialized rig codes (2026-12-03)
+
+**Question.** Can a shared decoder and 32 source coordinates per rig replace an entire curve bank for every observed microphone? This is an adaptation of [EONE §II-B1, II-D](https://arxiv.org/html/2606.21521v1), not the pretrained engine model. The experiment tests cross-flight transfer on three known rigs, not transfer to an unseen rig or the realism of a new-drone sampler.
+
+**Protocol.** Identical crossflight train/val/test clips as above. For each rig average per-mic VQT power before logging; encode its 16 training clips with a common frame projection, BiGRU, mean pool and bottleneck. One code drives a rank-eight rotor-conditioned decoder emitting positive `4 × 192 × 40` RPM gain curves in canonical RF/LF/LB/RB order. Fixed rotor distance gains and train-only third-octave channel EQ project the same sources to each microphone. There are no independently fitted rig gains, rig IDs fed to the decoder, mic embeddings, or mic-specific source weights. Pooling MD2 and November as distinct recording setups does not make them independent airframe designs.
+
+**Selection.** One joint epoch visits 64 s per rig (192 s total); one optimizer update accumulates equal-weight gradients from one target clip on each rig. Select the encoder–decoder by macro validation LSD. Freeze every network weight; initialize each rig's 32-vector from its own encoder output, optimize only the codes using training clips, and select each code by that rig's validation LSD (epoch zero eligible). Patience: 30 checks, five epochs/check, 0.001 dB improvement. Nominal pooled update-compute ceiling: 176.43 TFLOP, up to 75% for joint fitting and the remainder for refinement, excluding setup/monitoring and not exact hardware FLOPs. At the selected model, swap codes on validation while holding speeds and observation fixed; score each second recording with four fixed draws. Checkpoint export includes shared network, both sets of codes, observation and synthesis settings. `scripts/eone_shared_fit.py`; `scripts/eone_shared_worker.sh {smoke,fit}`. Source bundle: `dda3ac59bec3e875b18a0b4b3a5fe70b8f62443109f374c1b2818fbd84cbea54`.
+
+**Completed.** One GH200 (`eone-z32-shared-2e47e1`); GPU validation/reload smoke `eone-z32-smoke-10b600`. W&B [pooled-seed0](https://wandb.ai/flyingleafe/harmonic-noise-suppression/runs/lf70j2z2), 64 logged train/validation checks. The shared network has 88,592 trainable scalars; after freezing, each rig can change only 32. Both stages reached their compute ceilings: 228 joint epochs (best macro validation at 185), then 77 latent-only epochs. Estimated update cost 175.87 TFLOP; fit updates 334.5 s, setup 6.5 s, periodic monitoring 48.9 s. Training-only VQT/EQ, some fused-kernel arithmetic and monitoring are not fully reflected in update FLOPs; do not claim exact equality of compute.
+
+| Rig | Encoder-only → selected code, validation LSD (dB) | Selected refinement epoch | Second-flight LSD (dB) | Difference from direct-bank EONE |
+|---|---:|---:|---:|---:|
+| MD2 | 2.582 → 2.582 | 0 | 2.607 | −0.029 |
+| November M100 | 3.449 → 3.449 | 0 | 3.990 | +0.466 |
+| D3SET | 2.801 → 2.790 | 40 | 4.504 | +0.071 |
+
+Macro test: **3.700 dB** vs 3.531 for separately fitted EONE and 3.866 for the historical proposed Adam arm. On November all 16 test windows favoured direct EONE. This compares complete systems, not an isolated benefit of the encoder: the source parameterization, joint training, and observation model also changed. Swapping a November code into MD2 at fixed validation speeds/geometry raises LSD from 2.582 to 3.598; on D3SET, replacing its code by MD2's barely changes validation LSD (2.78957 → 2.78983). Three calibration points are not evidence for a population distribution. The portable checkpoint (`crossflight-eone-shared-z32/checkpoints/shared.ckpt` on R2) replayed validation and decoded an MD2–November midpoint on CPU without target audio.
+
+**CPU timing benchmark.** `cf-cpu-times-9f2357` on `uni-cpu` (one Xeon Platinum 8268 node, the same four pinned cores, four BLAS/PyTorch threads, zero GPUs). `scripts/crossflight_cpu_time.py` timed four real optimizer epochs per fit/phase and the matching train-loss/validation-loss/validation-LSD checks. Steady epoch = median of epochs 2–4. No test audio. Setup and the first epoch/check were timed separately. In published-fit-budget projections, apply steady epoch/check times to the actual GPU stopping epochs and five-epoch monitoring cadence. These are **not end-to-end CPU refits**; CPU model selection could stop at other epochs.
+
+| Method | Measured seconds per epoch (192 s audio across three rigs) | Projected setup + optimizer (min) | Projected with monitoring (min) |
+|---|---:|---:|---:|
+| Coloured GP (sum of three fits) | 6.16 | 18.6 | 30.2 |
+| Proposed Adam (sum of three fits) | 135.47 | 344.4 | 421.0 |
+| Shared EONE (one pooled fit) | 62.19 joint; 54.80 codes only | 306.9 | 339.5 |
+
+GP was fastest. Proposed took longer than shared EONE at these reference budgets despite its smaller parameter count. Receipts include the individual epoch/check timings and CPU affinity, under `crossflight-cpu-times/{md2,november,d3set,pooled}/` in R2.
+
+**Latent ablation on the same held-out clips** (`eone-z-ablation-b88576`). From the selected shared network, score the saved encoder outputs directly. Separately require a positive refinement epoch, selected by minimum original validation LSD at epochs >0 (35 / 50 / 40 for MD2 / November / D3SET); replay just the code updates. Replayed selected-epoch validation LSD agreed within 0.00002 dB; the stored published codes reproduced all original per-clip scores. Encoder-only test LSD: 2.607 / 3.990 / 4.350 dB, mean 3.649. Strictly positive refinement: 2.742 / 3.946 / 4.504, mean 3.731. The published selection allowing zero: 2.607 / 3.990 / 4.504, mean 3.700. Refinement did not improve the three-flight average. `crossflight-eone-shared-z32/latent-ablation/result.json` contains all clip scores.
+
+## Unified-support proposed and coloured GP (2026-12-03)
+
+**Status: in progress.** Refit only these two methods on the cross-flight 64 s train / 16 s selection-validation / 64 s second-flight test split. Compare to the historical adaptive-order fits and shared EONE; this is a combined change of support and geometry, not an attribution to either alone. Both use the same mic XYZ and rotor assignment recorded above. Proposed uses distance gains and seven assumed/known pole pairs for all rigs; GP conditions on XYZ and the four speeds, not on target audio.
+
+The nominal ceiling is 128 shaft orders (proposed), or 64 blade-pass orders of the two-blade rotor (GP: even shaft orders only). Gate at the carrier's instantaneous frequency, pass through 7.9 kHz, taper to zero at 8 kHz; never-trained rotor–order pairs are silent in synthesis. Report supported counts separately from nominal capacity. Epoch/checkpoint/Welch definitions are unchanged. Remeasure per-arm fitting cost before training; retain the **old** per-rig ceilings rather than allowing extra compute for the wider grids. Separate W&B and R2 group: `crossflight-unified-128`; `scripts/crossflight_worker.sh unified RIG {proposed,gp}`.
+
+**Launch:** GH200 jobs `u128-{md2,november,d3set}-gp-{c87f6f,9f4bff,fc30ce}` and `u128-{md2,november,d3set}-proposed-{1f6b9d,5d5b51,194864}` (suffixes in rig order); [W&B curves](https://wandb.ai/flyingleafe/harmonic-noise-suppression/groups/crossflight-unified-128). Coloured-GP pilots passed validation/checkpoint replay with 5,130 nominal hyperparameters at every rig; 4,490 / 4,930 / 4,350 supported trainable scalars respectively. Proposed uses 953 nominal parameters per rig. Archived input generator and per-arm source bundles are SHA-256 pinned; see `crossflight-unified-128/submissions.tsv` in R2.
+
+## Joint rig codes without the rotor–mic response (2026-12-03)
+
+**Status: launched.** Compare two *adapted* pooled baselines without importing the proposed model's observation law. Each rig gets one freely initialized lookup vector, optimized throughout with shared source weights. No calibration encoder, post-training code refinement, microphone ID, channel EQ, distance gain, or per-channel source parameters. Each stochastic draw produces **one** waveform. Native training losses and test spectral distances compare that draw with every microphone before reduction. No downmixed target or per-test gain adjustment. Pooled epochs cover 64 s per rig; retain the same 16 s validation and separate 64 s test recording per rig as above. One seed; macro validation LSD every five epochs, patience 30 checks, maximum 300 epochs. This is common data exposure and model selection, not an equal-FLOP training schedule.
+
+| Arm | Shared parameters | Joint code per rig | Model-specific treatment | Production job |
+|---|---:|---:|---|---|
+| EONE | 70,144 | 32 | Shared RPM-curve decoder and native harmonic/noise source; no timbre encoder | `jc-fit-eone-b953c1` |
+| DDSP-Piano | 304,551 | 16 | Four sustained voices, tuning and one native reverb shared; only the timbre lookup distinguishes rigs | `jc-fit-piano-b3d68a` |
+
+Both one-epoch GPU smokes verified that **all three rig vectors moved**, the selected checkpoint replayed its validation metric, and no test recording was scored. W&B and R2 group `crossflight-joint-code-no-response`; driver `scripts/joint_code_fit.py`. Do not attribute differences from the earlier encoder-conditioned EONE solely to geometry: the method of obtaining a rig code also changed.
+
+## Matched cross-recording Yang baseline
+
+**Completed.** On `uni-cpu`, `cf-yang-64-e85526` refitted the integer-period pulse generator on the three frozen 64 s training splits. The native 48-candidate search selects modulation range and noise level using training spectral distance only; each candidate fits 20 band offsets and 20 speed slopes per microphone by least squares. No geometry term, test gain or data-dependent choice between integer and fractional clocks. Validation and test audio were opened after the fitted settings were written. The 64 s test clips, recording IDs, start times and four draws per clip match the unified comparison.
+
+| Rig | Yang test LSD (dB) | EQ coefficients | Fit wall time (s) |
+|---|---:|---:|---:|
+| MD2 | 3.481 | 320 | 10.62 |
+| MD3 | 4.196 | 80 | 7.35 |
+| D3SET | 3.833 | 40 | 6.82 |
+
+The equal-rig mean is 3.837 dB, compared to 3.836 dB for the unified proposed fits. The approximately 0.001 dB difference is not evidence of a useful separation. Yang has the lowest D3SET distance in this panel. Times exclude scoring and staging and are not hardware-matched to the GH200 fits. `scripts/crossflight_yang.py`; `results/crossflight-yang-64s/{md2,november,d3set}/{fit,result}.json`.
+
+**Why the earlier comparison looked different.** In the historical MD2
+two-expert panel, integer Yang scored 7.783 dB over 26 clips but 3.491 dB
+over the 16 strict-cruise clips. Two transition clips explain 84% of its
+summed excess distance over proposed. The old, unclamped cruise equalizer
+had steep speed slopes and the gate evaluated a different speed statistic;
+the archived power excursions are consistent with extrapolation. On the
+same cruise clips the refitted Yang score is 3.481 dB, whereas proposed
+changed from 2.974 to 3.380 dB. MD3 and D3SET changed train/test designs,
+so historical and matched scores there are not paired measurements. The
+[validation listening report](../../writing/reports/2026-12-03_crossflight-listening/index.qmd)
+has the breakdown and pinned-checkpoint replays for the matched comparison.
+
+## Encoder-derived EONE without microphone response (2026-12-03)
+
+To separate removal of the observation response from changing how rig
+codes are learned, repeat the pooled encoder–decoder fit on the pinned
+cross-flight splits. Keep the architecture (88,592 shared parameters,
+32 encoder outputs per rig), joint optimizer, code pooling and validation
+selection, with a 228-epoch joint limit. Do not optimize the codes after
+joint training. Compare with the original **encoder-only** scores, not
+with the post-refinement selection or free lookup-code fit.
+
+`scripts/eone_shared_worker.sh fit no-response` disables both distance
+gains and train-only channel EQ. The prediction is the same at every
+microphone; losses and scores compare it to each recorded channel before
+reduction. The one-epoch smoke replayed the saved checkpoint on validation
+without opening test. The production fit uses a Tesla T4 on Kaggle
+(`eone-nr-encoder-4f76ca`), whereas the original response fit used a
+GH200; different GPU random streams remain a caveat when comparing the
+two single-seed runs. [W&B](https://wandb.ai/flyingleafe/harmonic-noise-suppression/runs/2qnqv85k);
+R2 prefix `crossflight-eone-shared-z32-no-response/`.
+
+**Completed.** The fit reached 228 epochs and selected epoch 225
+(3.538 dB validation macro LSD). It spent 131.29 estimated update TFLOP,
+1,285.7 s in updates and 178.6 s in monitoring. Held-out recording LSD:
+
+| Rig | Encoder + response | Encoder, no response | No-response delta |
+|---|---:|---:|---:|
+| MD2 | 2.607 | 4.048 | +1.441 |
+| MD3 | 3.990 | 3.715 | −0.275 |
+| D3SET | 4.350 | 4.459 | +0.108 |
+| Equal-rig mean | 3.649 | 4.074 | +0.425 |
+
+The overall disadvantage without the response is concentrated on the
+eight-microphone MD2 rig. This comparison removes both types of response,
+so it does not distinguish the benefit of distance weighting and EQ.
+The earlier no-response free-code fit averaged 4.164 dB; refitting the
+encoder closes only 0.090 dB of that gap and uses a different recipe from
+that arm. The two Matrice rigs respond differently; one seed and one
+test recording per rig do not establish a general effect.
+
+The [validation player](../../writing/reports/2026-12-03_crossflight-listening/index.qmd)
+uses the saved encoder vectors and replays the four validation clips per
+rig from `eone-nr-t4-replay-44ed66`, with all three archived validation
+scores reproduced exactly. The worker publishes generated audio and
+score receipts only; recorded audio and the assembled gallery stay local.

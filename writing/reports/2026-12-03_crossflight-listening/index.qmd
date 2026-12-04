@@ -1,0 +1,228 @@
+---
+title: "Recorded and generated cruise noise"
+subtitle: "A listening comparison on validation clips from MD2, MD3 and D3SET"
+date: 2026-12-03
+lang: en
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    page-layout: full
+    embed-resources: false
+    toc: true
+    toc-depth: 2
+    anchor-sections: true
+---
+
+## Listen and look {#listen}
+
+Choose a dataset, clip, microphone and generator. **A** is the recording; **B** is one generated draw on the same rotor-speed tracks. Play or seek with the native audio controls, then switch **A / B** to keep the same position and play or pause state. Changing the generator also keeps your place; changing the dataset, clip or microphone resets to A. Use Tab to reach the controls and Enter or Space to switch A / B.
+
+Listen for the movement and spacing of tones and for their balance with the broadband sound. Switch to a **logarithmic frequency axis** to see more detail at low frequencies. The two panels keep the same colour scale and time axis; changing the frequency axis does not change playback or scores.
+
+::: {.column-page}
+```{=html}
+<p id="listening-load" role="status"></p>
+<noscript><p>Enable JavaScript to use the listening controls.</p></noscript>
+<section id="listening-gallery" aria-label="Validation listening gallery" hidden>
+  <div class="listening-selectors">
+    <label for="listening-rig">Dataset <select id="listening-rig" class="form-select"></select></label>
+    <label for="listening-clip">Validation clip <select id="listening-clip" class="form-select"></select></label>
+    <label for="listening-mic">Microphone <select id="listening-mic" class="form-select"></select></label>
+    <label for="listening-model">Generator <select id="listening-model" class="form-select"></select></label>
+  </div>
+  <p id="listening-selection" class="listening-selection"></p>
+  <p id="listening-description" class="listening-description"></p>
+  <div class="listening-audition">
+    <div class="listening-switch" role="group" aria-label="Audio source">
+      <button type="button" class="btn btn-outline-primary" id="listening-pick-a" aria-pressed="true">A · Recorded</button>
+      <button type="button" class="btn btn-outline-primary" id="listening-pick-b" aria-pressed="false">B · Generated</button>
+    </div>
+    <audio id="listening-audio-a" controls preload="auto" aria-label="A · Recorded audio"></audio>
+    <audio id="listening-audio-b" controls preload="auto" aria-label="B · Generated audio" hidden></audio>
+    <p id="listening-playback-gain" class="listening-playback-note" hidden></p>
+    <p id="listening-audio-error" role="status" class="listening-playback-note"></p>
+  </div>
+  <label class="listening-frequency" for="listening-frequency">Frequency axis
+    <select id="listening-frequency" class="form-select">
+      <option value="linear">Linear · 0–8 kHz</option>
+      <option value="log">Logarithmic · 62.5 Hz–8 kHz</option>
+    </select>
+  </label>
+  <div class="listening-spectrograms">
+    <figure class="listening-panel">
+      <figcaption>A · Recorded</figcaption>
+      <img id="listening-image-a" alt="" decoding="async">
+    </figure>
+    <figure class="listening-panel">
+      <figcaption id="listening-title-b">B · Generated</figcaption>
+      <img id="listening-image-b" alt="" decoding="async">
+      <p id="listening-unavailable" hidden>No generated draw for this selection.</p>
+    </figure>
+  </div>
+  <div class="listening-scale" id="listening-scale" hidden>
+    <p>Shared scale · power density (dB re 1 full-scale²/Hz)</p>
+    <div class="listening-scale-ramp" aria-hidden="true"></div>
+    <div class="listening-scale-labels">
+      <span id="listening-scale-low"></span><span id="listening-scale-mid"></span><span id="listening-scale-high"></span>
+    </div>
+  </div>
+  <p id="listening-score" class="listening-score" role="status"></p>
+</section>
+<script src="ui.js" defer></script>
+```
+:::
+
+## What was compared? {#setup}
+
+These are the four **4-second validation clips** per dataset from the pinned cross-recording study, staged at 16 kHz on all native microphones. The training and validation clips come from the **same** flight but do not overlap: the 16 training clips provide 64 seconds per dataset, with at least a 2-second gap between training and validation windows. Iterative fits can use validation for checkpoint selection. **No test clips are presented here.**
+
+::: {.table-responsive}
+| Dataset | Validation recording | Microphone setup | Rotor-speed input |
+|:--|:--|:--|:--|
+| MD2 | FLY125 | 8 microphones on a DJI Matrice 100 | Logged motor speeds refined against the audio |
+| MD3 (November) | FLY018 | Onboard stereo Zoom H1n on a DJI Matrice 100 | Flight-controller measurements |
+| D3SET | `31 oct vol 1` | Onboard mono on a Holybro X500 V2 | Sound-adjusted blade-passing estimates divided by two |
+:::
+
+The generators are given these speed trajectories. This is not blind speed estimation, a test on unseen rigs, or a prediction of new rotor-speed paths. MD2 and MD3 are distinct recording setups, not independent airframe designs. A mono playback excerpt compares one selected microphone at a time; it does not demonstrate spatial coherence.
+
+### How to interpret the model choices
+
+- **Proposed, coloured GP, and matched Yang** are fitted separately by dataset. The proposed generator models speed-dependent rotor harmonics and broadband noise. The GP predicts blade-pass harmonic coefficients and adds a coloured residual. Matched Yang uses integer blade-passage timing and speed-dependent band gains. This compares fitted implementations, not equal parameter counts or identical fit objectives.
+- **Joint-code EONE and DDSP-Piano** each learn a shared synthesizer and one free code per rig. EONE decodes harmonic and noise gains; DDSP-Piano treats the four speed tracks as four sustained voices. Each emits one waveform for all microphones: the same output is compared with each reference channel separately, not with an averaged recording.
+- **Encoder-derived EONE with and without response** uses the same pooled encoder–decoder recipe. Its rig codes come from the training audio and are not refined after joint training. The response arm uses fixed relative rotor-distance gains and train-only channel equalization. The no-response arm is refitted without either and emits the same waveform for all microphones. It is not the response checkpoint with a filter bypassed at playback. Comparing either with joint-code EONE also changes how its codes are learned.
+
+### Reading the pictures and the score
+
+Spectrogram colour represents one-sided short-time power spectral density in dB relative to 1 full-scale²/Hz, not calibrated sound pressure. Both views use Hann windows of 64 ms with an 8 ms hop. The linear axis shows 0–8 kHz; the logarithmic axis shows 62.5 Hz–8 kHz and gives each octave the same height. Only the axis spacing changes. The shared colour scale runs from 70 dB below the recorded spectrogram's 99.8th percentile to that percentile, with saturation at both ends. Check the range before comparing different clips or microphones. All sounds at the selected microphone share one playback gain, attenuated only if needed to prevent clipping.
+
+The **validation clip LSD** is the root-mean-square difference in dB between the generated and recorded Welch power spectra from 125 to 3,600 Hz, using 4,096-sample Hann windows with a 1,024-sample hop. It uses this microphone and this draw, with no fitted level adjustment. Lower means a closer average spectrum in that band. It does not score when tones occur, sound preference, or generalization; it is not the multi-clip, multi-draw test metric.
+
+The rendered HTML does not embed recordings. Keep it with its `assets/`
+directory and serve it on loopback using a server that supports HTTP byte
+ranges, which native players need to seek. For example, in this directory:
+
+```sh
+caddy file-server --listen 127.0.0.1:8178 --root "$PWD"
+```
+
+## How Yang makes the sound {#yang-method}
+
+[Yang et al. (2025)](https://doi.org/10.23919/EUSIPCO63237.2025.11226465)
+model the sound of a rotor as a series of very short pulses. Think of a click
+each time a blade passes the same point. For a two-blade rotor spinning at
+80 revolutions per second, that is 160 clicks per second. Repeating the
+click produces a tone at 160 Hz and harmonics at 320 Hz, 480 Hz, and so on.
+As the rotor speeds up or slows down, the clicks move closer together or
+farther apart, and the whole set of tones moves with them.
+
+**What we fit.** Our onboard adaptation takes the four supplied speed
+tracks, adds the four pulse trains and some white noise, then shapes the
+mixture with an equalizer for each microphone and a 2.4 kHz low-pass filter.
+The equalizer learns how much to raise or lower each frequency band, and
+how that gain changes with the average rotor speed. We select the amount
+of random frequency jitter and the noise level using only the training clips.
+We use the source generator, not the original paper's outdoor propagation
+simulation.
+
+**Why two versions?** The [authors' code](https://github.com/SOUNDS-RESEARCH/DroneSynthesis2DOA)
+rounds each interval down to a whole number of samples. If the interval
+should be 100.5 samples, it waits 100 samples every time, making the pulse
+train slightly too fast. Our **phase-carry** variant keeps the leftover
+fraction for the next step: a steady 100.5-sample interval alternates
+100- and 101-sample gaps. Pulses still land on whole samples, but the
+clock no longer accumulates that rounding error.
+
+**Why the player shows only integer Yang.** The old benchmark fitted
+both clocks as separate arms to check whether fixing the timing mattered.
+The matched 64-second cruise comparison refitted only the clock from
+the authors' code. Phase carry was not rejected on the new test set;
+there is no matched phase-carry fit to play here.
+
+## Historical Yang result {#yang-history}
+
+The old presentation and the new cruise study answer different questions. On
+MD2, the presentation included standby and transitions, with separately fitted
+standby and cruise experts and a speed-dependent blend. The new comparison fits
+and evaluates cruise only. The numbers below use common-band test LSD in dB;
+lower is better. “Carry” is the older Yang variant that accumulates fractional
+pulse periods. It was not refitted in the matched comparison.
+
+::: {.table-responsive}
+| MD2 FLY124 test cohort | Clips | Proposed | Yang, integer | Yang, carry |
+|:--|--:|--:|--:|--:|
+| Historical, all regimes | 26 | 2.911 | 7.783 | 7.478 |
+| Historical, standby | 6 | 2.394 | 2.858 | 2.887 |
+| Historical, transition | 4 | 3.434 | 32.337 | 30.268 |
+| Historical, strict cruise | 16 | 2.974 | 3.491 | 3.502 |
+| Matched refit, same strict cruise clips | 16 | 3.380 | 3.481 | — |
+:::
+
+Two historical transitions (1.17 and 29.17 s) account for about 84% of
+integer Yang's excess LSD over proposed on MD2. Both clocks had large
+broadband level excursions there. The archive points to the learned equalizer:
+at 2.5 kHz on microphone 2, the old cruise law would prescribe about +86 dB
+of gain when evaluated at 50 rev/s, well outside cruise. The gate used the
+slowest rotor, whereas this law used the mean of the four speeds and was not
+clamped. This is consistent with extrapolation during the blend; it is not
+a controlled rerender isolating the failed component.
+
+On the very same 16 cruise clips, integer Yang changed by only 0.010 dB.
+Its fitted cruise law barely changed; the proposed fit's score increased
+by 0.406 dB. The narrower gap on MD2 should not be read as a large
+improvement from refitting Yang or changing its pulse clock.
+
+::: {.table-responsive}
+| Rig | Historical proposed | Historical Yang, integer | Matched proposed | Matched Yang, integer |
+|:--|--:|--:|--:|--:|
+| MD3 | 2.616 | 4.169 | 3.817 | 4.196 |
+| D3SET | 3.666 | 4.393 | 4.310 | 3.833 |
+:::
+
+Only the MD2 rows compare the same test clips. For MD3 the old protocol
+fit and scored within each of two flights. The matched one fits FLY018
+only and scores new clips from FLY022. For D3SET the old protocol used
+one 8 kHz flight; the matched one uses two different, native 16 kHz
+flights and a wider fitting band. These are changes in both fit and test
+data, not paired estimates of improvement.
+
+Integer Yang trails proposed on MD2 and MD3 but leads on D3SET.
+The resulting three-rig means (3.837 versus 3.836 dB) are effectively
+tied under this average-spectrum metric. The tie does not imply similar
+tone movement or microphone signals; those differences are what the
+validation player above is for.
+
+::: {.callout-note collapse="true" title="Result provenance"}
+Historical clip scores: `writing/slides/2026-11-28_generator-week/assets/joint-distance-clips.tsv`;
+MD2 regimes and expert fits: archived job `genpaper-r7-regimes-cpu-170b8a`.
+Matched test: `results/crossflight-yang-64s/` and `results/crossflight-unified-128/`.
+MD3 and D3SET are the `november` and `d3set` results, respectively.
+:::
+
+## EONE response ablation {#eone-response}
+
+The two **encoder-derived** EONE arms use training audio to obtain each
+rig code, with no latent-only updates. In the ablated arm we refitted the
+network without rotor-distance weighting or relative channel EQ. The
+Kaggle fit reached 228 epochs and selected epoch 225 by validation LSD.
+These are the scores on the separate **test recordings**, not the clips
+available in the player.
+
+::: {.table-responsive}
+| Rig | Encoder + response | Encoder, no response | Change, no response |
+|:--|--:|--:|--:|
+| MD2 | 2.607 | 4.048 | +1.441 |
+| MD3 | 3.990 | 3.715 | −0.275 |
+| D3SET | 4.350 | 4.459 | +0.108 |
+| Equal-rig mean | 3.649 | 4.074 | +0.425 |
+:::
+
+The lack of response hurts most on the eight-channel MD2 rig, not on
+every dataset. Both parts of the response were removed together, and
+the fits used different GPU architectures, one seed and one test flight
+per rig. This comparison does not isolate either part of the response.
+The earlier no-response free-code fit scored 4.164 dB on average; switching
+back to encoder-derived codes recovers only 0.090 dB in this comparison.
+
+[Fit curves and run metadata](https://wandb.ai/flyingleafe/harmonic-noise-suppression/runs/2qnqv85k).

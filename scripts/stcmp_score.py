@@ -33,8 +33,6 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly, welch
 
-from data_processing.noise_model.render import render_noise
-
 B = Path("/gpfs/scratch/acw592/hns-stationary-comparison")
 A = Path("/gpfs/scratch/acw592/hns-stationary-all")
 P = Path("/gpfs/scratch/acw592/hns-stationary-rig-20261128")
@@ -204,6 +202,8 @@ def outline(f, p, hi):
 
 
 def ours(model, rates, n_mics, method):
+    from data_processing.noise_model.render import render_noise
+
     if method == "ours_coherent":
         model = copy.deepcopy(model)
         p = model["params"]

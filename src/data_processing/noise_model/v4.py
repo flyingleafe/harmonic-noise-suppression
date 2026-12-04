@@ -54,6 +54,7 @@ from data_processing.noise_model.constants import SPEED_FLOOR_RPS
 from data_processing.noise_model.floor import floor_geometry, floor_power_spectrum, interp_matrix
 from data_processing.noise_model.ou import integrated_ou_increment_var
 from data_processing.noise_model.params import array_response_db
+from data_processing.noise_model.resample import AA_PASS_HZ, AA_STOP_HZ
 from data_processing.noise_model.spectrum import floor_shape_chol
 from data_processing.noise_model.v3 import wind_shape
 
@@ -98,6 +99,43 @@ FLOOR_EXP_REF_HZ = 2000.0
 FLOOR_RULE_SUM = "per_rotor_sum"
 FLOOR_RULE_ONE = "one_floor_mean_speed"
 FLOOR_RULES = (FLOOR_RULE_SUM, FLOOR_RULE_ONE)
+
+#: Opt-in instantaneous band limit. The taper applies to amplitude, not power.
+LINE_BAND_RULE = "instantaneous_shaft_order_smoothstep/1"
+
+
+def line_taper(freq_hz: np.ndarray) -> np.ndarray:
+    """Unit amplitude through 7.9 kHz, cubic smoothstep to zero at 8 kHz."""
+    x = np.clip((AA_STOP_HZ - freq_hz) / (AA_STOP_HZ - AA_PASS_HZ), 0.0, 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+@dataclass(frozen=True)
+class LineBand:
+    """A rotor × shaft-order mask frozen from the training carriers."""
+
+    supported_aero: np.ndarray
+
+    def supported_motor(self, motor_orders: np.ndarray) -> np.ndarray:
+        return self.supported_aero[:, motor_orders - 1]
+
+    def as_dict(self) -> dict[str, Any]:
+        return dict(
+            rule=LINE_BAND_RULE,
+            pass_hz=AA_PASS_HZ,
+            stop_hz=AA_STOP_HZ,
+            supported_aero=self.supported_aero.tolist(),
+        )
+
+    @classmethod
+    def from_mapping(cls, d: Mapping[str, Any], shape: tuple[int, int]) -> LineBand:
+        if (d["rule"], d["pass_hz"], d["stop_hz"]) != (LINE_BAND_RULE, AA_PASS_HZ, AA_STOP_HZ):
+            raise ValueError("unknown v4 line-band taper")
+        mask = np.asarray(d["supported_aero"])
+        if mask.shape != shape or mask.dtype != np.bool_:
+            raise ValueError(f"supported_aero must be a boolean {shape} rotor/order mask")
+        return cls(mask)
+
 
 #: The flight wind kinds (payload ``params.wind.kind``; a block without one is
 #: ``static_per_mic``). ``static_per_mic`` (the flight stage's, v3's block):
@@ -437,6 +475,7 @@ class V4Params:
     # Legacy direct-drive integer-order models have a ratio of one.
     motor_ratio: float = 1.0
     motor_mic_gain_db: np.ndarray | None = None  # geared drive's relative residual (R, M, J)
+    line_band: LineBand | None = None
 
     @classmethod
     def from_payload(cls, fit: Mapping[str, Any]) -> V4Params:
@@ -479,6 +518,12 @@ class V4Params:
                 raise ValueError(
                     "motor_mic_gain_db requires a geared (rotors, mics, drive orders) array"
                 )
+        band_spec = p.get("line_band")
+        band_limit = None
+        if band_spec is not None:
+            if ratio != 1.0 or np.any(orders > aero.shape[1]):
+                raise ValueError("line_band requires motor orders on the shared shaft-order grid")
+            band_limit = LineBand.from_mapping(band_spec, (R, aero.shape[1]))
         wind = p.get("wind")
         flight_wind = (
             Wind.from_mapping(wind, M) if fit.get("kind") == "flight" and wind is not None else None
@@ -504,6 +549,7 @@ class V4Params:
             wind=flight_wind,
             motor_ratio=ratio,
             motor_mic_gain_db=residual,
+            line_band=band_limit,
         )
 
     @property
@@ -666,6 +712,11 @@ def _rotor_line_autocov(
     sig, lam = float(par.shaft.sigma_nu(s[r])), float(par.shaft.lam(s[r]))
     k = np.arange(1, par.k_max + 1, dtype=np.float64)
     keep = k * f_r[r] < 0.5 * sr
+    band = par.line_band
+    if band is not None:
+        taper = line_taper(k * f_r[r])
+        keep &= band.supported_aero[r] & (taper > 0.0)
+        p_aero[r] *= taper**2
     k = k[keep]
     lag = line_lag_law(
         tau[None, :],
@@ -681,6 +732,10 @@ def _rotor_line_autocov(
     c = (gain * p_aero[r, keep][None, :]) @ (lag * np.cos(TWO_PI * f_r[r] * k[:, None] * tau))
     km = par.motor_ratio * par.motor_orders.astype(np.float64)
     mk = km * f_r[r] < 0.5 * sr
+    if band is not None:
+        taper_m = line_taper(km * f_r[r])
+        mk &= band.supported_aero[r, par.motor_orders - 1] & (taper_m > 0.0)
+        p_motor[r] *= taper_m**2
     if np.any(mk):
         km = km[mk]
         lag_m = line_lag_law(tau[None, :], km[:, None], sigma_nu=sig, lam=lam)

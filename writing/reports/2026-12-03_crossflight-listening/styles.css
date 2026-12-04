@@ -1,0 +1,140 @@
+#listening-gallery [hidden] {
+  display: none !important;
+}
+
+.listening-selectors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+}
+
+.listening-selectors label {
+  flex: 1 1 10rem;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.listening-selectors label:last-child {
+  flex-basis: 17rem;
+}
+
+.listening-selectors select {
+  margin-top: .25rem;
+}
+
+.listening-selection {
+  margin: .85rem 0 .25rem;
+  font-weight: 600;
+}
+
+.listening-description {
+  margin-bottom: .9rem;
+}
+
+.listening-audition {
+  padding: .85rem 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--bs-border-color, #d7dde4);
+  border-radius: .4rem;
+  background: var(--bs-tertiary-bg, #f6f8fa);
+}
+
+.listening-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: .5rem;
+}
+
+.listening-switch .btn[aria-pressed="true"] {
+  color: var(--bs-btn-active-color);
+  background-color: var(--bs-btn-active-bg);
+  border-color: var(--bs-btn-active-border-color);
+}
+
+.listening-audition audio {
+  display: block;
+  width: min(100%, 36rem);
+}
+
+.listening-playback-note {
+  margin: .45rem 0 0;
+  font-size: .9rem;
+}
+
+.listening-playback-note:empty {
+  margin: 0;
+}
+
+.listening-frequency {
+  display: block;
+  max-width: 20rem;
+  margin-bottom: .75rem;
+  font-weight: 600;
+}
+
+.listening-frequency select {
+  margin-top: .25rem;
+}
+
+.listening-spectrograms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: .85rem;
+}
+
+.listening-panel {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--bs-border-color, #d7dde4);
+  border-radius: .4rem;
+  background: #fff;
+}
+
+.listening-panel figcaption {
+  padding: .45rem .75rem;
+  margin: 0;
+  color: var(--bs-body-color, #24292f);
+  font-weight: 600;
+  background: var(--bs-tertiary-bg, #f6f8fa);
+  border-radius: .4rem .4rem 0 0;
+}
+
+.listening-panel img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 8 / 4.25;
+  border-radius: 0 0 .4rem .4rem;
+}
+
+.listening-panel p {
+  padding: .75rem;
+}
+
+.listening-scale {
+  width: min(100%, 36rem);
+  margin: .75rem auto;
+  font-size: .9rem;
+}
+
+.listening-scale p {
+  text-align: center;
+  margin: 0 0 .25rem;
+}
+
+.listening-scale-ramp {
+  height: .8rem;
+  border: 1px solid #606670;
+  background: linear-gradient(to right, #000004, #1d1147, #51127c, #832681, #b73779, #e75263, #fc8961, #fec488, #fcfdbf);
+}
+
+.listening-scale-labels {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.listening-score {
+  margin: .75rem 0 0;
+  font-weight: 600;
+}

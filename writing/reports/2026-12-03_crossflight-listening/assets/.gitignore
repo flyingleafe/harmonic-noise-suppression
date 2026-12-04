@@ -1,0 +1,3 @@
+# Listening media includes private validation audio; keep local.
+*
+!.gitignore
