@@ -40,6 +40,11 @@ of the five class estimates eligible for use repeated on independent
 halves of the training windows. Keep the ordinary fit as reference;
 do not use these splits as measured generator parameters.
 
+The [subsequent recording-disjoint, 64 s/64 s test](drone-noise-generator-paper.md#matched-results)
+used main's unified source model. One MD2 group improved its held-out
+spectrum; the other two rigs retained the ordinary Adam fit. That is a
+different protocol, not a revision of the blind recovery counts above.
+
 ### Joint AM/PM window likelihood — registered before this screen
 
 - **Question.** Can we infer both log-amplitude variance `a` and angular

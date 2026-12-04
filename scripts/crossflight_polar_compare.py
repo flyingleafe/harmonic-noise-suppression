@@ -30,7 +30,9 @@ EXPECTED_RECORDINGS = ("FLY124", "FLY022", "Flights/Validation/23_oct_vol2")
 NCLIPS = 16
 CLIP_SECONDS = 4
 AGG_TOL = 1e-9
-TIE_TOL = 1e-12
+# A replay of the same frozen renderer is accepted within 1e-4 dB per clip.
+# Don't count floating-point differences below that resolution as acoustic wins.
+TIE_TOL = 1e-4
 HISTORICAL_ARMS = (
     "stochastic",
     "stochastic_coherent",
@@ -399,6 +401,7 @@ def summarize(arms: dict, candidate: str | None) -> dict:
             ),
         }
     report = {
+        "paired_tie_tolerance_db": TIE_TOL,
         "methods": methods,
         "ranked_complete_baselines": rank,
         "strongest_single_baseline": {

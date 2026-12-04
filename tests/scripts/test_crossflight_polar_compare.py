@@ -57,14 +57,14 @@ def test_manifest_derived_order_requires_matching_digest(panel):
 def test_reordered_candidate_pairs_by_clip_key(panel):
     reference_raw = raw_for(panel, [1.0 + i for i in range(16)])
     reference = receipt(reference_raw, {}, panel, "reference.json")
-    clips = [0.0, 2.0, 5.0, *reference_raw["test_clip_lsd_db"][3:]]
+    clips = [0.0, 2.00005, 5.0, *reference_raw["test_clip_lsd_db"][3:]]
     candidate_raw = raw_for(panel, clips[::-1])
     candidate_raw["test_start_s"] = panel.starts[::-1]
     candidate = receipt(candidate_raw, {}, panel, "candidate.json")
     assert candidate["status"] == "exact"
     paired = pair(candidate, reference)
     assert (paired["wins"], paired["ties"], paired["losses"]) == (1, 14, 1)
-    assert paired["delta_db"] == pytest.approx(1 / 16)
+    assert paired["delta_db"] == pytest.approx(1.00005 / 16)
     assert paired["best_delta_clip"] == {"start_s": 0.0, "delta_db": -1.0}
     assert paired["worst_delta_clip"] == {"start_s": 8.0, "delta_db": 2.0}
     with pytest.raises(ValueError, match="Cannot pair two recordings"):

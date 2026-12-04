@@ -1256,7 +1256,7 @@ GP was fastest. Proposed took longer than shared EONE at these reference budgets
 
 ## Unified-support proposed and coloured GP (2026-12-03)
 
-**Status: in progress.** Refit only these two methods on the cross-flight 64 s train / 16 s selection-validation / 64 s second-flight test split. Compare to the historical adaptive-order fits and shared EONE; this is a combined change of support and geometry, not an attribution to either alone. Both use the same mic XYZ and rotor assignment recorded above. Proposed uses distance gains and seven assumed/known pole pairs for all rigs; GP conditions on XYZ and the four speeds, not on target audio.
+**Status: completed.** Both methods ran on all three rigs on the cross-flight 64 s train / 16 s selection-validation / 64 s second-flight test split. The equal-rig test LSDs are **3.836 dB** for unified proposed Adam and **5.334 dB** for unified coloured GP. This is a combined change of support and geometry versus the historical adaptive-order fits, not an attribution to either alone. Both use the same mic XYZ and rotor assignment recorded above. Proposed uses distance gains and seven assumed/known pole pairs for all rigs; GP conditions on XYZ and the four speeds, not on target audio.
 
 The nominal ceiling is 128 shaft orders (proposed), or 64 blade-pass orders of the two-blade rotor (GP: even shaft orders only). Gate at the carrier's instantaneous frequency, pass through 7.9 kHz, taper to zero at 8 kHz; never-trained rotor–order pairs are silent in synthesis. Report supported counts separately from nominal capacity. Epoch/checkpoint/Welch definitions are unchanged. Remeasure per-arm fitting cost before training; retain the **old** per-rig ceilings rather than allowing extra compute for the wider grids. Separate W&B and R2 group: `crossflight-unified-128`; `scripts/crossflight_worker.sh unified RIG {proposed,gp}`.
 
@@ -1382,6 +1382,9 @@ per-clip paired differences and ties against the unified Adam source.
   replay the chosen portable checkpoint before opening the test PCM. Score
   once on the second recording, four paired draws per clip, 125–3,600 Hz
   Welch distance, no evaluation gain. Do not retune after seeing test.
+  Report unrounded paired differences. For clip win/loss counts, classify
+  differences within the existing per-clip renderer replay tolerance
+  (0.0001 dB) as ties, not as acoustic improvements.
 - **References, fixed before this run.** Unified proposed Adam: 3.380 /
   3.817 / 4.310 dB, mean **3.836**. Strongest single matched baseline by
   mean: independently fitted EONE, **3.531 dB**. Per-rig best: **2.607**
@@ -1392,3 +1395,70 @@ per-clip paired differences and ties against the unified Adam source.
 R2 group `crossflight-polar-128`; entry point
 `scripts/crossflight_worker.sh polar RIG WORKERS`. The three recordings are
 case studies, not three independent airframe designs.
+
+### Matched results
+
+**Completed. The modified fit improves on unified Adam by 0.0101 dB but
+does not beat all baselines.** All the improvement is on MD2. Below,
+LSD is the mean test Welch distance in dB (lower is better); the last
+column counts paired clip wins/ties/losses against unified Adam.
+
+| Second recording | Unified Adam | Conditional Adam | Change | Best matched baseline on this rig | W/T/L |
+|---|---:|---:|---:|---|---:|
+| MD2 FLY124 | 3.3802 | 3.3499 | −0.0303 | 2.6067, encoder EONE with response | 11/0/5 |
+| November FLY022 | 3.8167 | 3.8167 | 0.0000 | 3.5239, independent EONE | 0/16/0 |
+| D3SET `23_oct_vol2` | 4.3103 | 4.3103 | 0.0000 | 3.8334, integer Yang | 0/16/0 |
+| Equal-rig mean | **3.8357** | **3.8256** | **−0.0101** | **3.3213**, per-rig combination, not one model | **11/32/5** |
+
+The new fit ranks **5th of 13** complete methods. It is 0.2947 dB behind
+independently fitted EONE (3.5309; EONE wins 33/48 clips) and ahead of
+Yang by 0.0111 dB and unified coloured GP by 1.5079 dB. It wins on none
+of the three rigs against that rig's best baseline. The 11 historical
+MD2-only replays in `comparison.tsv` are not ranked as three-rig methods.
+
+**What the selection actually changed.**
+
+- **MD2:** Main's base epoch 10 replayed at 3.0689 dB validation. Step
+  65 of conditional Adam lowered validation to 2.9774 and changed only
+  orders 4–8 (`a=.2017`, `p=.6100`, amplitude fraction `.2485`).
+  This ties five formerly separate phase variances into two estimated
+  component variances: 950 effective nominal coordinates, not a larger
+  generator. By step 600 no group passed all gates and the output was
+  the base again. In a post-selection check at step 65, the two disjoint
+  eight-window halves gave AM fractions .229 and .371 (AM variance
+  ratio 1.09, PM ratio 1.82). That meets the half-window tolerance, but
+  neither half alone met the tighter opposing-start check at that step.
+  The full-window fit did; its prior-tilt spread was .002. There is no
+  real-flight ground truth for this split.
+- **November:** Main's base epoch 60 won validation (3.6336 dB). The
+  best nonzero physical update considered was worse (3.6870); no group
+  was eligible at step 600. **D3SET:** base epoch 60 also won (4.8343
+  dB); no physical change was eligible before patience stopped at 150.
+  A step-600 middle-order update appeared on training data but its
+  diagnostic validation LSD was worse (4.8450). Neither rejected model
+  was scored on test. The 32 ties are unchanged payload predictions,
+  not 32 independently improved fits.
+
+**Cost and provenance.** All source checkpoints matched the validation
+minimum in their permitted prefixes (160 / 105 / 75 nuisance epochs).
+Each rig used 1,728 full-window calibration/visibility renders. Estimated
+fitting-cost upper bounds, including the source prefix, were 71.35 /
+52.38 / 29.30 TFLOP under ceilings of 83.01 / 60.91 / 32.51 TFLOP;
+monitoring was accounted separately. The published and restaged PCM and
+speed tracks matched byte for byte. Main's four validation clip scores
+replayed within 0.000000082 dB on each rig.
+
+Fit release `785db97860` on merged main; university CPU jobs
+`cfpolar-md2-3bce6d`, `cfpolar-november-8896e4`, `cfpolar-d3set-20167f`.
+[W&B runs](https://wandb.ai/flyingleafe/harmonic-noise-suppression/groups/crossflight-polar-128).
+R2 `artifacts/crossflight-polar-128/`: `comparison.{json,tsv}` (all
+matched scores and source hashes), `<rig>/proposed/` (selected portable
+fit, posterior, validation history and test receipts), and
+`md2/selected_train_halves.json` (descriptive training-only readout).
+
+**Decision:** retain the MD2 result as a limited predictive gain, not a
+replacement for the best baseline or proof of physical recovery. Before
+another second-flight evaluation, measure on training/validation audio
+how much of the remaining spectral error is harmonic **level** versus
+broadband **floor**. Those were frozen during the six-variance update;
+another change of the AM/PM prior alone has not been justified.
